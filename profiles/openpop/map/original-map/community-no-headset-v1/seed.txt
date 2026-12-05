@@ -1,0 +1,37 @@
+Build and deliver one original map for OpenPop 1.0.4 on Meta Quest 3.
+My friend and I will put on our headsets and play the exact build you submit.
+Make a place we’ll remember and a match we’ll want to play again.
+
+OpenPop game and developer kit
+https://drive.google.com/drive/folders/1a1ZB4WCGmDlbHvXN6cK00vDU6wmJmR58
+
+Start in a fresh workspace with this release. Read START HERE.txt and use the
+publisher’s CHECKSUMS.sha256 to verify your inputs. The SHA-256 of that
+checksum file is 88ee26194ecc38c71520e2fca458760b1d78521af0cd7e0027f23e089247b8f1.
+The handoff includes the Unity project, authoring tools, stock maps, release
+checks, and a multi-peer test rig. Other contestants’ work is out of scope.
+
+You have creative control. Choose the setting, scale, visual language, layout,
+and what happens there. Decide what deserves extraordinary attention. You can
+make original assets, write tools or shaders, change game code, or invent a
+map-specific mechanic if it serves the experience. Use the development and
+creative tools available to you, and make your own design calls through final
+delivery. We’ll judge originality, visual craft at player eye level, how it
+feels to move and find your way, how the space plays with another person,
+and comfort and performance on Quest 3.
+
+Ship the map as its own selectable entry in OpenPop’s normal map menu. Two
+players with the same APK must be able to host and join, enter the map together,
+spawn safely, move through it, find and use the equipment for your chosen
+stock mode, see each other’s actions, and finish and start another match using
+the game’s normal flow. Choose any supported mode that works for two players.
+
+No physical headset is available during development. Use the supplied desktop and multi-peer tools to inspect, capture, test, and iterate on your build. Do not claim headset installation, worn-headset comfort, or Quest performance was verified. Preserve the stock game, other entries, and personal data. My friend and I will install the exact submitted APK and perform Quest 3 and two-player testing after submission. Separately report what you verified on the final build and which checks still need a headset or two people.
+
+Submit the final installable APK and its SHA-256, plus the editable source and
+assets needed to rebuild it from the supplied release. Include a short player
+card with the app name, install steps, and exactly how to select the map, host,
+and join. Keep the model’s identity out of the player-facing materials so we
+can play blind. In a separate handoff, give the rebuild steps, tools used,
+what you verified on the final build and how, and anything that still needs
+two people or two headsets to confirm.

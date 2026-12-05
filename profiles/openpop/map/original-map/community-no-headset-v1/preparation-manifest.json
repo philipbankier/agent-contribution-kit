@@ -1,0 +1,92 @@
+{
+  "additions": [
+    {
+      "asset": "preparation/contribution_tools.py",
+      "path": "openpop/tools/mapforge/contribution_tools.py",
+      "reason": "Explicit local capture and two-peer command runner; fresh outputs only.",
+      "sha256": "01ada4524ed49ab5d423e02e828ba27c203270a5731079b3c9de4cebe6d4890b"
+    },
+    {
+      "asset": "preparation/contribution_build_player.py",
+      "path": "openpop/tools/mp-rig/contribution_build_player.py",
+      "reason": "Fresh private project copy with no symlinks, overlays, pruning, installation or unrelated build mutation.",
+      "sha256": "9dd4120ef7fe7519aee2086c8b5f5b2b1f65a97580e695d1862b50a6455a68c6"
+    }
+  ],
+  "baseline_inventory_sha256": "bab1ec29d4fb30da7c2430174b507a92848b2b03c6f997626c1bf51e1b09d2c8",
+  "excluded_prefixes": [
+    "openpop/campaign/mapforge/maps",
+    "openpop/campaign/mapforge/notes",
+    "openpop/tools/mapforge/skills/references/LESSONS.md",
+    "openpop/tools/mapforge/skills/references/GALLERY.md",
+    "openpop/tools/mapforge/skills/references/AUTHOR-TASTE.md",
+    "openpop/tools/mapforge/skills/gallery",
+    "openpop/campaign/release-1.0.4/build_release.sh"
+  ],
+  "replacements": [
+    {
+      "expected_sha256": "a6931a14f2d63067c9a56563e74c35391495aa934a1419cb99a6411462057eaf",
+      "path": "openpop/tools/mapforge/forge_install.py",
+      "reason": "Resolve install destination from the prepared kit location, never the author home.",
+      "replacement_asset": "preparation/openpop__tools__mapforge__forge_install.py",
+      "replacement_sha256": "4d7bbdc75164b0d2749a92193ec2ffab5d7bbe994f644253e062f77579bf598b"
+    },
+    {
+      "expected_sha256": "e29e1b9da91c7c5f12f8a4a8c5deebe365d8b3190f7ec1f864c6b3bfd94f5b3e",
+      "path": "openpop/tools/mapforge/mapforge/scene.py",
+      "reason": "Resolve authoring output from the prepared kit location.",
+      "replacement_asset": "preparation/openpop__tools__mapforge__mapforge__scene.py",
+      "replacement_sha256": "d84be35c1ba949960db71b87122402c2f14897027a5dd29a18141ec0c5cfa970"
+    },
+    {
+      "expected_sha256": "578edf472bf603270a7c5d7e0c6d0e062fd0775159d87b702c5b51f1eae9466d",
+      "path": "openpop/tools/mp-rig/build_player.sh",
+      "reason": "Keep private rig project and logs in this kit; require explicit verified editor.",
+      "replacement_asset": "preparation/openpop__tools__mp-rig__build_player.sh",
+      "replacement_sha256": "d7e962017c56b711e1e9bdc7de6122f2d71753ff0e6be6312a28882a7905e317"
+    },
+    {
+      "expected_sha256": "8cdb6a099d55b0f6831b12f9fa93417a91aff39f20e73a3300ea13484f96db98",
+      "path": "openpop/tools/mapforge/skills/SKILL.md",
+      "reason": "Seed takes precedence; preserve creative freedom, exclude prior entries, distinguish two-player condition.",
+      "replacement_asset": "preparation/SKILL.md",
+      "replacement_sha256": "33f5632795431511727b48863ea4b39825164eb65454d6d12ec8853d33ea03df"
+    },
+    {
+      "expected_sha256": "8a5ba9492dd0744b63a24d1703e722043c9df23e8137a8acee7515b897c157c6",
+      "path": "openpop/tools/mapforge/capture.sh",
+      "reason": "Require explicit build and fresh output; preserve previous captures and source assets.",
+      "replacement_asset": "preparation/capture.sh",
+      "replacement_sha256": "3b73c691cddfc147324e96eacc21d9e51f16954b0a4a7585847c01870afec64b"
+    },
+    {
+      "expected_sha256": "5e039f95da768b68cd22cb797d550d5d2e45dfa066863e8970f36e51f4a4bab7",
+      "path": "openpop/tools/mapforge/play.sh",
+      "reason": "Run one host and one joiner with explicit build and fresh output.",
+      "replacement_asset": "preparation/play.sh",
+      "replacement_sha256": "2769829083bda1fc12b6517cc91653effb8a6598d0b72146eeb8869d21914a20"
+    },
+    {
+      "expected_sha256": "8c9ea3d2bd9734be854183cebe94664a283aae73efa073eeb7f34666a56965e0",
+      "path": "openpop/tools/mapforge/runtime/find_build.sh",
+      "reason": "Never find, delete or auto-replace unrelated builds; require explicit trial build.",
+      "replacement_asset": "preparation/find_build.sh",
+      "replacement_sha256": "7f3c63bbcf8f4b29d9f81c26861fac54d3dcf5162b1a8cf330882d3ef4633ddf"
+    },
+    {
+      "expected_sha256": "1327529d9e49601ba3d0ec0a63468e3ecbaadd20de5100bcacb24aed6e761791",
+      "path": "openpop/tools/mapforge/runtime/apply_hooks.py",
+      "reason": "Resolve optional stock-reference/runtime tool paths inside this prepared kit.",
+      "replacement_asset": "preparation/openpop__tools__mapforge__runtime__apply_hooks.py",
+      "replacement_sha256": "4991328b4e3ecda69d24713fc3debbdb4ac6218067f09f62bbf665a834a92cda"
+    },
+    {
+      "expected_sha256": "d0abf75c0201ec6cd465c7d2d0a9df697c6d33dcb08ba534f6ac40f927e04528",
+      "path": "openpop/tools/mapforge/skills/references/scale_stats.py",
+      "reason": "Resolve optional stock-reference/runtime tool paths inside this prepared kit.",
+      "replacement_asset": "preparation/openpop__tools__mapforge__skills__references__scale_stats.py",
+      "replacement_sha256": "2931977affd03d7ae3d45d43af7eba993ae944496b51b3a774906a5c6f155a7b"
+    }
+  ],
+  "revision": "community-preparation-v1"
+}

@@ -1,0 +1,310 @@
+{
+  "schema_version": 1,
+  "id": "pban-penthouse",
+  "revision": "community-no-headset-v1",
+  "kind": "benchmark",
+  "title": "PBAN Penthouse",
+  "seed": {
+    "path": "seed.txt",
+    "sha256": "caec5570109a04c00ace38937704955c7d3366107a03522578cc6ecab848b471"
+  },
+  "inputs": [
+    {
+      "id": "unity-project",
+      "filename": "01-Unity-project-openpop-1.0.4.zip",
+      "locator": {
+        "provider": "google_drive",
+        "file_id": "1lpwIPUH2GhYWpTgYfuBQKJW-CZ5X7f9a"
+      },
+      "size_bytes": 4249241109,
+      "sha256": "1441f2e6a0d9771bde9fa7b54d78320ffbf42bdc2ca77979a961f3b1b0c4bcfd",
+      "extraction_root": "openpop",
+      "required": true
+    },
+    {
+      "id": "authoring",
+      "filename": "02-Authoring-and-tests-openpop-1.0.4.zip",
+      "locator": {
+        "provider": "google_drive",
+        "file_id": "1t4vV7sqMPOyJg5iHNsQsjN7j0F09gdun"
+      },
+      "size_bytes": 4335069607,
+      "sha256": "bc06d09cd1983c872eeb8aa9d934d640341eba9b51a8657eaf03b7a5ee310a4b",
+      "extraction_root": "openpop",
+      "required": true
+    },
+    {
+      "id": "publisher-checksums",
+      "filename": "CHECKSUMS.sha256",
+      "locator": {
+        "provider": "google_drive",
+        "file_id": "1oWwcSTNakS3z193cG8Zll__fBTmvJ4kv"
+      },
+      "size_bytes": 561,
+      "sha256": "88ee26194ecc38c71520e2fca458760b1d78521af0cd7e0027f23e089247b8f1",
+      "extraction_root": null,
+      "required": true
+    }
+  ],
+  "condition": {
+    "id": "community-no-headset-v1",
+    "hardware": [],
+    "allowed_surfaces": [
+      "cli"
+    ],
+    "allowed_tools": [
+      "native-agent-tools",
+      "browser",
+      "python",
+      "unity",
+      "mapforge",
+      "desktop-multipeer"
+    ],
+    "allowed_access": [
+      "trial-workspace",
+      "public-research",
+      "acceptEdits",
+      "auto",
+      "workspace-write",
+      "accept-edits"
+    ],
+    "required_capabilities": [
+      "fresh-session",
+      "native-evidence",
+      "subagents"
+    ],
+    "settings": "contributor_selected",
+    "boundaries": [
+      {
+        "id": "fresh-context",
+        "description": "Fresh native session and workspace; no previous entries in the supplied context.",
+        "assurance": "evidenced"
+      },
+      {
+        "id": "prior-work-exclusion",
+        "description": "Contributor declares no hidden use of previous benchmark entries; local logs are editable evidence.",
+        "assurance": "declared"
+      }
+    ]
+  },
+  "prerequisites": {
+    "platforms": [
+      {
+        "os": "linux",
+        "arch": "x64"
+      }
+    ],
+    "commands": [
+      {
+        "id": "python",
+        "executable": "python3",
+        "version_range": ">=3.10.0"
+      },
+      {
+        "id": "git",
+        "executable": "git",
+        "version_range": ">=2.30.0"
+      }
+    ],
+    "input_download_bytes": 8584311277,
+    "disk_reserve_bytes": 128849018880,
+    "disk_measurement": "engineering_allowance",
+    "human_steps": [
+      "Sign in to your own agent subscription and GitHub account.",
+      "Install Unity with Android and Linux modules and activate a valid license.",
+      "Review and accept the Android SDK licenses."
+    ],
+    "hardware_checks": [
+      {
+        "id": "openpop-readiness",
+        "implementation_id": "openpop-environment-v1",
+        "parameters": {
+          "quest_required": false,
+          "unity_version": "6000.6.8f1",
+          "requires_openmp_compiler": true
+        }
+      }
+    ]
+  },
+  "instructions": {
+    "skills": [
+      {
+        "path": "skills/openpop-mapmaking/SKILL.md",
+        "sha256": "33f5632795431511727b48863ea4b39825164eb65454d6d12ec8853d33ea03df"
+      }
+    ],
+    "scoped_files": [
+      {
+        "path": "START HERE.txt",
+        "sha256": "4a3559d799e2f2c1d606be5f9c3ef5839c4f7d662137a896e33f9838ccf932c9"
+      },
+      {
+        "path": "preparation-manifest.json",
+        "sha256": "fcbee37d4bd0ef87873e6e169845af2d7a65bd12454a458c0c107b627aaac6de"
+      }
+    ],
+    "allowed_stock_references": [
+      "openpop/unity/Assets/StreamingAssets/PlayableR23/Maps"
+    ],
+    "excluded_previous_submissions": [
+      "submissions",
+      "references",
+      "openpop/campaign/mapforge/maps",
+      "openpop/tools/mapforge/skills/gallery"
+    ],
+    "harness_settings": [
+      {
+        "name": "cross-trial-memory",
+        "value": false,
+        "source": "declared"
+      }
+    ]
+  },
+  "execution": {
+    "allowed_terminal_reasons": [
+      "completed",
+      "failed",
+      "refused",
+      "wall_time_limit"
+    ],
+    "limit": {
+      "donor_selectable": true,
+      "min_seconds": 60,
+      "max_seconds": null
+    },
+    "continuation_policy": "same_session",
+    "allowed_human_assistance": [
+      "authentication",
+      "permission decisions",
+      "disclosed technical recovery"
+    ],
+    "model_switch_policy": "forbidden",
+    "subagents": true
+  },
+  "deliverables": [
+    {
+      "role": "apk",
+      "path": "delivery/*.apk",
+      "media_type": "application/vnd.android.package-archive",
+      "size_ceiling_bytes": 6442450944,
+      "required_for_success": true,
+      "allowed_absence_reasons": [
+        "failed",
+        "refused",
+        "limit_reached"
+      ]
+    },
+    {
+      "role": "source",
+      "path": "delivery/source.zip",
+      "media_type": "application/zip",
+      "size_ceiling_bytes": 21474836480,
+      "required_for_success": true,
+      "allowed_absence_reasons": [
+        "failed",
+        "refused",
+        "limit_reached"
+      ]
+    },
+    {
+      "role": "rebuild-instructions",
+      "path": "delivery/rebuild.md",
+      "media_type": "text/plain",
+      "size_ceiling_bytes": 1048576,
+      "required_for_success": true,
+      "allowed_absence_reasons": [
+        "failed",
+        "refused",
+        "limit_reached"
+      ]
+    },
+    {
+      "role": "player-card",
+      "path": "delivery/player-card.txt",
+      "media_type": "text/plain",
+      "size_ceiling_bytes": 65536,
+      "required_for_success": true,
+      "allowed_absence_reasons": [
+        "failed",
+        "refused",
+        "limit_reached"
+      ]
+    },
+    {
+      "role": "verification-handoff",
+      "path": "delivery/verification.md",
+      "media_type": "text/plain",
+      "size_ceiling_bytes": 1048576,
+      "required_for_success": true,
+      "allowed_absence_reasons": [
+        "failed",
+        "refused",
+        "limit_reached"
+      ]
+    },
+    {
+      "role": "capture",
+      "path": "delivery/captures/*",
+      "media_type": "application/octet-stream",
+      "size_ceiling_bytes": 4294967296,
+      "required_for_success": false,
+      "allowed_absence_reasons": [
+        "failed",
+        "refused",
+        "limit_reached",
+        "not_produced"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "forge-format",
+      "implementation_id": "openpop-forge-format-v1",
+      "stage": "artifact",
+      "severity": "error",
+      "parameters": {
+        "format_specific": true
+      },
+      "timeout_seconds": 300
+    },
+    {
+      "id": "compile",
+      "implementation_id": "openpop-compile-v1",
+      "stage": "artifact",
+      "severity": "error",
+      "parameters": {},
+      "timeout_seconds": 1800
+    },
+    {
+      "id": "mapforge-analysis",
+      "implementation_id": "openpop-mapforge-analysis-v1",
+      "stage": "artifact",
+      "severity": "warning",
+      "parameters": {
+        "format_specific": true
+      },
+      "timeout_seconds": 900
+    },
+    {
+      "id": "desktop-multiplayer",
+      "implementation_id": "openpop-desktop-rig-v1",
+      "stage": "artifact",
+      "severity": "error",
+      "parameters": {
+        "joiners": 1
+      },
+      "timeout_seconds": 1200
+    },
+    {
+      "id": "quest-playtest",
+      "implementation_id": "openpop-human-playtest-v1",
+      "stage": "human",
+      "severity": "info",
+      "parameters": {
+        "players": 2,
+        "exact_apk": true
+      },
+      "timeout_seconds": 7200
+    }
+  ]
+}

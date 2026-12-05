@@ -1,0 +1,77 @@
+{
+  "files": [
+    {
+      "path": "openpop/campaign/mapforge/maps/old-entry/output.txt",
+      "sha256": "db92d8044877686757e62b469ded5bea9a44c091453256e80f11852bb2516cbd",
+      "size_bytes": 23
+    },
+    {
+      "path": "openpop/tools/mapforge/capture.sh",
+      "sha256": "8a5ba9492dd0744b63a24d1703e722043c9df23e8137a8acee7515b897c157c6",
+      "size_bytes": 4075
+    },
+    {
+      "path": "openpop/tools/mapforge/forge_install.py",
+      "sha256": "a6931a14f2d63067c9a56563e74c35391495aa934a1419cb99a6411462057eaf",
+      "size_bytes": 22562
+    },
+    {
+      "path": "openpop/tools/mapforge/mapforge/scene.py",
+      "sha256": "e29e1b9da91c7c5f12f8a4a8c5deebe365d8b3190f7ec1f864c6b3bfd94f5b3e",
+      "size_bytes": 28886
+    },
+    {
+      "path": "openpop/tools/mapforge/play.sh",
+      "sha256": "5e039f95da768b68cd22cb797d550d5d2e45dfa066863e8970f36e51f4a4bab7",
+      "size_bytes": 3550
+    },
+    {
+      "path": "openpop/tools/mapforge/runtime/find_build.sh",
+      "sha256": "8c9ea3d2bd9734be854183cebe94664a283aae73efa073eeb7f34666a56965e0",
+      "size_bytes": 1693
+    },
+    {
+      "path": "openpop/tools/mapforge/skills/SKILL.md",
+      "sha256": "8cdb6a099d55b0f6831b12f9fa93417a91aff39f20e73a3300ea13484f96db98",
+      "size_bytes": 6441
+    },
+    {
+      "path": "openpop/tools/mapforge/skills/gallery/earlier-entry.txt",
+      "sha256": "ee73c9efa3884135ab59b2a7a9e37b20b10af9f4576af098edab5d8f3841d822",
+      "size_bytes": 21
+    },
+    {
+      "path": "openpop/tools/mp-rig/build_player.sh",
+      "sha256": "578edf472bf603270a7c5d7e0c6d0e062fd0775159d87b702c5b51f1eae9466d",
+      "size_bytes": 5663
+    },
+    {
+      "path": "openpop/unity/Assets/StreamingAssets/PlayableR23/Maps/stock-control.txt",
+      "sha256": "c444fe48d7b23cc529a927d51ad13c1b20d3863550c7185405a344c5a5083813",
+      "size_bytes": 24
+    },
+    {
+      "path": "openpop/tools/mapforge/runtime/apply_hooks.py",
+      "sha256": "1327529d9e49601ba3d0ec0a63468e3ecbaadd20de5100bcacb24aed6e761791",
+      "size_bytes": 8306
+    },
+    {
+      "path": "openpop/tools/mapforge/skills/references/scale_stats.py",
+      "sha256": "d0abf75c0201ec6cd465c7d2d0a9df697c6d33dcb08ba534f6ac40f927e04528",
+      "size_bytes": 10006
+    }
+  ],
+  "input_archives": [
+    {
+      "id": "unity-project",
+      "sha256": "1441f2e6a0d9771bde9fa7b54d78320ffbf42bdc2ca77979a961f3b1b0c4bcfd",
+      "size_bytes": 4249241109
+    },
+    {
+      "id": "authoring",
+      "sha256": "bc06d09cd1983c872eeb8aa9d934d640341eba9b51a8657eaf03b7a5ee310a4b",
+      "size_bytes": 4335069607
+    }
+  ],
+  "schema_version": 1
+}

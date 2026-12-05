@@ -1,0 +1,1 @@
+{"version": 1, "sky": {"mode": "gradient", "zenith": [0.1, 0.2, 0.3], "horizon": [0.3, 0.4, 0.5], "nadir": [0.1, 0.1, 0.1]}, "sun": {"azimuth": 30, "elevation": 40}, "ambient": {"mode": "trilight", "sky": [0.5, 0.5, 0.5], "equator": [0.4, 0.4, 0.4], "ground": [0.3, 0.3, 0.3]}}

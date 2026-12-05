@@ -1,0 +1,389 @@
+{
+  "schema_version": 1,
+  "purpose": "Implementation verification of the source profile. These are baseline and structural-fixture checks, not donated benchmark entries, creator-approved improvements, public admission, or adoption.",
+  "observed_utc": "2026-12-05",
+  "inputs": {
+    "checksum_manifest_sha256": "88ee26194ecc38c71520e2fca458760b1d78521af0cd7e0027f23e089247b8f1",
+    "inputs": [
+      {
+        "id": "unity-project",
+        "sha256": "1441f2e6a0d9771bde9fa7b54d78320ffbf42bdc2ca77979a961f3b1b0c4bcfd",
+        "size_bytes": 4249241109
+      },
+      {
+        "id": "authoring",
+        "sha256": "bc06d09cd1983c872eeb8aa9d934d640341eba9b51a8657eaf03b7a5ee310a4b",
+        "size_bytes": 4335069607
+      }
+    ]
+  },
+  "complete_baseline": {
+    "files": 54266,
+    "expanded_file_bytes": 13447146981,
+    "inventory_sha256": "bab1ec29d4fb30da7c2430174b507a92848b2b03c6f997626c1bf51e1b09d2c8",
+    "production_extract_directory": "/mnt/data/agent-contribution-kit/openpop-api-baseline",
+    "preparation_api_status": "pass",
+    "native_preparation_commit": "07676f77388f859d95e107be9475868be7e429db",
+    "native_generated_changes": [
+      "Unity added Linux SDK/toolchain packages 1.1.1 and their lock records",
+      "Native build entry points regenerate scene/settings and missing Unity metadata in the disposable project",
+      "Versioned capture harness added to the disposable project"
+    ],
+    "preparation_api_elapsed_seconds": 620.842,
+    "preparation_baseline_commit": "f0e549f6089158d6c29aeead01016cdf2cd04f01",
+    "preparation_changes": 650,
+    "preparation_sha256": "fcbee37d4bd0ef87873e6e169845af2d7a65bd12454a458c0c107b627aaac6de",
+    "preparation_evidence": {
+      "local_path": "/mnt/data/agent-contribution-kit/profile-api-end-to-end.json",
+      "sha256": "1b971f39fc7e91b46ff46a7cc8e79cf5aa87570f25db543d9a9dc66abd671670",
+      "size_bytes": 251729
+    },
+    "preparation_current_manifest_matches_verified_run": true,
+    "materializer": {
+      "status": "pass",
+      "manifest_sha256": "7fa5ad74562e6326cf06dd712aee0437de0b6972924918a09db62a68d79a556d",
+      "changes": 651,
+      "elapsed_seconds": 146.194,
+      "limitation": "This retained full-size lifecycle copy included one experimental editor hook subsequently removed; current production manifest is the earlier independently verified 650-change preparation.",
+      "evidence": {
+        "local_path": "/mnt/data/agent-contribution-kit/profile-materializer-end-to-end.json",
+        "sha256": "5f89054dcb044207c81f6c15647f71a4e739116e2e8fd318eff1d5797dc5351a",
+        "size_bytes": 251934
+      },
+      "core_snapshot": {
+        "schema_version": 1,
+        "destination": "/mnt/data/agent-contribution-kit/openpop-materializer-trial-v1",
+        "file_count": 53632,
+        "total_bytes": 13432906078,
+        "serialized_sha256": "beb7a8188b292d2db6dc8d25346951771250e15dbbed402682aec53e5d53c72c",
+        "elapsed_ms": 59546,
+        "implementation_id": "openpop-workspace-v1",
+        "record_digest": "85e120329dc4533d35b0427d31f95d0a5e172fdf52741cf27ed8d7900d89cd00"
+      }
+    }
+  },
+  "environment": {
+    "unity": "6000.6.8f1",
+    "os": "Linux-7.0.0-42-generic-x86_64-with-glibc2.39",
+    "cpu": "AMD Ryzen 7 5800XT, 8 cores / 16 logical threads",
+    "ram_bytes": 101164957696,
+    "graphics": "Mesa llvmpipe LLVM20.1.2; OpenGLCore captures and Vulkan player with explicit device index 0",
+    "graphics_reason": "Host NVIDIA kernel 595.99.02 / userspace 595.112 mismatch; no driver changes made",
+    "ndk_repair": {
+      "local_path": "/mnt/data/agent-contribution-kit/ndk-installed-link-repair.json",
+      "sha256": "50b75fcfcd28a5f8c7eb5cfc42e76d8ed952a17477d7b5fe2671ff2c3b7ce4ec",
+      "size_bytes": 24447
+    },
+    "readiness": {
+      "local_path": "/mnt/data/agent-contribution-kit/environment-readiness-v3.json",
+      "sha256": "35052817fc63d9f99d63c45bbb1e507b8ac9baa4eef651f09b321f18a98a3497",
+      "size_bytes": 2210
+    },
+    "disk_reserve_bytes": 128849018880,
+    "reserve_kind": "engineering_allowance_not_minimum",
+    "measured_component_bytes": {
+      "archive_cache": 8584311277,
+      "immutable_baseline": 13460069780,
+      "native_project_and_cache_during_android_build": 64977563356,
+      "complete_linux_build": 8292008659,
+      "editor_modules": 18228220451,
+      "roslyn_cache": 803748223
+    },
+    "disk_measurement_limitations": [
+      "Counts logical bytes; excludes redundant verification copies.",
+      "Native project includes failed Android intermediate outputs; no successful final APK exists at this measurement.",
+      "This is not a tested CPU/RAM/disk minimum."
+    ]
+  },
+  "original_characters": {
+    "inspected": 24,
+    "measurement_file": "original-character-measurements.json"
+  },
+  "compile": {
+    "assemblies": 167,
+    "statuses": [
+      "cached",
+      "ok"
+    ],
+    "source_mutations": {
+      "changed_during_check": [],
+      "added_during_check": [],
+      "configuration_changed_during_check": []
+    },
+    "report": {
+      "local_path": "/mnt/data/agent-contribution-kit/roslyn-profile-check-v3/results.json",
+      "sha256": "90d904e6fe70586599ee7796d820643b8cf8b9b525244c47a6300f3b8a722ae9",
+      "size_bytes": 40900
+    }
+  },
+  "linux_baseline": {
+    "status": "pass",
+    "build_guid": "6d3bb9d4deec4f598d5cdb5f01bc2c60",
+    "files": 17653,
+    "file_bytes": 8292008659,
+    "canonical_inventory_sha256": "72e68063073a6eadd34b227c9dcedd54116ee3b7efaa5deda979646a662eb2c3",
+    "inventory": {
+      "local_path": "/mnt/data/agent-contribution-kit/baseline-linux-inventory.json",
+      "sha256": "0c7c55fbc3937439b7c52e7f0018081014c5dde3d6bff26308a982234c34dcff",
+      "size_bytes": 4073964
+    },
+    "log": {
+      "local_path": "/mnt/data/agent-contribution-kit/baseline-linux-build-v1.log",
+      "sha256": "fa8653ce40445ff7581815d4bf9552a50cff16de2e5415a2310ec28c90bc007a",
+      "size_bytes": 4216930
+    },
+    "stock_rig": {
+      "finding": {
+        "id": "desktop-multiplayer",
+        "status": "pass",
+        "message": "Host and one joiner completed the supplied desktop rig checks.",
+        "limitations": [
+          "Desktop loopback evidence only.",
+          "Does not prove Quest frame rate, worn-headset comfort, a completed stock-mode match or restart."
+        ]
+      },
+      "checks": {
+        "host": {
+          "passed": [
+            "second-member",
+            "remote-presence",
+            "map-entered",
+            "movement",
+            "weapon-held",
+            "local-shots",
+            "host-accepted-shots"
+          ],
+          "failed": []
+        },
+        "join": {
+          "passed": [
+            "second-member",
+            "remote-presence",
+            "map-entered",
+            "movement",
+            "weapon-held",
+            "local-shots"
+          ],
+          "failed": []
+        }
+      },
+      "run": {
+        "local_path": "/mnt/data/agent-contribution-kit/baseline-rig-v3/run.json",
+        "sha256": "ca85e7b24a7affe6947cb7de489f1084ba0c950162bfc33ebec2aba45383144b",
+        "size_bytes": 394
+      },
+      "summary": {
+        "local_path": "/mnt/data/agent-contribution-kit/baseline-rig-v3/summary.json",
+        "sha256": "77bc77486b3c5e4169b32f8538fed7064ab436c29a9bbdf5005545dc43c37332",
+        "size_bytes": 15367
+      }
+    },
+    "stock_preservation": {
+      "checked_files": 5845,
+      "mismatches": [],
+      "stock_map_directories": 89,
+      "index_files": 1,
+      "evidence": {
+        "local_path": "/mnt/data/agent-contribution-kit/baseline-linux-stock-preservation.json",
+        "sha256": "73aefc6db4de8a8ff1c2788988ed6bb9dc80cc114e3c2473f7a66a1b0324ba41",
+        "size_bytes": 99
+      }
+    }
+  },
+  "character_fixture": {
+    "target": "magma_golem",
+    "control": "cinder_scout",
+    "creator_selected_target": false,
+    "creator_preferred": false,
+    "adopted": false,
+    "changes": "Material0 tint plus 1% X/Z scale on 8871 Jacket vertices. No texture-byte edits in this native fixture; unit fixtures separately exercise texture changes.",
+    "candidate": {
+      "local_path": "/mnt/data/agent-contribution-kit/character-compatible-fixture/changes.json",
+      "sha256": "41a0d808dc4ff5f31b6b3d9dac54417966a418d5a840971b5c76972f800e5dd8",
+      "size_bytes": 861
+    },
+    "inspection": {
+      "local_path": "/mnt/data/agent-contribution-kit/character-compatible-fixture/inspection.json",
+      "sha256": "7cdd7685b276991d72683c853f853b79a4451847411f7ce7bf7179c8b695cc9c",
+      "size_bytes": 30625
+    },
+    "matched_capture_finding": {
+      "id": "matched-character-capture",
+      "status": "pass",
+      "message": "Before and after use the same recipe, harness, editor, pose, cameras and lighting.",
+      "limitations": [
+        "Matched desktop presentation only; game-menu selection, network replication and Quest comfort require their own checks."
+      ]
+    },
+    "recipe_sha256": "d196f547283e21c34833e1d13668230983544db63ff4698815469dbfda984df0",
+    "harness_sha256": "34730a323abadcc894eb48fb40859b8274c89a60fdb2f488d0d3b2243651f3f6",
+    "before": {
+      "receipt": {
+        "local_path": "/mnt/data/agent-contribution-kit/capture-baseline-magma-v6/capture-receipt.json",
+        "sha256": "0c47da12bf70fb19c4b18ea385b7fb5bccea45a26dcbe05a0f0779fc9b6e8441",
+        "size_bytes": 4172
+      },
+      "verified_images": 5,
+      "bound_source_files": 12
+    },
+    "after": {
+      "receipt": {
+        "local_path": "/mnt/data/agent-contribution-kit/capture-candidate-magma-v1/capture-receipt.json",
+        "sha256": "ed4d7d2db890b38d59872a754735842a541db9c0b261b70b8f71042874250fb1",
+        "size_bytes": 4172
+      },
+      "verified_images": 5,
+      "bound_source_files": 12
+    },
+    "runtime_errors": [],
+    "editor_errors": [
+      "ArgumentOutOfRangeException: Index was out of range. Must be non-negative and less than the size of the collection.\nParameter name: index"
+    ],
+    "runtime_build": {
+      "local_path": "/mnt/data/agent-contribution-kit/character-linux-fixture-v1/fixture-rebuild.json",
+      "sha256": "d06b164a67f69824d88df5a67e4a5119ef6ad555d57af57a5a6d1e1f66ec7ed5",
+      "size_bytes": 855
+    },
+    "native_network_finding": {
+      "id": "character-network",
+      "status": "pass",
+      "message": "Both styles were selected through native cards and observed remotely through lobby and match.",
+      "limitations": [
+        "Native card-tap and network appearance checks; not worn-headset interaction or aesthetic acceptance."
+      ]
+    },
+    "native_network_checks": {
+      "host": {
+        "passed": [
+          "second-member",
+          "remote-presence",
+          "map-entered",
+          "movement",
+          "weapon-held",
+          "local-shots",
+          "host-accepted-shots",
+          "outfit-own",
+          "outfit-lobby",
+          "outfit-match"
+        ],
+        "failed": []
+      },
+      "join": {
+        "passed": [
+          "second-member",
+          "remote-presence",
+          "map-entered",
+          "movement",
+          "weapon-held",
+          "local-shots",
+          "outfit-own",
+          "outfit-lobby",
+          "outfit-match"
+        ],
+        "failed": []
+      }
+    },
+    "native_network_run": {
+      "local_path": "/mnt/data/agent-contribution-kit/character-rig-v2/run.json",
+      "sha256": "52aa351e1c50bb645f62234fcf894b6c376e0ab5c0c7390d95e4471331a078c0",
+      "size_bytes": 397
+    },
+    "native_network_summary": {
+      "local_path": "/mnt/data/agent-contribution-kit/character-rig-v2/summary.json",
+      "sha256": "1b252f87fec1506a771628849a491b0c2b4f6881b079aa61f68bb0251d4776e7",
+      "size_bytes": 15819
+    }
+  },
+  "map_analysis": {
+    "positive": {
+      "process_exit_code": 0,
+      "finding": {
+        "id": "mapforge-analysis",
+        "status": "pass",
+        "message": "Analysis completed with 8 warnings.",
+        "limitations": [
+          "Static analysis does not certify device performance or a complete multiplayer match."
+        ]
+      },
+      "report": {
+        "local_path": "/mnt/data/agent-contribution-kit/forge-fixture-analysis-v1/report.json",
+        "sha256": "a4f6006826fe1e6167a5454e67572056ef10cdaaf26a87a80345bb49f470120b",
+        "size_bytes": 3034
+      }
+    },
+    "negative": {
+      "process_exit_code": 0,
+      "finding": {
+        "id": "mapforge-analysis",
+        "status": "fail",
+        "message": "Mapforge reported FAIL, independently of its process exit code.",
+        "limitations": [
+          "Analysis budgets originated in another player-count condition; they are findings, not automatic trial exclusion."
+        ]
+      },
+      "report": {
+        "local_path": "/mnt/data/agent-contribution-kit/forge-failed-analysis-v1/report.json",
+        "sha256": "088f2501e2c6cf09bd8e622cb4f9c1e4b18f4584f486ed1aaa2167be4372df70",
+        "size_bytes": 2385
+      }
+    }
+  },
+  "android_baseline": {
+    "status": "awaiting_creator_runtime_scope",
+    "attempts": [
+      {
+        "id": "v1",
+        "result": "Missing SDK license records; no terms accepted by the agent."
+      },
+      {
+        "id": "v2",
+        "result": "Publisher entry point rejects an existing output parent directory."
+      },
+      {
+        "id": "v3",
+        "result": "Installed NDK broken absolute links; parent-authorized repair recorded separately."
+      },
+      {
+        "id": "v4",
+        "result": "Default Gradle intermediate ZIP32 AAR exceeds 4GiB."
+      },
+      {
+        "id": "v5",
+        "result": "Publisher geometry compression and ZIP64 fix intermediate AAR; complete runtime APK exceeds final ZIP32 limit."
+      },
+      {
+        "id": "v6",
+        "result": "Extension configuration cannot override AGP built-in no-compress policy; final APK still exceeds limit."
+      },
+      {
+        "id": "v7",
+        "result": "SHA/CRC-preserving recompression saves 51,396,430 bytes in 14,132 intermediate assets, but final AGP policy inflates them; 4GiB Gradle heap exhausted."
+      }
+    ],
+    "installed_on_device": false,
+    "source_payload_pruned": false,
+    "experiments_in_production_preparation": false,
+    "packaging_budget": {
+      "local_path": "/mnt/data/agent-contribution-kit/custom-apk-packaging-budget.json",
+      "sha256": "0cc7e51073cd153b6ab196fcc93192f2bb511f9acac8a013a00495691d5fa9d9",
+      "size_bytes": 2179
+    },
+    "geometry_deflate_measurement": {
+      "local_path": "/mnt/data/agent-contribution-kit/deflate9-geometry-sample.json",
+      "sha256": "dbba32402cbcac61eaf02f36a9342cfdd9754b3862aa4f87d4a6347427904ce1",
+      "size_bytes": 11919
+    },
+    "limitations": [
+      "Custom unsigned assembly budget is an estimate only, not a validated APK; estimated 33.1MB headroom is insufficient to establish practical capacity for future map contributions.",
+      "No additional full builds while runtime scope is unresolved.",
+      "Raw failure logs remain private because Unity may include environment values."
+    ]
+  },
+  "not_verified": [
+    "Quest 3 installation and worn-headset comfort/performance",
+    "Complete two-person stock-mode match and restart against exact final APK",
+    "A genuine model-produced map contribution and informative failed contribution",
+    "Creator preference and actual source adoption of a skin improvement",
+    "Public artifact custody, contribution PR acceptance, second-creator and nontechnical-donor demonstrations"
+  ]
+}

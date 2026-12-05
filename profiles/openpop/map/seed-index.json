@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "seeds": [
+    {
+      "revision": "original-headset-v1",
+      "seed_path": "map/pban-penthouse/original-headset-v1/seed.txt",
+      "seed_sha256": "b91fdaebce749ce396ad78179c0aec9dff56bb51f79db3a8f003821c612d39cf",
+      "task_id": "pban-penthouse"
+    },
+    {
+      "revision": "community-no-headset-v1",
+      "seed_path": "map/pban-penthouse/community-no-headset-v1/seed.txt",
+      "seed_sha256": "caec5570109a04c00ace38937704955c7d3366107a03522578cc6ecab848b471",
+      "task_id": "pban-penthouse"
+    },
+    {
+      "revision": "original-headset-v1",
+      "seed_path": "map/original-map/original-headset-v1/seed.txt",
+      "seed_sha256": "d23c4d17f4202985f020be77922bf85621fddfd0c032338de3ee392a1d57f970",
+      "task_id": "original-map"
+    },
+    {
+      "revision": "community-no-headset-v1",
+      "seed_path": "map/original-map/community-no-headset-v1/seed.txt",
+      "seed_sha256": "5e23fb524a9df4f9fc316f80cef1f6fd667b2ea111295a43d02fcb558bd58d2b",
+      "task_id": "original-map"
+    }
+  ],
+  "source_archive_sha256": "9fa0e6d0eaa4894b732b949418f62d6620b91061f77f872e9cee32d685ee3cf0"
+}

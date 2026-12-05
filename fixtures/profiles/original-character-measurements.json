@@ -1,0 +1,2448 @@
+{
+  "schema_version": 1,
+  "source_archives": [
+    {
+      "id": "unity-project",
+      "sha256": "1441f2e6a0d9771bde9fa7b54d78320ffbf42bdc2ca77979a961f3b1b0c4bcfd"
+    },
+    {
+      "id": "authoring",
+      "sha256": "bc06d09cd1983c872eeb8aa9d934d640341eba9b51a8657eaf03b7a5ee310a4b"
+    }
+  ],
+  "purpose": "Actual published baseline structural measurements; not render, build or quality evidence. Parser safety envelope is not a proposed creator budget.",
+  "characters": [
+    {
+      "id": "cinder_scout",
+      "source_index": 0,
+      "format": "R23A",
+      "vertices": 24570,
+      "indices": 98820,
+      "mesh_bytes": 1181848,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "cinder_scout.json",
+          "sha256": "b0521793faaa817cff7a03ce39b6eacf0ba92530ea3b15939bd5d52e22519a6f"
+        },
+        {
+          "path": "cinder_scout.meshbin",
+          "sha256": "bb57cee317f9a457f3b4d6e04ce742f24dd64338fab061fe98355db4b7be9325"
+        },
+        {
+          "path": "cinder_scout-body-baseColor.png",
+          "sha256": "c562d0073365f7832c26d660e1ef07092fef16e0f0fefd731fe24f95024bfe53"
+        },
+        {
+          "path": "cinder_scout-body-emission.png",
+          "sha256": "9ff4e5778e01ca2ee003e33bc1705a94fe418adfd28471d04b6f9b15c7832a3f"
+        },
+        {
+          "path": "cinder_scout-body-metallic.png",
+          "sha256": "dccbea578bfcfb78ea5560be5c9af1f1294d69dcfbc3a0428f3bfd113b788e50"
+        },
+        {
+          "path": "cinder_scout-body-normal.png",
+          "sha256": "551cd5392ad34ed42fd3eb75609ed56b263d799800bcb17290cc5c785180f652"
+        },
+        {
+          "path": "cinder_scout-body-occlusion.png",
+          "sha256": "00173b4d070e961f365f980c0cbdf66a57e5d79f12f9076f72272dcf9a9902fc"
+        },
+        {
+          "path": "cinder_scout-glove-baseColor.png",
+          "sha256": "2d819c4ed2e9761fc43577e0699716da221482fc05093d7880c146b8b9ea4efb"
+        },
+        {
+          "path": "cinder_scout-glove-metallic.png",
+          "sha256": "8485ebf2e5a407de28053e9b63d0247f7a986fc7e3a4dd42db3061595c92d36f"
+        },
+        {
+          "path": "cinder_scout-glove-normal.png",
+          "sha256": "6e9edc017606a827eb17dfd2a342c3939a8bb6aa1200499179cd7d8e7c239ca5"
+        },
+        {
+          "path": "cinder_scout-glove-occlusion.png",
+          "sha256": "84727b138e54d30b0798fcb8e3570079a1c04e45ce1624d93e3d816bed99ff82"
+        },
+        {
+          "path": "cinder_scout.json.meta",
+          "sha256": "2e4df5bcf161e4164237750cd0deffa46e5ac438a15a6092fd90f292d74e2a8a"
+        },
+        {
+          "path": "cinder_scout.meshbin.meta",
+          "sha256": "2391041593b4a6abc8da70a8a60edc0dc9fd12722568442dd1fcd7da917542d6"
+        },
+        {
+          "path": "cinder_scout-body-baseColor.png.meta",
+          "sha256": "e5ad2b50b0b061aab4be89fcf019bbda57491bde22f65e10324b29431af682ba"
+        },
+        {
+          "path": "cinder_scout-body-emission.png.meta",
+          "sha256": "bd8dd5868aefea7b13a7dd6f6bab909bc5c3a2bb1592473b212ac2d8e8616b9b"
+        },
+        {
+          "path": "cinder_scout-body-metallic.png.meta",
+          "sha256": "4a08f0c3b40cf1b46ad761669bd53b9f38140003840f6180482d661974d130fc"
+        },
+        {
+          "path": "cinder_scout-body-normal.png.meta",
+          "sha256": "ac50b9b02536467c347d65ca7332591a55b958963670b264b061a807a8d0d6b5"
+        },
+        {
+          "path": "cinder_scout-body-occlusion.png.meta",
+          "sha256": "0a333cfb286d4a6c00994ce7cd1a50f980421304d6f71a234fd9d174ffeea6af"
+        },
+        {
+          "path": "cinder_scout-glove-baseColor.png.meta",
+          "sha256": "8d45db930cf1452d4752e907284ee8206c21da79faaa7e58546faf4b048efeda"
+        },
+        {
+          "path": "cinder_scout-glove-metallic.png.meta",
+          "sha256": "dfcd818891bdb439a6241f4f14c7aefbda755d2e68f05cd1239f63358faec734"
+        },
+        {
+          "path": "cinder_scout-glove-normal.png.meta",
+          "sha256": "a624e0ad2e10b4231fd6f85f96702b2f738ddbb21d4ff57cb85a8a47177ef762"
+        },
+        {
+          "path": "cinder_scout-glove-occlusion.png.meta",
+          "sha256": "ce613769e455623680d3e2e84fcabaf253a41d36fc274d46c8635a54dec5d31d"
+        }
+      ]
+    },
+    {
+      "id": "slag_warden",
+      "source_index": 1,
+      "format": "R23A",
+      "vertices": 23113,
+      "indices": 96792,
+      "mesh_bytes": 1127112,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "slag_warden.json",
+          "sha256": "0bc2228cd383733161f002175ba1ebda272ae49688f4978c8d9d3e84cd98b0df"
+        },
+        {
+          "path": "slag_warden.meshbin",
+          "sha256": "a718ddc889905b03fe2253c8c6075418d5446d8d721eec8a26a7d635d2b12af9"
+        },
+        {
+          "path": "slag_warden-body-baseColor.png",
+          "sha256": "644834a2835b7bad660560d075da5b5056421cdec5830e6087158c0fecacfb52"
+        },
+        {
+          "path": "slag_warden-body-emission.png",
+          "sha256": "b8277853be1d4907f490541b687c591c892552c1d66e632aa37664b0c441ee7b"
+        },
+        {
+          "path": "slag_warden-body-metallic.png",
+          "sha256": "748791ee7236e6ee9712cd4f44f519c3c6de3dbfda1e77a8ef7593a4187a01f2"
+        },
+        {
+          "path": "slag_warden-body-normal.png",
+          "sha256": "b5c481e8a95810ea666617a1cd44d5987541bebcf41ecc494515c72efb064d37"
+        },
+        {
+          "path": "slag_warden-body-occlusion.png",
+          "sha256": "82404a29f1d713c4115ff71833255a791481bdf2007ece1e67e30f920671e730"
+        },
+        {
+          "path": "slag_warden-glove-baseColor.png",
+          "sha256": "851c9d1c171916dd0174f6e3579ed982e18a465b8e209e5478efdec0b6c7cfb8"
+        },
+        {
+          "path": "slag_warden-glove-metallic.png",
+          "sha256": "938b9e49d52712b3383637b18e1e2138fd9006789c061387b025933b17ff4d04"
+        },
+        {
+          "path": "slag_warden-glove-normal.png",
+          "sha256": "b578c1059310ef988ffaa8203dec7d88be6365d3f32132617101d83122821fbf"
+        },
+        {
+          "path": "slag_warden-glove-occlusion.png",
+          "sha256": "b64e14578a743294638156994681eba1bff7e97ff83c94c3e5fff78187cbd36f"
+        },
+        {
+          "path": "slag_warden.json.meta",
+          "sha256": "9cba3e1957fef25c23a98dce1f411570b2a9586ecaaa35078600aa725c035dd6"
+        },
+        {
+          "path": "slag_warden.meshbin.meta",
+          "sha256": "7ce14a37941148b8f1eee0ca71f044e02e83bc57406232b57f323fca2d8114aa"
+        },
+        {
+          "path": "slag_warden-body-baseColor.png.meta",
+          "sha256": "6e8334e0024fe7416bd8ab518f12928caf85aac5d61642ccf7899da0cfd8f889"
+        },
+        {
+          "path": "slag_warden-body-emission.png.meta",
+          "sha256": "6d20317877ba89dbe9414a108f729e6b2d6f235b3d62fa95db99a8acb030ffc9"
+        },
+        {
+          "path": "slag_warden-body-metallic.png.meta",
+          "sha256": "036eb0d26026891a49dcfcf5ba86dbbc1c3e8efeb9c7e929444e3ebcdccfc910"
+        },
+        {
+          "path": "slag_warden-body-normal.png.meta",
+          "sha256": "3029099bf146a2be3c26c8a3ff526bba7ea20c50a450caa5a71c8c22934ff8ae"
+        },
+        {
+          "path": "slag_warden-body-occlusion.png.meta",
+          "sha256": "f8f87958c6a29f0bb5f8221dbcd93c364b1199e4f07c8e4a035130ae28f5900f"
+        },
+        {
+          "path": "slag_warden-glove-baseColor.png.meta",
+          "sha256": "e692ca3a4fdf6de559de544c4d71caf7d88cb25cea76c2a06a62ecbaa5f047a0"
+        },
+        {
+          "path": "slag_warden-glove-metallic.png.meta",
+          "sha256": "cde6b2f4ab2b38d2f20560f8845db8c37ed23d9769f0ffce9fefc98c1039e6e1"
+        },
+        {
+          "path": "slag_warden-glove-normal.png.meta",
+          "sha256": "a8872c24f7b4eeffc1ad273df41b9ea0268b39e062ed581bac7cb36f0b2d4e5b"
+        },
+        {
+          "path": "slag_warden-glove-occlusion.png.meta",
+          "sha256": "3baae38a0833d4bb77c541d74d3c64fc691ef845c29257f009036b833a10268a"
+        }
+      ]
+    },
+    {
+      "id": "ember_courier",
+      "source_index": 2,
+      "format": "R23A",
+      "vertices": 21241,
+      "indices": 93720,
+      "mesh_bytes": 1054920,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "ember_courier.json",
+          "sha256": "650325f5e4e09e563576698cc4b04c177f8131d6ef03d690aad3125e23f2f63f"
+        },
+        {
+          "path": "ember_courier.meshbin",
+          "sha256": "fbffeaa3f5643d237712de89bccc4e0f6932d789afd0388e932a82380db09a3c"
+        },
+        {
+          "path": "ember_courier-body-baseColor.png",
+          "sha256": "c67a080beca1f798169128d60cd0c2487fec5bfce42dff5fcc76a1b30c2cf9a0"
+        },
+        {
+          "path": "ember_courier-body-emission.png",
+          "sha256": "df8814d208699a60f9ba07d55a847cea1ce4a8c377e80bfda0ff06ff1f9a9b1b"
+        },
+        {
+          "path": "ember_courier-body-metallic.png",
+          "sha256": "a1417ae62cabde13333972cf56dae74dc3f7c0ae52c793161603660c1d9875fc"
+        },
+        {
+          "path": "ember_courier-body-normal.png",
+          "sha256": "a799d85980ce22fe23aa98fe78d52dbdf9167127615877c584d59251391c041c"
+        },
+        {
+          "path": "ember_courier-body-occlusion.png",
+          "sha256": "918c3fe15a7542f03cd559c9f392f3c735460ea5aa7b96017cd151fc0a8a1891"
+        },
+        {
+          "path": "ember_courier-glove-baseColor.png",
+          "sha256": "f092d50f88d76c7aba13765dc28cb857772873bedbd363c1407ac01e15f102b1"
+        },
+        {
+          "path": "ember_courier-glove-metallic.png",
+          "sha256": "b3e82118f7531f84132c567a8ee71a33bcee015e54730125c611f34e7bd81bfc"
+        },
+        {
+          "path": "ember_courier-glove-normal.png",
+          "sha256": "b9cd9cf0fb92fe15024883a3e77b248e2f868fc3e07c39d573ae0d4327155f21"
+        },
+        {
+          "path": "ember_courier-glove-occlusion.png",
+          "sha256": "303db4c5ed5aa80da25d7efb5fc3a9175012cc471391fea0f5b11f165fbaa1db"
+        },
+        {
+          "path": "ember_courier.json.meta",
+          "sha256": "48cfd602a17d6dcdadf4118e60b354e4d05575da3ee6deae997ac9d0153092e0"
+        },
+        {
+          "path": "ember_courier.meshbin.meta",
+          "sha256": "fc597e91f39e578413e89e0ada6269ad456cd061dc121bdce4588172f071b428"
+        },
+        {
+          "path": "ember_courier-body-baseColor.png.meta",
+          "sha256": "9be31adcbdc5e0d76d6f6bbbabd348ff8c8cfd94fab0209efa3f10c3c78e7054"
+        },
+        {
+          "path": "ember_courier-body-emission.png.meta",
+          "sha256": "ed9374f64d078d69b913e4f14ea6fb40600dacb45e1d53040a3ab6f282bc027b"
+        },
+        {
+          "path": "ember_courier-body-metallic.png.meta",
+          "sha256": "753ccec7d934e624067589a2a105f2ac2f5807b688fae64618c67cef647958e8"
+        },
+        {
+          "path": "ember_courier-body-normal.png.meta",
+          "sha256": "d60d391a5caab07c1e3c1f24b4f786f7382abc56952d611237f5ff1795170ad3"
+        },
+        {
+          "path": "ember_courier-body-occlusion.png.meta",
+          "sha256": "3bfb86640318468801975fde5e0646528a1ed48da761e5849e57bd4e1963a842"
+        },
+        {
+          "path": "ember_courier-glove-baseColor.png.meta",
+          "sha256": "c587e5267f019fc6ce739341b85e8ec316a0d67a5b0da943607f35c3af7de3dc"
+        },
+        {
+          "path": "ember_courier-glove-metallic.png.meta",
+          "sha256": "2cbc5523c61c611374732fc64b4ff3b1a556e1e755af818ccc693dba01d89a05"
+        },
+        {
+          "path": "ember_courier-glove-normal.png.meta",
+          "sha256": "71c85ed97cd37456e64751a8d32da2ae51d494bcf26cd01d61dc442f2851d0f9"
+        },
+        {
+          "path": "ember_courier-glove-occlusion.png.meta",
+          "sha256": "3a258f58701ebd096c0be12516250dc361cfd056415d292cd45743e36a2cb853"
+        }
+      ]
+    },
+    {
+      "id": "kiln_duelist",
+      "source_index": 3,
+      "format": "R23A",
+      "vertices": 22866,
+      "indices": 100836,
+      "mesh_bytes": 1135384,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "kiln_duelist.json",
+          "sha256": "b404e606ae4efda73b31c61e59dee7eadc2a00cb10019402ec92549181af781f"
+        },
+        {
+          "path": "kiln_duelist.meshbin",
+          "sha256": "f598987ff625b42575e2d4f71dac0653b6f712c90145fb04e85de791d5080fcc"
+        },
+        {
+          "path": "kiln_duelist-body-baseColor.png",
+          "sha256": "7866eb0566c0a44e347daa64254a03fe60d26cb4f7335516e37266aa4460539c"
+        },
+        {
+          "path": "kiln_duelist-body-emission.png",
+          "sha256": "1d13687e406199db8fc9053bf5b57e4215e92cd5774623aa6d18f0ba0ef761dc"
+        },
+        {
+          "path": "kiln_duelist-body-metallic.png",
+          "sha256": "c16e48db8c232e07f6d3d7a7ab59c8a9b9bae99ba3750d3f12f2ee4e535f4ccb"
+        },
+        {
+          "path": "kiln_duelist-body-normal.png",
+          "sha256": "ec7d2c0b01993362a972f5431f6e462b29d60907c702ff58b34184c206f2d78e"
+        },
+        {
+          "path": "kiln_duelist-body-occlusion.png",
+          "sha256": "fb8709f54d65742485d44257af577776d26f6b55a076928ca76c2cb3309dd43d"
+        },
+        {
+          "path": "kiln_duelist-glove-baseColor.png",
+          "sha256": "7fb889610f1ebe255d2fbdc5020f2467398ec3ce167abee7f48a338251282644"
+        },
+        {
+          "path": "kiln_duelist-glove-metallic.png",
+          "sha256": "3467b856555fc619c62f3596306a9157a648c3bbf6fd3ff38111e2455398fe9c"
+        },
+        {
+          "path": "kiln_duelist-glove-normal.png",
+          "sha256": "403aa90e902ce6a67f4a96e17521603f86ab075799f5bef67c931a81f9fd1713"
+        },
+        {
+          "path": "kiln_duelist-glove-occlusion.png",
+          "sha256": "656c8822c691ed8fdf81ecdfdb233406005c43aee01220226e7330131263a807"
+        },
+        {
+          "path": "kiln_duelist.json.meta",
+          "sha256": "222332790aa817b713b84ba7a15809c1579fb00d3c181bb3232b2667adc01065"
+        },
+        {
+          "path": "kiln_duelist.meshbin.meta",
+          "sha256": "51438aad44ed414d80c3cba778e9e3cd4a73ade7c877a9e2bc7eb06cf457f7a2"
+        },
+        {
+          "path": "kiln_duelist-body-baseColor.png.meta",
+          "sha256": "3f97188b04edee07fef8fefb07759899b838bf88b85cb2b841b44f013ea9ecc4"
+        },
+        {
+          "path": "kiln_duelist-body-emission.png.meta",
+          "sha256": "afae40b2d80fd74283de311082ca509a0b25ca23c55ca2edca8d05689ed65f37"
+        },
+        {
+          "path": "kiln_duelist-body-metallic.png.meta",
+          "sha256": "cfd6fc40740619e6db7da7282299a8afb1be8ba3e0a71015c9e877d3fa671bd7"
+        },
+        {
+          "path": "kiln_duelist-body-normal.png.meta",
+          "sha256": "518096083e59cd15c649959865a835723c14788818e63f4b6ff3ffecf8b028cf"
+        },
+        {
+          "path": "kiln_duelist-body-occlusion.png.meta",
+          "sha256": "4d7a182a67f8590163ec1f83a72334907783c60ee0b0f077e14379a0c0c58ea1"
+        },
+        {
+          "path": "kiln_duelist-glove-baseColor.png.meta",
+          "sha256": "80ccce4126550c636fdaa7ce0d242dbf8335eb73b64a9343e7b319ff5f21de79"
+        },
+        {
+          "path": "kiln_duelist-glove-metallic.png.meta",
+          "sha256": "e1d2ee254a7d0983274082c3a458b140dc8c6220fd1326b94a5a342582605606"
+        },
+        {
+          "path": "kiln_duelist-glove-normal.png.meta",
+          "sha256": "630b78510453978ef50e85ea85b9b20dd29d883f18cfd1438391472ed9e199f0"
+        },
+        {
+          "path": "kiln_duelist-glove-occlusion.png.meta",
+          "sha256": "7b80bbe1095a30281a03c822b84552d6824860cbb1fecac2a0b01f705117a82e"
+        }
+      ]
+    },
+    {
+      "id": "glasswalker",
+      "source_index": 4,
+      "format": "R23A",
+      "vertices": 16095,
+      "indices": 65496,
+      "mesh_bytes": 777352,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "glasswalker.json",
+          "sha256": "f8ee5e37f97bb1f8532215f7ae598df02b3b12a76c3be60722a68389f8ef688d"
+        },
+        {
+          "path": "glasswalker.meshbin",
+          "sha256": "e0a98e17d9bb4bffd7b6f68b8af2e1c68455ee768bd5952bb206a23733bc1a28"
+        },
+        {
+          "path": "glasswalker-body-baseColor.png",
+          "sha256": "94de8c27410d0b57ecbe109fc07f3675bdccf16ee72b19259b96ec499070a798"
+        },
+        {
+          "path": "glasswalker-body-emission.png",
+          "sha256": "03d852484559444777e62e66744611ebb0103d1f59adecc698ee6d8c2bfc4b2e"
+        },
+        {
+          "path": "glasswalker-body-metallic.png",
+          "sha256": "e689ea0ba21ac9839d623fbd53f06054da91657cf4b4f0f2300d9cbd11266e8f"
+        },
+        {
+          "path": "glasswalker-body-normal.png",
+          "sha256": "725e376600368a2e3550a6e64f78c8b25e5c052cc460f8333e8acdc4881c9ddb"
+        },
+        {
+          "path": "glasswalker-body-occlusion.png",
+          "sha256": "8a529abcc2c1d49f9e19b78d421bac53fb5adc75b08eb6fb3a4b142e4da54aed"
+        },
+        {
+          "path": "glasswalker-glove-baseColor.png",
+          "sha256": "c863cca4e96d08dc010a599ca09711604167d9e8f0cd202d61aad376cef17a5d"
+        },
+        {
+          "path": "glasswalker-glove-metallic.png",
+          "sha256": "3467b856555fc619c62f3596306a9157a648c3bbf6fd3ff38111e2455398fe9c"
+        },
+        {
+          "path": "glasswalker-glove-normal.png",
+          "sha256": "403aa90e902ce6a67f4a96e17521603f86ab075799f5bef67c931a81f9fd1713"
+        },
+        {
+          "path": "glasswalker-glove-occlusion.png",
+          "sha256": "656c8822c691ed8fdf81ecdfdb233406005c43aee01220226e7330131263a807"
+        },
+        {
+          "path": "glasswalker.json.meta",
+          "sha256": "ad22c6bc496e0fae051ac6a1d9c059348f326816ae2ae0132a0bb292d2248888"
+        },
+        {
+          "path": "glasswalker.meshbin.meta",
+          "sha256": "bc4affb9e572443c72d53a7cb3caf2c76d8e970f0f24a0bdf3e26b16bd6beee0"
+        },
+        {
+          "path": "glasswalker-body-baseColor.png.meta",
+          "sha256": "f45b430a41e2480214a578e1c382493588fab719ec31a1f8e3473c01dbfe1439"
+        },
+        {
+          "path": "glasswalker-body-emission.png.meta",
+          "sha256": "7f6eba4dd668431ef3d5b5c9c676f7653ff2ff3c90928538ef37c34a2b77b3ee"
+        },
+        {
+          "path": "glasswalker-body-metallic.png.meta",
+          "sha256": "bada29148c65365a2ffa4a39c37beb28b6c90ab4fce5d35d017596edadf40c46"
+        },
+        {
+          "path": "glasswalker-body-normal.png.meta",
+          "sha256": "57ede8f2646ab4b79b8fcf92474b664d342e382fee1f0f3cd0c2cf59073e0110"
+        },
+        {
+          "path": "glasswalker-body-occlusion.png.meta",
+          "sha256": "1ef0af1cc8a136541db40f476e4324cf017a51faa934c3459b148c28aecc6820"
+        },
+        {
+          "path": "glasswalker-glove-baseColor.png.meta",
+          "sha256": "56a7ae5c427a3525e7acb61db5a49ef4ca904b6706e2621a5e18e64403927f26"
+        },
+        {
+          "path": "glasswalker-glove-metallic.png.meta",
+          "sha256": "92a08c61e8ddee06d5f627311df0aa7f9985a08677ecb18e73e5a398d17a2cd6"
+        },
+        {
+          "path": "glasswalker-glove-normal.png.meta",
+          "sha256": "ddc12c0c4ecf1047a78ac7660f03fa78ca317d7515f638223bdaf0aaa56a0102"
+        },
+        {
+          "path": "glasswalker-glove-occlusion.png.meta",
+          "sha256": "8108602af16e92142bb4692f3faaaa013589e3a04a8158e62b00548e597c2024"
+        }
+      ]
+    },
+    {
+      "id": "tephra_diver",
+      "source_index": 5,
+      "format": "R23A",
+      "vertices": 22968,
+      "indices": 96540,
+      "mesh_bytes": 1121464,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "tephra_diver.json",
+          "sha256": "986918423149d4ca6a963aa070f7fe6b0c44e6dd80622ced04ef32cdc689c223"
+        },
+        {
+          "path": "tephra_diver.meshbin",
+          "sha256": "7490f72377aaca4b65c6dd40cad2af216c0d2a02997574089ec51ab23b75de9a"
+        },
+        {
+          "path": "tephra_diver-body-baseColor.png",
+          "sha256": "5a3bfa174933ebbe6f8eeffdbe5e9a1f4ccf39706495ec96deffbd3695c91c4c"
+        },
+        {
+          "path": "tephra_diver-body-emission.png",
+          "sha256": "4af2e207d4d8d1d691feecf1d2abb6fa09bd58730a1fab0a02d2b04f760cc120"
+        },
+        {
+          "path": "tephra_diver-body-metallic.png",
+          "sha256": "2ee91869919eb0e49225661ee71d2b6a9fda95a24beb29d857196e7a23b4e004"
+        },
+        {
+          "path": "tephra_diver-body-normal.png",
+          "sha256": "ab7c8dc154ae8e6d18626e02220cff1715215375a3bb0f0c01563e6ca5f72ba9"
+        },
+        {
+          "path": "tephra_diver-body-occlusion.png",
+          "sha256": "0cee6f3a2f5cfb6e34cab4e486878bb9368b9b8636d6fbf9de1cb3b06aa359af"
+        },
+        {
+          "path": "tephra_diver-glove-baseColor.png",
+          "sha256": "7964469c3e4c88113d4395dc33c467bb1fd59a9eb9b2c9e2a7ee7f5c1b00c00d"
+        },
+        {
+          "path": "tephra_diver-glove-metallic.png",
+          "sha256": "aef5d301c16615582c02f0a88495bab6cb5499f0475814950470a2a6e2228764"
+        },
+        {
+          "path": "tephra_diver-glove-normal.png",
+          "sha256": "d8fe0f015a726c9910098d27b59e34acb610a27f3df26da0316f75811d2ee8a5"
+        },
+        {
+          "path": "tephra_diver-glove-occlusion.png",
+          "sha256": "7a611650603db5720de18be4e91c185dbb46f40f9a03845a3b799509fc0fbd67"
+        },
+        {
+          "path": "tephra_diver.json.meta",
+          "sha256": "fae0474a30626aa0d626597071e78f4a77996eb4a1074e41e894700acd8a4cbe"
+        },
+        {
+          "path": "tephra_diver.meshbin.meta",
+          "sha256": "1a5157f6ee4e9780375f827397fac6acbd37be3b03551e663da4eada82149c3b"
+        },
+        {
+          "path": "tephra_diver-body-baseColor.png.meta",
+          "sha256": "90fe9660945840ca78a73770729bad9142c92ec40c1a0c38c80926a3388e9fa4"
+        },
+        {
+          "path": "tephra_diver-body-emission.png.meta",
+          "sha256": "ab4fe8217b0afc355ba88218196f2b46b7ca168fa443a02819031ea249a6eccf"
+        },
+        {
+          "path": "tephra_diver-body-metallic.png.meta",
+          "sha256": "1c6c1d6ee5ed4d5b9192e3b9d0a45f08b18300f4bd76b67f2b8744f47a92b327"
+        },
+        {
+          "path": "tephra_diver-body-normal.png.meta",
+          "sha256": "7dd6ec627cc939ecc525ed6ab493a8dbb0e4ccfca0615d08fee06150054bb263"
+        },
+        {
+          "path": "tephra_diver-body-occlusion.png.meta",
+          "sha256": "e6b3140da049be9b3d334fa505067c085c1ec8c2c3eaa19a262b0247b322a1d4"
+        },
+        {
+          "path": "tephra_diver-glove-baseColor.png.meta",
+          "sha256": "3ed9b9bc8b7fc9357bd97416edf5b8ae49c2db094e7bd019238dbf82b9b7acbe"
+        },
+        {
+          "path": "tephra_diver-glove-metallic.png.meta",
+          "sha256": "ac7ccff7dd0ffd0378ee71435797df3018d9eb636bf3442de455cb81d4f6c75a"
+        },
+        {
+          "path": "tephra_diver-glove-normal.png.meta",
+          "sha256": "667e7086ab1e4a4b0fc522ac2015b74e9cbea98e1c9ced55c32d670242e44575"
+        },
+        {
+          "path": "tephra_diver-glove-occlusion.png.meta",
+          "sha256": "41b9020e4a8cca814e7a15d03b78809de7b908a7f6e911c712ca9be895bc20bc"
+        }
+      ]
+    },
+    {
+      "id": "caldera_knight",
+      "source_index": 6,
+      "format": "R23A",
+      "vertices": 21920,
+      "indices": 95316,
+      "mesh_bytes": 1083032,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "caldera_knight.json",
+          "sha256": "00fc9eb710281c318a8452bc054c70fbe49281ada8ffbe75a06021d4d0652f29"
+        },
+        {
+          "path": "caldera_knight.meshbin",
+          "sha256": "f371e1eb4a5f21dc56ab12c5ff22fa54e5a51f2f4eea579342e002e42ce4ab77"
+        },
+        {
+          "path": "caldera_knight-body-baseColor.png",
+          "sha256": "727f82293b18dae1502a0618df5aafd32d23b76e3d32607528990a8df8efa2d5"
+        },
+        {
+          "path": "caldera_knight-body-emission.png",
+          "sha256": "c1980019d61d3bb8ea27e500e75b298527ef815d7ca984acd049ce646ccda07e"
+        },
+        {
+          "path": "caldera_knight-body-metallic.png",
+          "sha256": "65a57612e9406ab79197a60d4d8c5cc266995d1b9bc58ae1013db0817bdcbca9"
+        },
+        {
+          "path": "caldera_knight-body-normal.png",
+          "sha256": "dd0dc9bcb30e29569de0510e568cce59908fe0cf628e118e9f151a06717bc4c1"
+        },
+        {
+          "path": "caldera_knight-body-occlusion.png",
+          "sha256": "1e1fdc872a7ff6b0ce381bef9bc80840ecef55dd37f4062bcda663258e15a51f"
+        },
+        {
+          "path": "caldera_knight-glove-baseColor.png",
+          "sha256": "3c8f5d11614effbedbb4d4aa745758d5d6e795e5ffec4d4b902d743c8b47eda0"
+        },
+        {
+          "path": "caldera_knight-glove-metallic.png",
+          "sha256": "34335b7ce07e6ab0c509f70f668bf30ad278bc5f914a636cb139b3d385e51c64"
+        },
+        {
+          "path": "caldera_knight-glove-normal.png",
+          "sha256": "1dea6bdb37bb08291e6c2225ab3f5403ae595bad42225eeba534e10966b2d6b4"
+        },
+        {
+          "path": "caldera_knight-glove-occlusion.png",
+          "sha256": "94ee115bce431e69fbcf08b29d188108812bb1dbcf9d83e2a0761b82f160dc4b"
+        },
+        {
+          "path": "caldera_knight.json.meta",
+          "sha256": "7f1ddcf6537e56a06c8e56e21f1064c96f0d86fc3b7c1e027f2c69baa17a1c45"
+        },
+        {
+          "path": "caldera_knight.meshbin.meta",
+          "sha256": "254cfa4c474349c44aa90a72da0c3e3487d01bfd0e810063c98822f0dae63853"
+        },
+        {
+          "path": "caldera_knight-body-baseColor.png.meta",
+          "sha256": "38b4436c58ff859dde6e238629342f458a416af9fa1c68003c652d42a0529fba"
+        },
+        {
+          "path": "caldera_knight-body-emission.png.meta",
+          "sha256": "5f201162617a0862dfa7cbc6cf60e94674f05fcf6d7023c3840a0fc1372a4009"
+        },
+        {
+          "path": "caldera_knight-body-metallic.png.meta",
+          "sha256": "38926af9ed03768864c4e27268ab60570f3d6b4dce5a09421ad5441a0a8ab39a"
+        },
+        {
+          "path": "caldera_knight-body-normal.png.meta",
+          "sha256": "455a75abceb4b7b07d3b9736e410c4553f1934375acaa9605c18bca207fab952"
+        },
+        {
+          "path": "caldera_knight-body-occlusion.png.meta",
+          "sha256": "269fceaf497f3c56f6626a541b6b9dbc5942ca8800e5a7b78f86839fac86f2f3"
+        },
+        {
+          "path": "caldera_knight-glove-baseColor.png.meta",
+          "sha256": "b62ba31471c5b32527108a3b37b0d726a12ec8126d3a618b8e8e6f4ed3ec516b"
+        },
+        {
+          "path": "caldera_knight-glove-metallic.png.meta",
+          "sha256": "2d22783923c2ed6af4033afb45df9a499e99d8fe791476f9ec4fcdb932e2a5ed"
+        },
+        {
+          "path": "caldera_knight-glove-normal.png.meta",
+          "sha256": "62b4f4a059e4edcbc15709bbdd5b99414f1ad58a0ece6b57ac22c9aa5a571a54"
+        },
+        {
+          "path": "caldera_knight-glove-occlusion.png.meta",
+          "sha256": "34af966bfc5a4a796e6a23334350cffdd961079a6a3cc70ca2a653713d514fdb"
+        }
+      ]
+    },
+    {
+      "id": "soot_sparrow",
+      "source_index": 7,
+      "format": "R23A",
+      "vertices": 21548,
+      "indices": 94188,
+      "mesh_bytes": 1066616,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "soot_sparrow.json",
+          "sha256": "d8416bb50a17d46d3c56eed4ff39be78ea2742d8351d6281131f75165a0c01f2"
+        },
+        {
+          "path": "soot_sparrow.meshbin",
+          "sha256": "2821624dae1dda00a3842677a061eb9f1d2197ef513e9c5636822af82196a0bf"
+        },
+        {
+          "path": "soot_sparrow-body-baseColor.png",
+          "sha256": "b39d5a8c04244fb590aa8c24f40a26728e8dc538bf8410436d82da8b70c8096b"
+        },
+        {
+          "path": "soot_sparrow-body-emission.png",
+          "sha256": "b51057faf372b448b133235358a3ab333db2adbd9f1cdb193c733097525e3839"
+        },
+        {
+          "path": "soot_sparrow-body-metallic.png",
+          "sha256": "2774c26562d1958207d867077ddab5d3053d96c4c62107b77f22d5dfe80fa58a"
+        },
+        {
+          "path": "soot_sparrow-body-normal.png",
+          "sha256": "45abcec28d58fb2f38eab4d36dce47ee176f84ae581666d91337a7bc2b56ac40"
+        },
+        {
+          "path": "soot_sparrow-body-occlusion.png",
+          "sha256": "6f36b9dce443e5bf0f923046ec229596ec69113940ee61be8250e1d800d8dc58"
+        },
+        {
+          "path": "soot_sparrow-glove-baseColor.png",
+          "sha256": "061abce646f5e011cf690876bb993756e6bd60f4fd5191b1471b6ea164f4bdca"
+        },
+        {
+          "path": "soot_sparrow-glove-metallic.png",
+          "sha256": "ae9d56e7287aefaaa85de21e81e965d7f0312494b9c1c9ec7b7133420607236e"
+        },
+        {
+          "path": "soot_sparrow-glove-normal.png",
+          "sha256": "11ff6393ef37baadc71868d12c3d75f70f9b31972e69eedbe75f112d174068ab"
+        },
+        {
+          "path": "soot_sparrow-glove-occlusion.png",
+          "sha256": "8d2068c49ac09ae2954917b7a0abba4b722ebfbccb2984850fd90a22bba28981"
+        },
+        {
+          "path": "soot_sparrow.json.meta",
+          "sha256": "b70ffca6c796976e9501c5a5e1788287c1746eb51241c1489f989cc4bf0092d6"
+        },
+        {
+          "path": "soot_sparrow.meshbin.meta",
+          "sha256": "58f1937cb04575fb32e2643db8112144cf48b4b8716d59b82721d2c479e18ee4"
+        },
+        {
+          "path": "soot_sparrow-body-baseColor.png.meta",
+          "sha256": "270262708840b18e3dfc6dbda2eae158bd65bbb587bb3754fab79a118024babb"
+        },
+        {
+          "path": "soot_sparrow-body-emission.png.meta",
+          "sha256": "4337cccdc016b6f7869941705c5583f0b162eaad81e648251de93b7f11e613fc"
+        },
+        {
+          "path": "soot_sparrow-body-metallic.png.meta",
+          "sha256": "93822ea7adf67ffd8953568b3413df3875eb03985ba5f35a2d1f06d4a226acba"
+        },
+        {
+          "path": "soot_sparrow-body-normal.png.meta",
+          "sha256": "babcc50f08dc5259698d371be9a1c8c5b79a936b5aad20b44528eacd10f48eaf"
+        },
+        {
+          "path": "soot_sparrow-body-occlusion.png.meta",
+          "sha256": "6b899abb4b6dce28cde7439a257705bc8b31b1b6a66f27ae33f1c89e14897eab"
+        },
+        {
+          "path": "soot_sparrow-glove-baseColor.png.meta",
+          "sha256": "64a62c68411ea966aac64e8d4b2ac4afc206907a2d00228d98dcbd9c0404b879"
+        },
+        {
+          "path": "soot_sparrow-glove-metallic.png.meta",
+          "sha256": "f30c14e16a76df0e4e91ff8a1f6a77209452610fc8e661eafe0c6505d0d7c10b"
+        },
+        {
+          "path": "soot_sparrow-glove-normal.png.meta",
+          "sha256": "32ce7ec8f2f4cc8c56ee36d7d34b326caa6a77adf2bdf0f2600c57198957637b"
+        },
+        {
+          "path": "soot_sparrow-glove-occlusion.png.meta",
+          "sha256": "91f959a036ad81c8fefd533d1430a823c5c211e5f02b02861a5913801ed11bad"
+        }
+      ]
+    },
+    {
+      "id": "pumice_monk",
+      "source_index": 8,
+      "format": "R23A",
+      "vertices": 21999,
+      "indices": 79044,
+      "mesh_bytes": 1020472,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "pumice_monk.json",
+          "sha256": "7d75fd6d46cc3ce602ab62a5eb16b4eb2f1111f57c84b01c70136189f4d8cb7d"
+        },
+        {
+          "path": "pumice_monk.meshbin",
+          "sha256": "cbd0780ca893d41055c89d5626d7e795e72b476bc4b083c5eef257db9690620c"
+        },
+        {
+          "path": "pumice_monk-body-baseColor.png",
+          "sha256": "14b25dd499ca7c18632bbedcd501240a8937572c198b856a96c67a0e48667b87"
+        },
+        {
+          "path": "pumice_monk-body-emission.png",
+          "sha256": "4d6749c63c2cb3484d1e72fffe8d2943609ad9e5e09e3a33f3892efa4c6a8dea"
+        },
+        {
+          "path": "pumice_monk-body-metallic.png",
+          "sha256": "449f78f6e8cb3e0967f7d67c7474ac4599204f30c3bd1fca3f77bf694156c0c5"
+        },
+        {
+          "path": "pumice_monk-body-normal.png",
+          "sha256": "cdec14115244124df985b96e983edc498a6761a86da1cd5f225d97ef57f8196e"
+        },
+        {
+          "path": "pumice_monk-body-occlusion.png",
+          "sha256": "d1fda61eef9017cb0655c5458e4248ed1f88f0d40888babada8a0143fd3475d0"
+        },
+        {
+          "path": "pumice_monk-glove-baseColor.png",
+          "sha256": "856718b3a1497d527573567dea3278534eefee9867db9c8b97cc6ed39d4a7143"
+        },
+        {
+          "path": "pumice_monk-glove-metallic.png",
+          "sha256": "60b6e3d9df84836c265522cfeb50413155655c2adfda371de1c7a58cc6d34509"
+        },
+        {
+          "path": "pumice_monk-glove-normal.png",
+          "sha256": "0bf58465db5b222ad62de6f25f1adc55f1a3f718e7e52f80de69730181575ee3"
+        },
+        {
+          "path": "pumice_monk-glove-occlusion.png",
+          "sha256": "a0c11a16cda49443621b63928628ed54bdf70292d6fe30d64cb08b7b8240e473"
+        },
+        {
+          "path": "pumice_monk.json.meta",
+          "sha256": "8ab6c3e92ba990563efa7f6f1ab2fedc6811d97d81875d817e94a4c31c69a3c5"
+        },
+        {
+          "path": "pumice_monk.meshbin.meta",
+          "sha256": "e8698177c12eaf7a9cf9833bcbd4f465ee37bf5f044ebbac74182e0b9401f6af"
+        },
+        {
+          "path": "pumice_monk-body-baseColor.png.meta",
+          "sha256": "21af34e4dbddf41949528677c592698a271adcba2e85f2b94f3075e59fc51f27"
+        },
+        {
+          "path": "pumice_monk-body-emission.png.meta",
+          "sha256": "f65d6dc46ba666e3764d1804829e5904712c3c613bc2348196fc2a2eba076e92"
+        },
+        {
+          "path": "pumice_monk-body-metallic.png.meta",
+          "sha256": "9a6f56f4e9d35eb7c445ff49f7de4685d657fb45992d509218e5b4868621ae93"
+        },
+        {
+          "path": "pumice_monk-body-normal.png.meta",
+          "sha256": "20d2e1fddd91b1740d56769464f485f472b9fdfa937cf4af49e8ca880c5339da"
+        },
+        {
+          "path": "pumice_monk-body-occlusion.png.meta",
+          "sha256": "65a3beaabcbce66e12c7251d066f90cad968158afafbcaa9c8d53ad35642bdf8"
+        },
+        {
+          "path": "pumice_monk-glove-baseColor.png.meta",
+          "sha256": "9bc0682316cdee82faa21ef8e38e3cfb804c61e372a7f95a6d87a9f7f5c4776e"
+        },
+        {
+          "path": "pumice_monk-glove-metallic.png.meta",
+          "sha256": "cfca67ff5e937ed6ff8c80a9ed799d85b70587112fbe06f646e0d4302d38bba0"
+        },
+        {
+          "path": "pumice_monk-glove-normal.png.meta",
+          "sha256": "fe327440bd414005b0024f13e0d772ab677716cf3b56fc367805c5b3590686c4"
+        },
+        {
+          "path": "pumice_monk-glove-occlusion.png.meta",
+          "sha256": "b7461b27c2c0c149e728aef0564129c60ebd292df0e338ff3268a31f4949e62e"
+        }
+      ]
+    },
+    {
+      "id": "verdant_reclaimer",
+      "source_index": 9,
+      "format": "R23A",
+      "vertices": 25018,
+      "indices": 99000,
+      "mesh_bytes": 1196904,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "verdant_reclaimer.json",
+          "sha256": "d649d320a5b47e3bf8d7afde0c0ea3267f9897956e99fa9058cbc44c450c8081"
+        },
+        {
+          "path": "verdant_reclaimer.meshbin",
+          "sha256": "3b2392d9cd725a3424650ddb36ebba580671b17bc007bdfd4a302f6ffa2f4e63"
+        },
+        {
+          "path": "verdant_reclaimer-body-baseColor.png",
+          "sha256": "3283428acd1802fe3f2aa68d4460f50fc1a4f25ae6bfd37111d7e883c26338b3"
+        },
+        {
+          "path": "verdant_reclaimer-body-emission.png",
+          "sha256": "a4176bc108dbfb6d8013fe4ee74a20f6f5ae060d61cbfcb6f539ca8888b77446"
+        },
+        {
+          "path": "verdant_reclaimer-body-metallic.png",
+          "sha256": "848d037d6ff8767922ad068f913f4f3a5f778f296639679665be20223f1a2e2b"
+        },
+        {
+          "path": "verdant_reclaimer-body-normal.png",
+          "sha256": "4118d878f2862c0f330daccf788fe1a6e95528568b3d2634ae7fc4737ba0a453"
+        },
+        {
+          "path": "verdant_reclaimer-body-occlusion.png",
+          "sha256": "971b7c3e08029c5dc929c8c71506fb0fd0d5c56009b52b9ff9266392a6b4b245"
+        },
+        {
+          "path": "verdant_reclaimer-glove-baseColor.png",
+          "sha256": "b14558018f011ce96a5a96082ef264656679c32922c95801b037c99aaf96db49"
+        },
+        {
+          "path": "verdant_reclaimer-glove-metallic.png",
+          "sha256": "b3e82118f7531f84132c567a8ee71a33bcee015e54730125c611f34e7bd81bfc"
+        },
+        {
+          "path": "verdant_reclaimer-glove-normal.png",
+          "sha256": "403aa90e902ce6a67f4a96e17521603f86ab075799f5bef67c931a81f9fd1713"
+        },
+        {
+          "path": "verdant_reclaimer-glove-occlusion.png",
+          "sha256": "656c8822c691ed8fdf81ecdfdb233406005c43aee01220226e7330131263a807"
+        },
+        {
+          "path": "verdant_reclaimer.json.meta",
+          "sha256": "fd71bfa84f257d03dcebbae8ad577876ec0c5618a06d079b6fc4f9553858af3b"
+        },
+        {
+          "path": "verdant_reclaimer.meshbin.meta",
+          "sha256": "b6029928385bca64c493e0f232c0e52a0c403dcb0577f05932b4d195d9281778"
+        },
+        {
+          "path": "verdant_reclaimer-body-baseColor.png.meta",
+          "sha256": "d6d984d717f6c9931e8c71716b811f98e65ac759a5548a4225c0ab73fc23179e"
+        },
+        {
+          "path": "verdant_reclaimer-body-emission.png.meta",
+          "sha256": "7fc12a36f3f4c5ecffae8abe79d2154101ed6f2c43dd86902ab0d07beeeec1e9"
+        },
+        {
+          "path": "verdant_reclaimer-body-metallic.png.meta",
+          "sha256": "ebe6cca748264cea9c3cf16773c037bd387c42560385a8b25a019516174e9739"
+        },
+        {
+          "path": "verdant_reclaimer-body-normal.png.meta",
+          "sha256": "a72fdb14cf2ebdecb36048107747cab481c1896c21be9864bae6e9c38c441ebc"
+        },
+        {
+          "path": "verdant_reclaimer-body-occlusion.png.meta",
+          "sha256": "a3d6b1bc0c4f5508b3eaf1c1288d12df17ea136ad40b672cd59841710e039ee6"
+        },
+        {
+          "path": "verdant_reclaimer-glove-baseColor.png.meta",
+          "sha256": "e2292d9e9f0aff1fd751bd5820b010e325dd40a0deb9ec1c5847296355004de9"
+        },
+        {
+          "path": "verdant_reclaimer-glove-metallic.png.meta",
+          "sha256": "109fa8b29a90a73846192ea2c8a294a1c05b26ff7d2d54d0126936cae762c31e"
+        },
+        {
+          "path": "verdant_reclaimer-glove-normal.png.meta",
+          "sha256": "208bcd658d97c3ba2bae05bcbef0355241251278fa1b7332f62b7d23d7dc7db2"
+        },
+        {
+          "path": "verdant_reclaimer-glove-occlusion.png.meta",
+          "sha256": "cb0bd7e29b14532d36ebef00351c76c6363369aa48ad1402aea1c6001fa6a648"
+        }
+      ]
+    },
+    {
+      "id": "neon_smelter",
+      "source_index": 10,
+      "format": "R23A",
+      "vertices": 31900,
+      "indices": 131016,
+      "mesh_bytes": 1545192,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "neon_smelter.json",
+          "sha256": "13430d6e7ad072a80c4dffaeafe3ddc94f32778b8cfeb3027a0b640d436c46c2"
+        },
+        {
+          "path": "neon_smelter.meshbin",
+          "sha256": "805a8abdb05293fa7d80ab5de3a8215102391007e180af825b55fc4144c0f2ba"
+        },
+        {
+          "path": "neon_smelter-body-baseColor.png",
+          "sha256": "1987e38941acc11c14bf6bd0fc41159cd1183fd08f9a113ccaf9e578f14535a9"
+        },
+        {
+          "path": "neon_smelter-body-emission.png",
+          "sha256": "ee1aa73bb7bc0ad335e1ce41ba246ef3e4061b33382d9abc6b788d7593f9e537"
+        },
+        {
+          "path": "neon_smelter-body-metallic.png",
+          "sha256": "3651a32e2b7a1faf8fe017ef34ab197aa1b57ea03a021e09087f0ffdf2f5405c"
+        },
+        {
+          "path": "neon_smelter-body-normal.png",
+          "sha256": "0047e3e91dd8e42fdfa9df73aa25fff9430d6ce3dfea9dd62b77e60030c91fa5"
+        },
+        {
+          "path": "neon_smelter-body-occlusion.png",
+          "sha256": "ff19cb2b8cd4cfbc689beafe89598521e7a7a6b28175287b8b5d2ae49dd600a9"
+        },
+        {
+          "path": "neon_smelter-glove-baseColor.png",
+          "sha256": "73b1ed63e84964d5b032aab3bd916a078d21e1c89fdca4e06853753ee24ec49c"
+        },
+        {
+          "path": "neon_smelter-glove-metallic.png",
+          "sha256": "aef5d301c16615582c02f0a88495bab6cb5499f0475814950470a2a6e2228764"
+        },
+        {
+          "path": "neon_smelter-glove-normal.png",
+          "sha256": "c4154a0881a4a82a946c953404cfb0c6ce3c3a4d153f8733a3fe44639593f37e"
+        },
+        {
+          "path": "neon_smelter-glove-occlusion.png",
+          "sha256": "4d3696cff0155939895f48988b404bba8ff9b7fdc45d3286f234ef2a0767dd76"
+        },
+        {
+          "path": "neon_smelter.json.meta",
+          "sha256": "7b93e47185b1746e600c07b876ca57654f2edcfc0b98f2be720d73220babd02f"
+        },
+        {
+          "path": "neon_smelter.meshbin.meta",
+          "sha256": "5762fbed1fe687bd43f23ccd62a471bff67201e4270f28e1b4ea5046a428e1fa"
+        },
+        {
+          "path": "neon_smelter-body-baseColor.png.meta",
+          "sha256": "b626d34103696a8f20c714b0420abe409313ed428f0441b35dd03bdceff7852b"
+        },
+        {
+          "path": "neon_smelter-body-emission.png.meta",
+          "sha256": "7f52384bb527eaaecfc21fa1f0955beeadfc3e25adcdfe162df04592b7a0e395"
+        },
+        {
+          "path": "neon_smelter-body-metallic.png.meta",
+          "sha256": "2f1daa90239f8bc458424daa1a311b8ccc6a0c4f4510ce6ead089eadb4f6ca3d"
+        },
+        {
+          "path": "neon_smelter-body-normal.png.meta",
+          "sha256": "2625c27325a8e1cfec3d175dbe407ec7e8df51387e4a0f9a1cdc0ab5a080e1ed"
+        },
+        {
+          "path": "neon_smelter-body-occlusion.png.meta",
+          "sha256": "d5226a1a004b2f0a7d73ff103066938a58e8f81a385d9c954345b902039edfea"
+        },
+        {
+          "path": "neon_smelter-glove-baseColor.png.meta",
+          "sha256": "3a997a7935857ef9f589bce7468aafe49680de1ed265793c3df57837d740b9be"
+        },
+        {
+          "path": "neon_smelter-glove-metallic.png.meta",
+          "sha256": "173e3d90b1de71985e7cf221cd83d8da84a0f221ba56dbd2e6a2a8085212ca0a"
+        },
+        {
+          "path": "neon_smelter-glove-normal.png.meta",
+          "sha256": "0ff5b0fdeeebfeb485dc8ca2795523ea340eb0d452043146d652f5b9c8527ed4"
+        },
+        {
+          "path": "neon_smelter-glove-occlusion.png.meta",
+          "sha256": "b027499a1df6e6279a82c4856676d96a85b4ac13f3329439a6f77b4709122383"
+        }
+      ]
+    },
+    {
+      "id": "frostline_surveyor",
+      "source_index": 11,
+      "format": "R23A",
+      "vertices": 28199,
+      "indices": 116004,
+      "mesh_bytes": 1366712,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "frostline_surveyor.json",
+          "sha256": "ab08d2d4a69dd2f49217588dc3cda10037308e006a5b7b62802416e709836248"
+        },
+        {
+          "path": "frostline_surveyor.meshbin",
+          "sha256": "0e17509e5e86659d2d72988e616d28a129420234b9fc6bcc70af78bee1526b91"
+        },
+        {
+          "path": "frostline_surveyor-body-baseColor.png",
+          "sha256": "885b6509b53ac335814190f4c9ae439afefebd61deaab655e842e08811756a73"
+        },
+        {
+          "path": "frostline_surveyor-body-emission.png",
+          "sha256": "8e1b2a461248b47dd7d1481da25d2fcc317358de831de067073a29d7afc0b6d9"
+        },
+        {
+          "path": "frostline_surveyor-body-metallic.png",
+          "sha256": "5d977592fe9482c946c6e7df3b9a85fab75a0b0d6afedfd2af6249527477f019"
+        },
+        {
+          "path": "frostline_surveyor-body-normal.png",
+          "sha256": "940853a0dad53039f5963e2eeb9941d24630a8fed21123ee3aa1193fffeebf64"
+        },
+        {
+          "path": "frostline_surveyor-body-occlusion.png",
+          "sha256": "379ab81f86dcd5db6fd719e1ce9e5f65102a458af4053330cc4e15fa37aac8f6"
+        },
+        {
+          "path": "frostline_surveyor-glove-baseColor.png",
+          "sha256": "f08629758b97de9d9b170d59715156f395715bc65617c5fa07e83f35f08ab2a6"
+        },
+        {
+          "path": "frostline_surveyor-glove-metallic.png",
+          "sha256": "b3e82118f7531f84132c567a8ee71a33bcee015e54730125c611f34e7bd81bfc"
+        },
+        {
+          "path": "frostline_surveyor-glove-normal.png",
+          "sha256": "4f1c774e5257e36add6409fb6d6befdd0539aed9ce80d37acef44f58168166a4"
+        },
+        {
+          "path": "frostline_surveyor-glove-occlusion.png",
+          "sha256": "844d2867a1795345a0991f1f2a1be960b5dc9ff7c7be3644fb5fd8558c2d933a"
+        },
+        {
+          "path": "frostline_surveyor.json.meta",
+          "sha256": "db4eece9549be923199c820730d0094eef72fff2e183e49adf8f10e35f9551de"
+        },
+        {
+          "path": "frostline_surveyor.meshbin.meta",
+          "sha256": "1936ce578564a9722533bc46388afaaecbcd139372a75dca45c299d556d38de6"
+        },
+        {
+          "path": "frostline_surveyor-body-baseColor.png.meta",
+          "sha256": "98f44acd3d51c3fcf8af4a946f28143ef616d127aeea90bbf03f6ce5911bb7ee"
+        },
+        {
+          "path": "frostline_surveyor-body-emission.png.meta",
+          "sha256": "4848874c3ba39c9d34e2d2d94ed8935e8366a7bc9e99901de8c9c39d37d81d8c"
+        },
+        {
+          "path": "frostline_surveyor-body-metallic.png.meta",
+          "sha256": "b0838e42bc9e9a92ad45c5de979281749821dc5e9b7b61e857a26cca804fd659"
+        },
+        {
+          "path": "frostline_surveyor-body-normal.png.meta",
+          "sha256": "0c011f1fbd5cf053ca0e514ce757659b571810676e87cc342e987b314d534097"
+        },
+        {
+          "path": "frostline_surveyor-body-occlusion.png.meta",
+          "sha256": "0994a15f5c10ca51dc6f79f6b7423b2b2506a4e8c70a4198510c3d14326ba762"
+        },
+        {
+          "path": "frostline_surveyor-glove-baseColor.png.meta",
+          "sha256": "e4dd4b395af5b5eb5b2783ef8d208bc8f836a1148d54bb18522e83b1769ac62f"
+        },
+        {
+          "path": "frostline_surveyor-glove-metallic.png.meta",
+          "sha256": "6d6bc663dfa53d9f49a6659c23d3b95d982b7be3824416459af974a09a25c596"
+        },
+        {
+          "path": "frostline_surveyor-glove-normal.png.meta",
+          "sha256": "91c1338841f900541ae3d0145a037e0fbbd475bb1012b500d9a94defa1d2c331"
+        },
+        {
+          "path": "frostline_surveyor-glove-occlusion.png.meta",
+          "sha256": "0d2ac1da9537dafbdb8182920e7f539971a42cb5dfa0d536c49113660189b5ac"
+        }
+      ]
+    },
+    {
+      "id": "dune_signal",
+      "source_index": 12,
+      "format": "R23A",
+      "vertices": 22907,
+      "indices": 96660,
+      "mesh_bytes": 1119992,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "dune_signal.json",
+          "sha256": "af1e80ec37e746a9aeb6672b8c2069f2ff0883e4362af41ff3ba007409e6eabb"
+        },
+        {
+          "path": "dune_signal.meshbin",
+          "sha256": "70a53aa016a643ee83b8b9a44c6cfcea25ce6a38a23701d436a682ac42f64f73"
+        },
+        {
+          "path": "dune_signal-body-baseColor.png",
+          "sha256": "e66c73d5a29106b97ab2cf47567e02d7216861bad3843163d77d17c56b9eb124"
+        },
+        {
+          "path": "dune_signal-body-emission.png",
+          "sha256": "f2024c82e7973593a13ca8edab13ba2ebdb47fe180a8aa5e64b5399fbfe7618f"
+        },
+        {
+          "path": "dune_signal-body-metallic.png",
+          "sha256": "7f7797c92743ce285612b194d81099d98ace9705e10fc0532a4ffef1ecfa9405"
+        },
+        {
+          "path": "dune_signal-body-normal.png",
+          "sha256": "90ddb0bc4f7b42efc76c3d01581d38d1156717c21e1e31c96c058142dc0158f3"
+        },
+        {
+          "path": "dune_signal-body-occlusion.png",
+          "sha256": "ae99eb222aa23c3d16383113c3a555ceb29af44b75e0cbf29daf0d329240c4d2"
+        },
+        {
+          "path": "dune_signal-glove-baseColor.png",
+          "sha256": "766da3b0a6247740d99c15da5e89d82f67c082313076c53c62931e1186fbdeb5"
+        },
+        {
+          "path": "dune_signal-glove-metallic.png",
+          "sha256": "b3e82118f7531f84132c567a8ee71a33bcee015e54730125c611f34e7bd81bfc"
+        },
+        {
+          "path": "dune_signal-glove-normal.png",
+          "sha256": "403aa90e902ce6a67f4a96e17521603f86ab075799f5bef67c931a81f9fd1713"
+        },
+        {
+          "path": "dune_signal-glove-occlusion.png",
+          "sha256": "656c8822c691ed8fdf81ecdfdb233406005c43aee01220226e7330131263a807"
+        },
+        {
+          "path": "dune_signal.json.meta",
+          "sha256": "49c06f4b6a451baf7a493151684eb676ba71e9519a05371ddf122be4231567ed"
+        },
+        {
+          "path": "dune_signal.meshbin.meta",
+          "sha256": "418fc75b031c3d3e23bebd7dc390fbf7a73e58e6d3d0c6f08a918a3585d14667"
+        },
+        {
+          "path": "dune_signal-body-baseColor.png.meta",
+          "sha256": "29ee53cd059cc3c631a5a815c8e1bceb4cd9468007112d0cd86a1cb1d9fb49de"
+        },
+        {
+          "path": "dune_signal-body-emission.png.meta",
+          "sha256": "f33f75e837517a7dc7a57ca97baf027cfd38640d7efa4d33f45b54dda96767f7"
+        },
+        {
+          "path": "dune_signal-body-metallic.png.meta",
+          "sha256": "bb286130e26ce94333dd266d8a1876a3c6f034524ae8c7312d649f06f8da155a"
+        },
+        {
+          "path": "dune_signal-body-normal.png.meta",
+          "sha256": "ae049685b5540780c27dc22566cffe881935835a7238141b1fc23645e6b38ed2"
+        },
+        {
+          "path": "dune_signal-body-occlusion.png.meta",
+          "sha256": "cf67c4b318191c30130970945e248eaad3d753e7d656bcb460078dd8894da161"
+        },
+        {
+          "path": "dune_signal-glove-baseColor.png.meta",
+          "sha256": "97ce45412317f941a45cf2f5e65fed64ef2f121e69e81579646695dff6a3e432"
+        },
+        {
+          "path": "dune_signal-glove-metallic.png.meta",
+          "sha256": "bdf0fa6203da20761ca114e14dacfbc657a281fd410a83808a9af4037f04d461"
+        },
+        {
+          "path": "dune_signal-glove-normal.png.meta",
+          "sha256": "f8a62f8b377fd0e579e2421ad6e448f16e349d3a750b7eb2346e6544564d495b"
+        },
+        {
+          "path": "dune_signal-glove-occlusion.png.meta",
+          "sha256": "7a698fd5582aa7d0f97f8e4774f148f6cacf672708b763a96330e51fa64da476"
+        }
+      ]
+    },
+    {
+      "id": "tidewrecker",
+      "source_index": 13,
+      "format": "R23A",
+      "vertices": 35134,
+      "indices": 131148,
+      "mesh_bytes": 1649208,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "tidewrecker.json",
+          "sha256": "37a0ea7675e76f9efa4e3de268a4a5002bcfbc9bb3ca84d98b016de7e27408e3"
+        },
+        {
+          "path": "tidewrecker.meshbin",
+          "sha256": "c66550d45b61e7d3e40772d88644cb956aff68556d1527c1beee8b881656486c"
+        },
+        {
+          "path": "tidewrecker-body-baseColor.png",
+          "sha256": "1b34e1f9d236fe466c95baceb90af772c25be133da89256b6139bf5d55cc3a21"
+        },
+        {
+          "path": "tidewrecker-body-emission.png",
+          "sha256": "e443d45c33a552ef4cc060ae593e374752785db3ae2ce91acf985ef13e4b0320"
+        },
+        {
+          "path": "tidewrecker-body-metallic.png",
+          "sha256": "0a82e122e5e44f2f4aa6875c2a1d851cbe95abc5d3b601245a43de114f622dca"
+        },
+        {
+          "path": "tidewrecker-body-normal.png",
+          "sha256": "b5563d96af4673d72c518e615c8b2f2bc14a6b15820288d54aef2abb315b527b"
+        },
+        {
+          "path": "tidewrecker-body-occlusion.png",
+          "sha256": "591094b4d5c2f53aac69a404fbbd7e0b741849148942e62be1b830fc52dd0b05"
+        },
+        {
+          "path": "tidewrecker-glove-baseColor.png",
+          "sha256": "d3d0af728f12fb2517fd3522f20aa211ce98a9ebf3de93f7b187437c11fc8731"
+        },
+        {
+          "path": "tidewrecker-glove-metallic.png",
+          "sha256": "2a7d2b70eb46d6239c5441db4a451eecbfc2b0acae178bf87fe5f1bceb170910"
+        },
+        {
+          "path": "tidewrecker-glove-normal.png",
+          "sha256": "d3dd51b5ad0876be7ed90727b594226fff1e52a70c98174b90874bd139ba95dc"
+        },
+        {
+          "path": "tidewrecker-glove-occlusion.png",
+          "sha256": "1251f4ec4da2aa5381241536c304eaeb83ae318ea568aa36e55d95bb4c48018f"
+        },
+        {
+          "path": "tidewrecker.json.meta",
+          "sha256": "5651e3925605dc6b225d0362e8ca96f68c90712a9e97110b58cf6b91de0f4d6d"
+        },
+        {
+          "path": "tidewrecker.meshbin.meta",
+          "sha256": "42a72b2211bc3fbd341758f9b5b1d5a20d32179132b79e3b73611a4869f0be78"
+        },
+        {
+          "path": "tidewrecker-body-baseColor.png.meta",
+          "sha256": "b6fbf343a6ceea4621d26f864715b6944c7d8eff951978e72eea663cfd8db789"
+        },
+        {
+          "path": "tidewrecker-body-emission.png.meta",
+          "sha256": "5264d8d3aece80b95e0f56bd18cbd271a2302d4fd3b19a94476a701da5c4e750"
+        },
+        {
+          "path": "tidewrecker-body-metallic.png.meta",
+          "sha256": "6d94cf23d49cc3419c767d76d74d5836fc72d289763418ef483c11e96d2b540e"
+        },
+        {
+          "path": "tidewrecker-body-normal.png.meta",
+          "sha256": "ef39c94e687f6d0085b20c23b6ed35e0bde2171af1f9d73af4f05522e83b019f"
+        },
+        {
+          "path": "tidewrecker-body-occlusion.png.meta",
+          "sha256": "e0196ec6d098b474f40b39a01d015a3e1fb036564be49ece7fdcbc2680d9cddf"
+        },
+        {
+          "path": "tidewrecker-glove-baseColor.png.meta",
+          "sha256": "017a6a4a41fa1cbce57932a9c7bede1a8bc011453ee809cd98075567a269b190"
+        },
+        {
+          "path": "tidewrecker-glove-metallic.png.meta",
+          "sha256": "0332dd8bad3068ec1471f516609612a9189fa20e4ad1660da38cefbf520c6508"
+        },
+        {
+          "path": "tidewrecker-glove-normal.png.meta",
+          "sha256": "b621f6b025875e3ba118d64865933ed9a0118c9e92a65af353923a1e438129f4"
+        },
+        {
+          "path": "tidewrecker-glove-occlusion.png.meta",
+          "sha256": "38cf365bee07354578deca70bfcdac3940431109a0de26eda76d1ad86922bff9"
+        }
+      ]
+    },
+    {
+      "id": "circuit_jester",
+      "source_index": 14,
+      "format": "R23A",
+      "vertices": 24303,
+      "indices": 88872,
+      "mesh_bytes": 1133512,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "circuit_jester.json",
+          "sha256": "ccedc318ceb66bebd91d9e940ed7e08ca33cbb78e8c4070d3baf9c173e90db6b"
+        },
+        {
+          "path": "circuit_jester.meshbin",
+          "sha256": "6bd01fc97edad50692f22d7302666540b1873adea09cbdea71c7c82f28d60c82"
+        },
+        {
+          "path": "circuit_jester-body-baseColor.png",
+          "sha256": "fae2030aa4e51e9a97199a009724f7c7605963ccb08839cb89d13629d6f7a5d5"
+        },
+        {
+          "path": "circuit_jester-body-emission.png",
+          "sha256": "4f4ca7363eaabd9169f2cb442551f70eb7db6a4a18724aa9cc2b60e0812f1aef"
+        },
+        {
+          "path": "circuit_jester-body-metallic.png",
+          "sha256": "76592502a7495958e487f9948fe0ae7dbc3f5e6dfd28bc9153e0147b277297b6"
+        },
+        {
+          "path": "circuit_jester-body-normal.png",
+          "sha256": "742de6df77ab8b00eb17675cbc80485e6a395a09703751296008b15b5736d27a"
+        },
+        {
+          "path": "circuit_jester-body-occlusion.png",
+          "sha256": "6240c63c5dd07c29ca54acd6d8c5ce9b623c65d4435a16c49ea3874add54e90d"
+        },
+        {
+          "path": "circuit_jester-glove-baseColor.png",
+          "sha256": "de53a106b3393012012c4714d1fc77e829c50c2e4ea3cc7ac0f82b69b0da0a2b"
+        },
+        {
+          "path": "circuit_jester-glove-metallic.png",
+          "sha256": "49385fd620ee7c10c4462a96501b25a9f1545ed5efded7799ce74a17f8624b32"
+        },
+        {
+          "path": "circuit_jester-glove-normal.png",
+          "sha256": "67a2ddc8a9d27b2908161fa0e9b535f1ae09402020af4ef0d891583fc0bf0415"
+        },
+        {
+          "path": "circuit_jester-glove-occlusion.png",
+          "sha256": "e842d166ddea200667afab1be9b4dc3ab34319d3708a6747d2e4e18234cb15ff"
+        },
+        {
+          "path": "circuit_jester.json.meta",
+          "sha256": "2c64f0d7162d56fd4f40763123e7441ba41cbb50f413c0268b2fa1fafc937b4a"
+        },
+        {
+          "path": "circuit_jester.meshbin.meta",
+          "sha256": "87344c8ed898028df73240fa9a2075dd91342059d1a67d3774ca6de5f53fadfe"
+        },
+        {
+          "path": "circuit_jester-body-baseColor.png.meta",
+          "sha256": "3f0d60e00c8fc9e2a4f218f78609414e621d0ac0bb04d460cb9e4c44c33f68c7"
+        },
+        {
+          "path": "circuit_jester-body-emission.png.meta",
+          "sha256": "b3330a355de6323e5ef2668ae52132f123a9ec124d4a40848f6a2073a2f60fc0"
+        },
+        {
+          "path": "circuit_jester-body-metallic.png.meta",
+          "sha256": "cc6a2f214084122a016d555df1e94bdc8a9817aeec87166c62db07dd42d84d42"
+        },
+        {
+          "path": "circuit_jester-body-normal.png.meta",
+          "sha256": "5ca0bd3f0237a159992a54583dbeb1e3f5ea02ec548c6610c8d05b47e72b59df"
+        },
+        {
+          "path": "circuit_jester-body-occlusion.png.meta",
+          "sha256": "51eda9b287afb152fbf784d0b9be4488867c928b9484a38b127aae599cc99d59"
+        },
+        {
+          "path": "circuit_jester-glove-baseColor.png.meta",
+          "sha256": "dbf560f221493fd2bafe9016d52f55f5837eee9b60ee9364c04cb096a3e0096e"
+        },
+        {
+          "path": "circuit_jester-glove-metallic.png.meta",
+          "sha256": "480b7e3e7076017b20a792a41cef48c836a63c07640332872c306e4fd24fa0a1"
+        },
+        {
+          "path": "circuit_jester-glove-normal.png.meta",
+          "sha256": "543626ffca729ebc55c78b58be69d9ae291360a629c3d971ba287ed359bfc5b6"
+        },
+        {
+          "path": "circuit_jester-glove-occlusion.png.meta",
+          "sha256": "8a8ba0a9a9a841f13c91a67587bd775d15c4c44979477c61c53d25c22af7c85a"
+        }
+      ]
+    },
+    {
+      "id": "lantern_keeper",
+      "source_index": 15,
+      "format": "R23A",
+      "vertices": 31894,
+      "indices": 120300,
+      "mesh_bytes": 1502136,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "lantern_keeper.json",
+          "sha256": "6ef694c09ed214fbb0271c9e5bdebb85590480f9cd85fb91bd9151fe3aa571d7"
+        },
+        {
+          "path": "lantern_keeper.meshbin",
+          "sha256": "39b163c10ee9a2d99ecf3207a4e01bcaa12a738540e75c0af17dadab05fed2bf"
+        },
+        {
+          "path": "lantern_keeper-body-baseColor.png",
+          "sha256": "f364aff272ad5c219f901785af6ef4ee4a0390b828cd4411aaee5d8e1a560d78"
+        },
+        {
+          "path": "lantern_keeper-body-emission.png",
+          "sha256": "b35e256d68d12bbe2c0a17288fc7fa519f14b7d692d21c95f695e4c2e53a6d66"
+        },
+        {
+          "path": "lantern_keeper-body-metallic.png",
+          "sha256": "5e077172d7ddc36eef30a5f7be44c480a438de36c8456eb829a46e455d11e141"
+        },
+        {
+          "path": "lantern_keeper-body-normal.png",
+          "sha256": "5e04add7fb17931436eaa80b6aa2d8887ac9ced3a8bfd273dcb4b997d299355b"
+        },
+        {
+          "path": "lantern_keeper-body-occlusion.png",
+          "sha256": "9be618a66e28c7ce5f15fa6cd3ca1005b4125745a80ad7e0e0281e18c3568308"
+        },
+        {
+          "path": "lantern_keeper-glove-baseColor.png",
+          "sha256": "46b77d1bbf3cfd4aa3856679cb7f7d5000c34fac9bb2cf1fb16cddb09566ad15"
+        },
+        {
+          "path": "lantern_keeper-glove-metallic.png",
+          "sha256": "c034bffa42cf054c41e25dda26417a70dc5e5eedd3b9046a72a09f61536bffad"
+        },
+        {
+          "path": "lantern_keeper-glove-normal.png",
+          "sha256": "a73e2cc0100a009db990c981bcb6211a2b1401c2d0626ccc2d6ab635b6c48bdd"
+        },
+        {
+          "path": "lantern_keeper-glove-occlusion.png",
+          "sha256": "a8ef1934fe361dae3fd35fe418d8369f6e52e7eb1576776fdc29e4a6732b6bac"
+        },
+        {
+          "path": "lantern_keeper.json.meta",
+          "sha256": "4ede4c275eb82a819bff08a0d03c2c4f33be9b0251d68cfdefefc1ddedbac11d"
+        },
+        {
+          "path": "lantern_keeper.meshbin.meta",
+          "sha256": "423d6ede8ae7ee671ba4525e0113bd2685720496299d3ab028fe197052d0c9c1"
+        },
+        {
+          "path": "lantern_keeper-body-baseColor.png.meta",
+          "sha256": "5fe88daf881d161a2451fd4e48af2342102b031f67b4bb2a1d0c96afda4c6496"
+        },
+        {
+          "path": "lantern_keeper-body-emission.png.meta",
+          "sha256": "b69f90d6c1c8614db66c47ef71f4833921670c6401e3292960465572a9b50086"
+        },
+        {
+          "path": "lantern_keeper-body-metallic.png.meta",
+          "sha256": "49db9b5e95c72393a605bc912bddc2fe3a75b18813f5f7eb8115b60ad4cc7ce5"
+        },
+        {
+          "path": "lantern_keeper-body-normal.png.meta",
+          "sha256": "09f167f89527e291b7df43d42e85881a7f8ef3f9eb0e9a3288162606005747f0"
+        },
+        {
+          "path": "lantern_keeper-body-occlusion.png.meta",
+          "sha256": "af690d444b0a64951c32b6fa296655d8d0f7386b928029c1e740d1137b156f94"
+        },
+        {
+          "path": "lantern_keeper-glove-baseColor.png.meta",
+          "sha256": "64d7c0438d983d3410d12188996a925c5e2fa2c674fe37f2119315494668505f"
+        },
+        {
+          "path": "lantern_keeper-glove-metallic.png.meta",
+          "sha256": "95af0a9d6b4e32336318c371a72721d96e7aeda0b22429cf886c50c36f332041"
+        },
+        {
+          "path": "lantern_keeper-glove-normal.png.meta",
+          "sha256": "8bd5068d4732d2f7bf17cd9927e10ff0e7534ff18c1fc77ae214db97a9ee87e5"
+        },
+        {
+          "path": "lantern_keeper-glove-occlusion.png.meta",
+          "sha256": "c2e2f88a54aa924f79c11d9fc6b8abb2083b6379972bf5cc8a3c2a4254fe2aa0"
+        }
+      ]
+    },
+    {
+      "id": "rivet_bruiser",
+      "source_index": 16,
+      "format": "R23A",
+      "vertices": 32885,
+      "indices": 127548,
+      "mesh_bytes": 1562840,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "rivet_bruiser.json",
+          "sha256": "c589ea3e794477ff3c11660ff53831af9bf06e4266a92cf3948a06b61880e65d"
+        },
+        {
+          "path": "rivet_bruiser.meshbin",
+          "sha256": "ace5a8847452a91bfd87e2383f9593a2688e6db6f634650b8d515694b8be8790"
+        },
+        {
+          "path": "rivet_bruiser-body-baseColor.png",
+          "sha256": "85e1c4b4ed760c7ec375a2e99cde22a0bea5f60430015e6f1e4a1aa9e1158c9e"
+        },
+        {
+          "path": "rivet_bruiser-body-emission.png",
+          "sha256": "f5ce86a610c76d566e83247a9400cea201140b48cfbf8c0e01ec4d6a0ba04905"
+        },
+        {
+          "path": "rivet_bruiser-body-metallic.png",
+          "sha256": "18291d482c26f322d77fb9feea018493fcc7ae4da32a8ab259712c12137ac336"
+        },
+        {
+          "path": "rivet_bruiser-body-normal.png",
+          "sha256": "35633259f7e0a8c5e4d3921334149156c2a311da8d6de1e762628678329f3398"
+        },
+        {
+          "path": "rivet_bruiser-body-occlusion.png",
+          "sha256": "1a6630c5ab6b12fd81968b0550dfd0b289cf2760ce9a5e72924e899b63ad79fb"
+        },
+        {
+          "path": "rivet_bruiser-glove-baseColor.png",
+          "sha256": "a066396d283b4dc82d40ad5c0548aaa04317d47a0b60d86adb5fee03fd5c9855"
+        },
+        {
+          "path": "rivet_bruiser-glove-metallic.png",
+          "sha256": "49385fd620ee7c10c4462a96501b25a9f1545ed5efded7799ce74a17f8624b32"
+        },
+        {
+          "path": "rivet_bruiser-glove-normal.png",
+          "sha256": "00e87cfe9a09f6af4f6d3bcd3052e9e9bcd916423bbd7d064bc36ac612cdcb8d"
+        },
+        {
+          "path": "rivet_bruiser-glove-occlusion.png",
+          "sha256": "962e21ce2e96bb226bb1cd0b78cdf844af3fc77acc0077fd6d6614a209bcb458"
+        },
+        {
+          "path": "rivet_bruiser.json.meta",
+          "sha256": "95f27f95c2e1bd385b39d8cc79b1176d34a4bc41aa40f22b0b580d5652bb531e"
+        },
+        {
+          "path": "rivet_bruiser.meshbin.meta",
+          "sha256": "d756628840b56369b0be0e38e6083f339b6a9c7e2cf1060537f9a405140d0530"
+        },
+        {
+          "path": "rivet_bruiser-body-baseColor.png.meta",
+          "sha256": "194140569aaf3557462847a37c8ec788f10fbeec0bfc9d5b0d4d3fd2d246f1a8"
+        },
+        {
+          "path": "rivet_bruiser-body-emission.png.meta",
+          "sha256": "694e701971720f4e0a4d92d4b74cfaa29f89c90e4fe4158aa192b3361ce776df"
+        },
+        {
+          "path": "rivet_bruiser-body-metallic.png.meta",
+          "sha256": "786868b02fbc2338dec694747ace08451bd60ca9afcd72eec83a0061182a0937"
+        },
+        {
+          "path": "rivet_bruiser-body-normal.png.meta",
+          "sha256": "df262a8cc284d742d440868b17a58095d97da4c4fabd39fe2f5ef522fc4c6d47"
+        },
+        {
+          "path": "rivet_bruiser-body-occlusion.png.meta",
+          "sha256": "e813e9c90a4cb238106d07e84ba13ffd68a7964d5350f75f78618dfc817964bc"
+        },
+        {
+          "path": "rivet_bruiser-glove-baseColor.png.meta",
+          "sha256": "63695665ae7c36d4edd50d33dee9d48990edc7203ac2d405ff63f39ee8f6634a"
+        },
+        {
+          "path": "rivet_bruiser-glove-metallic.png.meta",
+          "sha256": "f3a47f06c1c58e4164e673377c19166b9344e6f060e328740e6e49abc79805d7"
+        },
+        {
+          "path": "rivet_bruiser-glove-normal.png.meta",
+          "sha256": "8e8d840f7996a7fb304a9e3e9b40c767b7deef611ce75224e152ae6665b33352"
+        },
+        {
+          "path": "rivet_bruiser-glove-occlusion.png.meta",
+          "sha256": "5d7cd417f08c74e165cee9c24b3cd5310b115abee1e4ba9172222c244a75b778"
+        }
+      ]
+    },
+    {
+      "id": "aurora_medic",
+      "source_index": 17,
+      "format": "R23A",
+      "vertices": 31256,
+      "indices": 120552,
+      "mesh_bytes": 1482728,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "aurora_medic.json",
+          "sha256": "c4af0a75301d7182ff796c871e9377cbf612de0fe1a0c9c0e9a63c8f7ec971bb"
+        },
+        {
+          "path": "aurora_medic.meshbin",
+          "sha256": "592075104c7f54a214d39d435f68a3ad27fda250c10187d1cf515626e45d01b5"
+        },
+        {
+          "path": "aurora_medic-body-baseColor.png",
+          "sha256": "579a618b48624dad2c1c95b07470380e4ed0a181ee0db1488398f936b0d627a3"
+        },
+        {
+          "path": "aurora_medic-body-emission.png",
+          "sha256": "162d1c7c77c2a6e1d8c3b55fe72e7d443cc893b9223513baa6870ffe78173aeb"
+        },
+        {
+          "path": "aurora_medic-body-metallic.png",
+          "sha256": "c1ec7fc998305b59de3c755c93f558acbd6441ab93d33254ec168ddc8c99c2bf"
+        },
+        {
+          "path": "aurora_medic-body-normal.png",
+          "sha256": "65a53c35970dff1685f69b4bf4baac1849b23296726aaafbeee610b23e5f18b5"
+        },
+        {
+          "path": "aurora_medic-body-occlusion.png",
+          "sha256": "93b7303524849039710bd7aa7e12d5fc0debce8dc54fb1100ddb4b907dfb8e72"
+        },
+        {
+          "path": "aurora_medic-glove-baseColor.png",
+          "sha256": "3e03be5eb1a909aacc5d65280619fcc79b36709e6ecb2d481285aa2103ea0780"
+        },
+        {
+          "path": "aurora_medic-glove-metallic.png",
+          "sha256": "9790d70bae7e84be717970978fd31aaa630ca650829bda8ae404368e8aafaf5b"
+        },
+        {
+          "path": "aurora_medic-glove-normal.png",
+          "sha256": "67a2ddc8a9d27b2908161fa0e9b535f1ae09402020af4ef0d891583fc0bf0415"
+        },
+        {
+          "path": "aurora_medic-glove-occlusion.png",
+          "sha256": "e842d166ddea200667afab1be9b4dc3ab34319d3708a6747d2e4e18234cb15ff"
+        },
+        {
+          "path": "aurora_medic.json.meta",
+          "sha256": "f0a47786a946e4cd4a50615c23c26238ac75ec53fadeee244c746023529cc8b6"
+        },
+        {
+          "path": "aurora_medic.meshbin.meta",
+          "sha256": "64f05293f494cca7b2a821f379dbbd2e95898c763ee42a3129eec92a86c1f26a"
+        },
+        {
+          "path": "aurora_medic-body-baseColor.png.meta",
+          "sha256": "9107c135753898edb6b13358a28c872185998c3f2cf7c9fdec6d3f08de76d9d7"
+        },
+        {
+          "path": "aurora_medic-body-emission.png.meta",
+          "sha256": "99e186374aac944ebe9fd5b67d6faa621bdccbeb7aa38150f69f0a7574d6c69c"
+        },
+        {
+          "path": "aurora_medic-body-metallic.png.meta",
+          "sha256": "8e4970f91748b04bc6fef3871626a8708f34c3a790e0b6b76bc5a6865b9d2e5e"
+        },
+        {
+          "path": "aurora_medic-body-normal.png.meta",
+          "sha256": "795a2135dc4f25e82fe552a9d69d9d90a9d44ab254d2e72d08b56ed79a752280"
+        },
+        {
+          "path": "aurora_medic-body-occlusion.png.meta",
+          "sha256": "7c22d8597b1a955ecf0dcece1d522631a44465dc1d8ed4d0412896494bb96213"
+        },
+        {
+          "path": "aurora_medic-glove-baseColor.png.meta",
+          "sha256": "8ff343e7aa0b97fd514efa85e8d93cfb6c2709a7ff66ae5009a66027125a858a"
+        },
+        {
+          "path": "aurora_medic-glove-metallic.png.meta",
+          "sha256": "5c4f01ec3e4a8c7d3da74fb607b4c436a41cc7799df45c2718063dd41b6ea669"
+        },
+        {
+          "path": "aurora_medic-glove-normal.png.meta",
+          "sha256": "0a107f63a2b8c1b57ceb33235ea49b506bc396ac93d0f9128d7b23391bf3868e"
+        },
+        {
+          "path": "aurora_medic-glove-occlusion.png.meta",
+          "sha256": "fe3f4b35b14f6892f06818828acf7a37621cb5618bd3f80b3d89d02b05e02e6d"
+        }
+      ]
+    },
+    {
+      "id": "thunderhead",
+      "source_index": 18,
+      "format": "R23A",
+      "vertices": 30415,
+      "indices": 118140,
+      "mesh_bytes": 1446168,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "thunderhead.json",
+          "sha256": "8fe970f7a66cea221653645a89adb314a06f263be811f70d00a3fc98abc0c769"
+        },
+        {
+          "path": "thunderhead.meshbin",
+          "sha256": "14a6ed42e3cedd77ca279ea29bed0dfc8cd15affd7a3fc4f7b808c55cf0dfff4"
+        },
+        {
+          "path": "thunderhead-body-baseColor.png",
+          "sha256": "5e7ccf3f0390b459c8df8e7e0275919b80e2e824be2c3a85c1f9083b07dd9761"
+        },
+        {
+          "path": "thunderhead-body-emission.png",
+          "sha256": "0fd0f1e7bb3ac70ada90ab7834b4595fd0fd3bb4f494d4825f8e79c0d134aa52"
+        },
+        {
+          "path": "thunderhead-body-metallic.png",
+          "sha256": "03a9b49470529eb17e1ca5264fada8dce4718182d2446f770634ca5d0ba1719b"
+        },
+        {
+          "path": "thunderhead-body-normal.png",
+          "sha256": "a1375506a39b0f72450ef08f08c60812d066db7e33db8b2898949c14b1e8a4cc"
+        },
+        {
+          "path": "thunderhead-body-occlusion.png",
+          "sha256": "ad38dd0b20602713a11c311799b53e84e12d212a4d1135d87a9fce83b6034cf5"
+        },
+        {
+          "path": "thunderhead-glove-baseColor.png",
+          "sha256": "4082ddfb5b77b923b7799f32a8ad5d38bf8ce9438b17daf119edbbe7f425ecec"
+        },
+        {
+          "path": "thunderhead-glove-metallic.png",
+          "sha256": "a3536de3c472c5adef03bacb7ddbaa4c45a30c1b5593215ef421ae77643c96db"
+        },
+        {
+          "path": "thunderhead-glove-normal.png",
+          "sha256": "d6046f19fe1e83779f7e1a1d5ceb2a24defc558dc27b777b646da18a7c135aa4"
+        },
+        {
+          "path": "thunderhead-glove-occlusion.png",
+          "sha256": "17604e90cff1879aa6b23b0a625560216e106a966ee5bfc8f728b3ca2c72bf6e"
+        },
+        {
+          "path": "thunderhead.json.meta",
+          "sha256": "a694c344256537d86665a1bfe82d7934bea223501dd7ed937de11dc16a6affc4"
+        },
+        {
+          "path": "thunderhead.meshbin.meta",
+          "sha256": "bd8b840ab4fd0edf63cacce31b7fc0b350b7a611f587b1ad7681919261882afa"
+        },
+        {
+          "path": "thunderhead-body-baseColor.png.meta",
+          "sha256": "c52646556d70eb20fa26762531d0ad40fefba5e34892a369cbc117107c152b24"
+        },
+        {
+          "path": "thunderhead-body-emission.png.meta",
+          "sha256": "bdcaf260f576e67e36060ad7e50b1095171b97136ac636fef96f1ed63e06021c"
+        },
+        {
+          "path": "thunderhead-body-metallic.png.meta",
+          "sha256": "fee77e4203dbd4c272a87bbb6791bc4c1cf838d3683b127e1233b5dfc941faec"
+        },
+        {
+          "path": "thunderhead-body-normal.png.meta",
+          "sha256": "8da0739e8d1795fe9106a35458591e6d795ed48ee4975ffcab2102aa824f5119"
+        },
+        {
+          "path": "thunderhead-body-occlusion.png.meta",
+          "sha256": "242cdd6c98e5bc138aa7d663c41a21c6ddba365af5e7e4f710cd583233b7d50a"
+        },
+        {
+          "path": "thunderhead-glove-baseColor.png.meta",
+          "sha256": "6722f9f7ffc827cc36069e03733dd680f6c7e1ef2bdc09511e0a8839789618aa"
+        },
+        {
+          "path": "thunderhead-glove-metallic.png.meta",
+          "sha256": "f0053e2fbb82b5a8d59ed735f5568d6a5183c2a40971cbf41952f7b026f04f0c"
+        },
+        {
+          "path": "thunderhead-glove-normal.png.meta",
+          "sha256": "550edd2cef94037c8f2025ac13489ae6b12325a02bad7bb1388ea850535d8315"
+        },
+        {
+          "path": "thunderhead-glove-occlusion.png.meta",
+          "sha256": "55a3778b6686a75532a8cb2f24f5182de5c0c572d1df628227f509b7eb8db588"
+        }
+      ]
+    },
+    {
+      "id": "mirage_thief",
+      "source_index": 19,
+      "format": "R23A",
+      "vertices": 32136,
+      "indices": 129816,
+      "mesh_bytes": 1547944,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "mirage_thief.json",
+          "sha256": "4bcdc1f1c84e2ce6638fce48390e58a8b9620ae85f0550788d9743b4dd8fd02c"
+        },
+        {
+          "path": "mirage_thief.meshbin",
+          "sha256": "58b3c982110b190c2d0aba6e564286bdfd33ed9e185729cf09091f3b77fb45f5"
+        },
+        {
+          "path": "mirage_thief-body-baseColor.png",
+          "sha256": "655b7cb41ccb7f32fa10ec35218450925f63303f041e07033bdac6800945a812"
+        },
+        {
+          "path": "mirage_thief-body-emission.png",
+          "sha256": "4af6d92eef9afeaf89c9c2a65227e756a08dd34b56b9eda2af9da95c5ec040a0"
+        },
+        {
+          "path": "mirage_thief-body-metallic.png",
+          "sha256": "7ed92ca4aa1b7a7795e1ad952dd9b53857d626806b80e86fc51185a92aeb7992"
+        },
+        {
+          "path": "mirage_thief-body-normal.png",
+          "sha256": "7625e5a8b70676d052d836543ef2867a3b262d5da0eb5cdf953d5842dc1a1228"
+        },
+        {
+          "path": "mirage_thief-body-occlusion.png",
+          "sha256": "098a7d3504a32b128296d0b80411b76460b047364eb94311f07de846ee4d1095"
+        },
+        {
+          "path": "mirage_thief-glove-baseColor.png",
+          "sha256": "febf92d4e7a7ba7ccfa44975d0b0889c89b0998770b94a87061eff611acbbb79"
+        },
+        {
+          "path": "mirage_thief-glove-metallic.png",
+          "sha256": "2082b7c8cda8ab940d135d667206c1e3b6560bf89167913db876267925a80914"
+        },
+        {
+          "path": "mirage_thief-glove-normal.png",
+          "sha256": "d457625db7e5f745c15a298f81374061582a200d20da59794f5d047a1aa36807"
+        },
+        {
+          "path": "mirage_thief-glove-occlusion.png",
+          "sha256": "7052421af24df8daf3e7519df75ab8e13596cac6519dd057087cd3a8c0d68fe6"
+        },
+        {
+          "path": "mirage_thief.json.meta",
+          "sha256": "01582dbdca938024f9256c29b9494d4ddc778b19b702c3427292ee8536e474ba"
+        },
+        {
+          "path": "mirage_thief.meshbin.meta",
+          "sha256": "1cb012a72488b8f55ad5bbdbb2b8eb078d51b3817fde1ddd52921c9f80a5a520"
+        },
+        {
+          "path": "mirage_thief-body-baseColor.png.meta",
+          "sha256": "0a405ce2e7154f3dc548d043a1073f851a9e3b6c3995281ae4eb58d73ae586d5"
+        },
+        {
+          "path": "mirage_thief-body-emission.png.meta",
+          "sha256": "9aa5f4021c799a6047d38e945c93dc9be59cd09524b70c286e419e38c8f71aaf"
+        },
+        {
+          "path": "mirage_thief-body-metallic.png.meta",
+          "sha256": "a7d5c88891a95964688a3df0323f1fd00ae924deeb2243d7d31a50221215da4e"
+        },
+        {
+          "path": "mirage_thief-body-normal.png.meta",
+          "sha256": "6fbc37cdbc9cf4881a610fe812796a00db47400a38cfe7f151ed361ba9c13ca7"
+        },
+        {
+          "path": "mirage_thief-body-occlusion.png.meta",
+          "sha256": "7cebc0965380594968eb226be9d8cbf434c9789c6d7dfb450c45ca5c6e558d94"
+        },
+        {
+          "path": "mirage_thief-glove-baseColor.png.meta",
+          "sha256": "84dc7f0b64c957ff70e684f7a34038dc5895d1b1fb1d9be75c3328df5c2f515a"
+        },
+        {
+          "path": "mirage_thief-glove-metallic.png.meta",
+          "sha256": "7c2a104e73a65a3ef85c1d77c927458167890155ceeeac5406bff7a3b271fd38"
+        },
+        {
+          "path": "mirage_thief-glove-normal.png.meta",
+          "sha256": "e7efa4d3216bf63081c6775228dc2e0767cd2c410df7a0c7dc9ba0d7ddd28211"
+        },
+        {
+          "path": "mirage_thief-glove-occlusion.png.meta",
+          "sha256": "80592c0a7e59a309a7acb95220ffd4cb18a5f2b31da1a91f39a3792c3b001991"
+        }
+      ]
+    },
+    {
+      "id": "koi_lancer",
+      "source_index": 20,
+      "format": "R23A",
+      "vertices": 29506,
+      "indices": 110088,
+      "mesh_bytes": 1384872,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "koi_lancer.json",
+          "sha256": "62bce798a530af56f2e83540231f73ee883dab523d34cf42a0b318f92678abea"
+        },
+        {
+          "path": "koi_lancer.meshbin",
+          "sha256": "5094cad21409ba270571ed10f8b20e4352dfb425f981c5244bd95946889033ac"
+        },
+        {
+          "path": "koi_lancer-body-baseColor.png",
+          "sha256": "334183e506dae84de46779cebae00693210a842f159cb30ffc7f2fe58fc6b767"
+        },
+        {
+          "path": "koi_lancer-body-emission.png",
+          "sha256": "448c37cea3259e3006e68943c56c8bcdc192c915271000dcad236a8c6e6da11a"
+        },
+        {
+          "path": "koi_lancer-body-metallic.png",
+          "sha256": "d9d158fce382f8abc9902d6bc5b3475c7d84a1061759a47b50877ee5602af9be"
+        },
+        {
+          "path": "koi_lancer-body-normal.png",
+          "sha256": "9dc0782f5f2385f208b7512c70e681d10ae1e3e16e2a707a4ad0ad00925f2b34"
+        },
+        {
+          "path": "koi_lancer-body-occlusion.png",
+          "sha256": "3172ffcf56d2ddef6f2b48441d1a7120070cb0eaa7448f9f079a82402723a92f"
+        },
+        {
+          "path": "koi_lancer-glove-baseColor.png",
+          "sha256": "46e2bd3a361c08ec34cfc5dece760d91685065b7da5b7036f3a7756440049622"
+        },
+        {
+          "path": "koi_lancer-glove-metallic.png",
+          "sha256": "ae141e52f0275e9d615a802bdd5d0131f5e5ae7f6bf222952d557dbb5f8c617e"
+        },
+        {
+          "path": "koi_lancer-glove-normal.png",
+          "sha256": "04579e1b38a380db72721175c8bd801959ec892be284f523905c235b1373b51f"
+        },
+        {
+          "path": "koi_lancer-glove-occlusion.png",
+          "sha256": "7281ea3b677110dd4c3cdf7dcc98c710c1658cbacc5f9c7bbd2e3ed081a9f091"
+        },
+        {
+          "path": "koi_lancer.json.meta",
+          "sha256": "f1460a790b724afa411db9a30e30b56937e16674686cad72dd9e219af68a4ba3"
+        },
+        {
+          "path": "koi_lancer.meshbin.meta",
+          "sha256": "80ca2adff8960d9fbe8ef85180ee3faf5bee0b4d2baa1ed66c72d280200a001d"
+        },
+        {
+          "path": "koi_lancer-body-baseColor.png.meta",
+          "sha256": "d38fd21c4c2d07078f8902b4834deeea9ef86a8366074e02ede671f73ae74a67"
+        },
+        {
+          "path": "koi_lancer-body-emission.png.meta",
+          "sha256": "62a93aedd5b12cba27cf90abbd9c33288fac10ff80042b5443222a768dad21a1"
+        },
+        {
+          "path": "koi_lancer-body-metallic.png.meta",
+          "sha256": "53f43d9615b1b49d0c36b5d6ce37922201f925c0e86932b35f603e9416ba04d5"
+        },
+        {
+          "path": "koi_lancer-body-normal.png.meta",
+          "sha256": "d9655100b5a5c81ae4de8dbffbfdcf1264638e3bedf2f6a3b1df3b6a3b304410"
+        },
+        {
+          "path": "koi_lancer-body-occlusion.png.meta",
+          "sha256": "3476e5875cae6e29c821eaa54320d63dbaa00bfe87886a8d2f425308066c2afb"
+        },
+        {
+          "path": "koi_lancer-glove-baseColor.png.meta",
+          "sha256": "3c1583991375bdf2e0faa68fa553ef07314486d9d0c3aaddce23fd2e2661a2a7"
+        },
+        {
+          "path": "koi_lancer-glove-metallic.png.meta",
+          "sha256": "48a5ce5c88abbf48aecdb0ae209564f0d7a4c5fde68e21f1227d66e0a88afed3"
+        },
+        {
+          "path": "koi_lancer-glove-normal.png.meta",
+          "sha256": "bfcb432744631df75ed5b107cb28824f814e245df327713d8fb30b60d47d5479"
+        },
+        {
+          "path": "koi_lancer-glove-occlusion.png.meta",
+          "sha256": "ccce70bd8a44ad3f1f23f57d2838a7d441460bd71fa08220a781ea54a75b21f8"
+        }
+      ]
+    },
+    {
+      "id": "static_owl",
+      "source_index": 21,
+      "format": "R23A",
+      "vertices": 28709,
+      "indices": 102732,
+      "mesh_bytes": 1329944,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "static_owl.json",
+          "sha256": "511ecadae33060da8b1807bd39924aaf7abe11fc1d43564904e8950d0ffa00b8"
+        },
+        {
+          "path": "static_owl.meshbin",
+          "sha256": "d5ac17baffe449e3030f2c4915bbbcc866167e2ef3ae53b823c95e2ddffb4b2f"
+        },
+        {
+          "path": "static_owl-body-baseColor.png",
+          "sha256": "2c1184a5fb520b3ac64c7e63b85d726306faade2cc200f9681915faf019d1f6a"
+        },
+        {
+          "path": "static_owl-body-emission.png",
+          "sha256": "5573e49f9e989228a9b8134b9dc7d5849d77f0c9228709384909fcd9a3e17375"
+        },
+        {
+          "path": "static_owl-body-metallic.png",
+          "sha256": "b475d2db17fb9660019b7a64e595cd478e819e23b5921395acc5d0fcc5c091c9"
+        },
+        {
+          "path": "static_owl-body-normal.png",
+          "sha256": "e2364abbbe8e43a01df4dba007e97561c34da9910ffeec9bd749eeee190ee763"
+        },
+        {
+          "path": "static_owl-body-occlusion.png",
+          "sha256": "612e2d9f983639906d86bc8a37cf6b5844283f752b07a1dd58c07da3c52bd6f1"
+        },
+        {
+          "path": "static_owl-glove-baseColor.png",
+          "sha256": "172bbf0ebadcbe0e4ab24aa0ff84ec631eb5ca8583b69e0165485a740a870cd8"
+        },
+        {
+          "path": "static_owl-glove-metallic.png",
+          "sha256": "dca52bc90cd30fb0a2a2b3722a6e1afab5bc184cb953459645dc06a7f2fd0b74"
+        },
+        {
+          "path": "static_owl-glove-normal.png",
+          "sha256": "0a9bb42922abc66d69d2d82786f3056bcbb35637fc9ae89b23b99d305be180d5"
+        },
+        {
+          "path": "static_owl-glove-occlusion.png",
+          "sha256": "9c87ccd3e22dfabcf2d1d0792c06d33d6f2a045db28d2c3eb3f8600f9575c2cf"
+        },
+        {
+          "path": "static_owl.json.meta",
+          "sha256": "125fb6ebb52afebe1a32d73be0db347ad76f7741d7f384c2f8c4d48a0eac867c"
+        },
+        {
+          "path": "static_owl.meshbin.meta",
+          "sha256": "cd4132f28cedd28b05b72b19d2beb7d2cd1ef1e7aaa5504e771d728943caed29"
+        },
+        {
+          "path": "static_owl-body-baseColor.png.meta",
+          "sha256": "131a7eb492f6cde493d93dfac1785c4d8dbe0df6859a4334447efffae90fd8b7"
+        },
+        {
+          "path": "static_owl-body-emission.png.meta",
+          "sha256": "0cb4fd3417147d0d82169379b5b939cec91bfe3e4403e251b4a3821803f7f2d7"
+        },
+        {
+          "path": "static_owl-body-metallic.png.meta",
+          "sha256": "33c64e7dc04f207b89670ee0cc1c4a8eedfede13d305bcdb1672e680875acba6"
+        },
+        {
+          "path": "static_owl-body-normal.png.meta",
+          "sha256": "1718216a2dec3182664bd64b6496470581f15f8da3872be1ce5fde2ada89985f"
+        },
+        {
+          "path": "static_owl-body-occlusion.png.meta",
+          "sha256": "249e473742bdabec68f67e172c26ecf7bf420b87b56996ace832b861ae91eb53"
+        },
+        {
+          "path": "static_owl-glove-baseColor.png.meta",
+          "sha256": "bb0f973114a67551679a23485d2bc86553e3e84194124ecc2069c2ba61986e1a"
+        },
+        {
+          "path": "static_owl-glove-metallic.png.meta",
+          "sha256": "55100eeb03c107d502c4197b7c2c3041432cf5a94871e32a4b9da659201320f0"
+        },
+        {
+          "path": "static_owl-glove-normal.png.meta",
+          "sha256": "f8574ff0f1f3941a880f730e6478c9997fadc462db7d89ca3305008028edca3f"
+        },
+        {
+          "path": "static_owl-glove-occlusion.png.meta",
+          "sha256": "f05663f3f3d293fa8ade12b12f49bf7076d2f8871ab9fb4db389c25996efd589"
+        }
+      ]
+    },
+    {
+      "id": "magma_golem",
+      "source_index": 22,
+      "format": "R23A",
+      "vertices": 50048,
+      "indices": 72912,
+      "mesh_bytes": 1893512,
+      "material_count": 2,
+      "texture_count": 10,
+      "decoded_with_mips_bytes": 55924040,
+      "files": [
+        {
+          "path": "magma_golem.json",
+          "sha256": "d124434255afad549b8318f0964c568454a58c876a21489c55708d7ec4dcee5d"
+        },
+        {
+          "path": "magma_golem.meshbin",
+          "sha256": "5439bdde7057a3e0f050d93d9fa7feeb35b3c9df4532f8322c7fe4df961b6ee0"
+        },
+        {
+          "path": "magma_golem-body-baseColor.png",
+          "sha256": "ccfc7c38c690e6751baf8e4fa96db88d5137002c1ef17a2b23236098a5552478"
+        },
+        {
+          "path": "magma_golem-body-emission.png",
+          "sha256": "cc3ba1b1d407e2a3b02882b601deca8d5d3a57100ff908367e75f553817db992"
+        },
+        {
+          "path": "magma_golem-body-metallic.png",
+          "sha256": "66924604b02d43d970ac1701a673144fffa6b45b6feaf3575ef4c05b14dcbb9e"
+        },
+        {
+          "path": "magma_golem-body-normal.png",
+          "sha256": "5560008ae7b9c909bca27b1aeb8af7b09124c2b74a92a0370b452edbdbef2cbb"
+        },
+        {
+          "path": "magma_golem-body-occlusion.png",
+          "sha256": "84dc3620c335fec5ccb76a467752a02d1095fe1130dddc5c64a7c731461f1bc4"
+        },
+        {
+          "path": "magma_golem-glove-baseColor.png",
+          "sha256": "cad2603f2135990fb0eeaae3a674e08ba03ba7f0b216ebe260d13c69da5b92d8"
+        },
+        {
+          "path": "magma_golem-glove-emission.png",
+          "sha256": "b3a48fdb26b2f032358955e008af2d0574ce045141551d147bb418b5929a1d83"
+        },
+        {
+          "path": "magma_golem-glove-metallic.png",
+          "sha256": "3e330d27c8bd7fd5596c4e8055cf99d622e79213b3d7646a5600d66e0f8c02d7"
+        },
+        {
+          "path": "magma_golem-glove-normal.png",
+          "sha256": "4dba534c7f1132b070ea0fd02d0a7915f4c1bc77d341494a4cb84cadce190477"
+        },
+        {
+          "path": "magma_golem-glove-occlusion.png",
+          "sha256": "1ce1344a84d58b7ff2546f322a6076ae807a765963797f20d131ef257d4d1b14"
+        },
+        {
+          "path": "magma_golem.json.meta",
+          "sha256": "d07d9db17feeab9af503ada9fca0639443e2a35c0fc1b5a45b3969ebdb7592c7"
+        },
+        {
+          "path": "magma_golem.meshbin.meta",
+          "sha256": "a3def132f9830efc0fb2bb032728997629a9fc6c300ac0eac62b41e245c97ce5"
+        },
+        {
+          "path": "magma_golem-body-baseColor.png.meta",
+          "sha256": "f347006362613079aa3141d7295d0da644668928dc570042dcca9214cfc33c8b"
+        },
+        {
+          "path": "magma_golem-body-emission.png.meta",
+          "sha256": "6481816fc9a2204317d08a144e41b194111abde27bdb08ab8dfdc681ed78d64b"
+        },
+        {
+          "path": "magma_golem-body-metallic.png.meta",
+          "sha256": "252d6a60baae465ac2642804532e5f36deef0cde8a823dbedcce08a4d466574c"
+        },
+        {
+          "path": "magma_golem-body-normal.png.meta",
+          "sha256": "c7a4a543d63d463daaf11302a1eaa870880dc3a94d47ad22c77630325c7a1067"
+        },
+        {
+          "path": "magma_golem-body-occlusion.png.meta",
+          "sha256": "94817504b1d06b94a6489f80786b575887ddf20bdd44ebf75b5d47fa9e20bc49"
+        },
+        {
+          "path": "magma_golem-glove-baseColor.png.meta",
+          "sha256": "05af355e1bf987b0cd73363156000121ed87ecd568552d82daabce85239fc98d"
+        },
+        {
+          "path": "magma_golem-glove-emission.png.meta",
+          "sha256": "cd168e43197386c75f98c9648d333feb1188f90c3210f80638a6d160af58643c"
+        },
+        {
+          "path": "magma_golem-glove-metallic.png.meta",
+          "sha256": "95d75fc9de920dc16a633fa25d281729120dae78b30b0efe59a0234db122286e"
+        },
+        {
+          "path": "magma_golem-glove-normal.png.meta",
+          "sha256": "dd14c326af735c9b1f549289da168210956098af8674f2a71b70bc776395f272"
+        },
+        {
+          "path": "magma_golem-glove-occlusion.png.meta",
+          "sha256": "5a61d108189203f69b208e3f8b879064dca1a741087291116e4610bf07376ebc"
+        }
+      ]
+    },
+    {
+      "id": "paper_crane",
+      "source_index": 23,
+      "format": "R23A",
+      "vertices": 39540,
+      "indices": 111780,
+      "mesh_bytes": 1712728,
+      "material_count": 2,
+      "texture_count": 9,
+      "decoded_with_mips_bytes": 50331636,
+      "files": [
+        {
+          "path": "paper_crane.json",
+          "sha256": "fd00a7a3e76f32af8b3b58494ff269ab0ea38826942641943c103adb4252337c"
+        },
+        {
+          "path": "paper_crane.meshbin",
+          "sha256": "36d047da000d6f2e32c381e898312cdc036bdccadba040518a97f3d8c883a935"
+        },
+        {
+          "path": "paper_crane-body-baseColor.png",
+          "sha256": "8a3c733d4a54e9bb1fbd9a787e6f98b875dca82eb2b3cf30d43f147835a3b7c5"
+        },
+        {
+          "path": "paper_crane-body-emission.png",
+          "sha256": "89dbc4e26b2f0a41b3697585921177e3c8083b16c96bc6228a90c65ccaadba52"
+        },
+        {
+          "path": "paper_crane-body-metallic.png",
+          "sha256": "15128c48440509a3b7efe2f8d881e316ae8b9e03c42847dd9e1c512c18aa4611"
+        },
+        {
+          "path": "paper_crane-body-normal.png",
+          "sha256": "6458959e7c2830a1cd73b11dd59d054fe56a2001c9a55dee7c25e7310646d8a6"
+        },
+        {
+          "path": "paper_crane-body-occlusion.png",
+          "sha256": "e768c944385ec4d942daf16519956102b181bc9c0c6106460f7fd0e7f11dc4d9"
+        },
+        {
+          "path": "paper_crane-glove-baseColor.png",
+          "sha256": "a951bb64d61874afffd202bae61fc609d0fcb79e0968bf690e37d414d3034102"
+        },
+        {
+          "path": "paper_crane-glove-metallic.png",
+          "sha256": "f3279ee1fcf8e32aa73571240a300b1713b8b7aee576939411487caea0160c44"
+        },
+        {
+          "path": "paper_crane-glove-normal.png",
+          "sha256": "f64117700334538f3bb6687a4a1b867746b7ff6b9074bc75ea6b20a499de20b8"
+        },
+        {
+          "path": "paper_crane-glove-occlusion.png",
+          "sha256": "0e126c6fc1cc361d3de74c047f538f8ee8fe4de2bbe19ff1f21493c7229194c5"
+        },
+        {
+          "path": "paper_crane.json.meta",
+          "sha256": "b353248d5fc841ebb8191f6084ac77223c4f9c4d428c3b5670d9a55776d500be"
+        },
+        {
+          "path": "paper_crane.meshbin.meta",
+          "sha256": "58b43b893cd9d723c7118c49bc873d02ccf2a5423171e1dc1aaadab31fc67c24"
+        },
+        {
+          "path": "paper_crane-body-baseColor.png.meta",
+          "sha256": "816c5c9c016d3da619d4255ac62087b6fbd2ae37b714260bf75c969b304a89a5"
+        },
+        {
+          "path": "paper_crane-body-emission.png.meta",
+          "sha256": "42412ac1c15740caaaf12ed60b2c7fbc24d6c6345623e34574c707f168df247b"
+        },
+        {
+          "path": "paper_crane-body-metallic.png.meta",
+          "sha256": "5de09f09c7f9c324f7451b72ddd9a4547c20fd3d431c2eccf2735de6c7d58e4b"
+        },
+        {
+          "path": "paper_crane-body-normal.png.meta",
+          "sha256": "919fc9907ee71fc9882aefccba4b6a07fbcc7a4c421f9511f93a79377f787a64"
+        },
+        {
+          "path": "paper_crane-body-occlusion.png.meta",
+          "sha256": "91509f68951c5ded97e193dcbefa441d50b661491a6b2e527b0b61461fb91598"
+        },
+        {
+          "path": "paper_crane-glove-baseColor.png.meta",
+          "sha256": "e799fe2448217bd739480a4af21449759e1d2618498f3725bc53c9c03c66cf36"
+        },
+        {
+          "path": "paper_crane-glove-metallic.png.meta",
+          "sha256": "b02851ab0dda1502bec55feb742ba44eb97d3e6a3f31c50e3936e2de40dce318"
+        },
+        {
+          "path": "paper_crane-glove-normal.png.meta",
+          "sha256": "8f6eed311aeb9205c1baa0e99bf0d84c851378884cba023d19487d9b7fcced4b"
+        },
+        {
+          "path": "paper_crane-glove-occlusion.png.meta",
+          "sha256": "e53c9f8cfe6d0ad38e768ecc62c1e88aa4f3f09b518589336f90d1221197c669"
+        }
+      ]
+    }
+  ]
+}

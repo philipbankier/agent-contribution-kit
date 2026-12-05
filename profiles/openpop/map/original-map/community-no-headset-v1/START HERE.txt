@@ -1,0 +1,36 @@
+OPENPOP 1.0.4 — FULL HANDOFF
+============================
+
+What is in this folder
+----------------------
+1. OpenPop-1.0.4.apk
+   Meta Quest 3 APK. Package org.alingold.openpop.v1_0_4, versionName 1.0.4, versionCode 7.
+   It installs as a separate app ("OpenPop 1.0.4"), next to earlier OpenPop versions.
+   Install with: adb install -r OpenPop-1.0.4.apk
+
+2. 01-Unity-project-openpop-1.0.4.zip
+   The Unity 6000.6.8f1 project (Assets/, Packages/, ProjectSettings/, Documentation/), including all
+   StreamingAssets (outfits, weapon skins, maps, the six MAPFORGE maps, audio).
+
+3. 02-Authoring-and-tests-openpop-1.0.4.zip
+   Tools: compile_check.sh, the multi-peer Linux test rig (tools/mp-rig), the MAPFORGE map kit and skill
+   (tools/mapforge), gun-skin tools, the map generators (campaign/mapforge/maps/*/build.py) and the 1.0.4
+   build and install scripts (campaign/release-1.0.4).
+
+4. 03-Release-checks-openpop-1.0.4.zip
+   The 1.0.4 release notes (campaign/release-1.0.4/NOTES.md), the reload-arrow editor harness and its
+   per-gun photos, the APK build report and hashes, and the Pop 1 aim film study (campaign/aimstudy/AIMSTUDY.md).
+
+5. CHANGELOG-1.0.4.txt — what changed since 1.0.3.
+6. CHECKSUMS.sha256 — SHA-256 for every file here.
+
+The original asset packs are in the "Original asset packs" folder one level up (OpenPop/).
+
+Quick start for development
+---------------------------
+1. Unzip 01 and 02 into the same folder (both extract under openpop/).
+2. Open openpop/unity in Unity 6000.6.8f1 with Android Build Support and OpenXR.
+3. Main scene: Assets/Ashfall/Scenes/PlayableR23.unity
+4. Compile check without opening the Editor: bash openpop/tools/compile_check.sh
+5. Quest build: Ashfall.Editor.Playable.R23PlayableBuild.BuildQuest
+   (see openpop/campaign/release-1.0.4/build_release.sh for the exact arguments).
