@@ -5,6 +5,8 @@ description: Configure another creator's contribution project from versioned tas
 
 # Set up a creator project
 
+Run the checksum-verified extracted CLI with `node <absolute-kit-directory>/dist/src/cli.js`. The guides use `contribute` as shorthand for that invocation. Runtime dependencies are bundled; no global installation is required.
+
 Use the creator's own account and repository. Resolve these concrete inputs before generating a ready configuration:
 
 - Public canonical repository, maintainers and evaluation owner.
