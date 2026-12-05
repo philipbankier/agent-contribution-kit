@@ -1,0 +1,47 @@
+import { canonicalJson, recordDigest } from '../contracts/index.js';
+import type { ArtifactV1, CheckResult, SubmissionV1, TaskV1 } from '../contracts/types.js';
+import { PINNED_CLIENTS, ADAPTER_VERSION } from '../clients/probe.js';
+import { check } from './shared.js';
+export function validateConditions(submission: Omit<SubmissionV1, 'artifacts'>, task: TaskV1): { checks: CheckResult[]; ineligible: string[]; gaps: string[] } {
+  const ineligible: string[] = [], gaps: string[] = [];
+  const require = (condition: boolean, message: string) => { if (!condition) ineligible.push(message); };
+  require(submission.task_definition_sha256 === recordDigest(task), 'Task definition differs from the exact trusted revision.');
+  require(submission.condition_id === task.condition.id && submission.seed_sha256 === task.seed.sha256, 'Initial prompt or execution condition differs from the trusted task.');
+  require(submission.workspace.excluded_prior_work, 'Prior submissions were not excluded from the fresh execution context.');
+  require(task.condition.allowed_surfaces.includes(submission.harness.surface), 'The selected agent surface is not permitted.');
+  require(submission.harness.client_version === PINNED_CLIENTS[submission.harness.client] && submission.harness.adapter_version === ADAPTER_VERSION, 'The exact native client or adapter version is unsupported.');
+  for (const id of task.condition.required_capabilities) require(submission.harness.capabilities.some(capability => capability.id === id && capability.available), `Required capability is missing: ${id}.`);
+  require(submission.authentication.client === submission.harness.client && submission.authentication.account_mode === 'subscription' && submission.authentication.included_plan_declared, 'Eligible included-plan subscription use was not established or declared.');
+  if (submission.authentication.source === 'unavailable') gaps.push('Subscription authentication has no observation or declaration source.');
+  if (submission.authentication.source !== 'declared') gaps.push('These client versions have no public subscription attestation mapping; use an explicit authentication declaration without claiming native proof.');
+  const declaration = submission.execution_declaration;
+  require(declaration.continuation_policy === task.execution.continuation_policy && declaration.model_switch_policy === task.execution.model_switch_policy, 'The sealed continuation or model policy differs from the creator policy.');
+  require(canonicalJson(declaration.selected_configuration) === canonicalJson(submission.configuration.requested), 'Requested configuration differs from the pre-execution declaration.');
+  if (task.condition.settings === 'fixed') require(canonicalJson(submission.configuration.requested) === canonicalJson(task.condition.fixed_configuration), 'Requested settings differ from the fixed task condition.');
+  if (declaration.limit.kind !== 'none') require(task.execution.limit.donor_selectable && (task.execution.limit.min_seconds === null || declaration.limit.seconds >= task.execution.limit.min_seconds) && (task.execution.limit.max_seconds === null || declaration.limit.seconds <= task.execution.limit.max_seconds), 'The elapsed limit is not permitted by the published task.');
+  require(submission.segments.length === 1 || task.execution.continuation_policy === 'same_session', 'This task does not permit continuation segments.');
+  require(submission.segments.every(segment => segment.native_session_id === submission.segments[0]!.native_session_id && segment.parent_session_id === null), 'Continuation changed the original native root session.');
+  for (const input of task.inputs) {
+    const claimed = submission.inputs.find(item => item.id === input.id);
+    if (input.required) require(claimed?.sha256 === input.sha256 && claimed.eligibility === 'eligible', `Required initial input was not eligible: ${input.id}.`);
+    else if (claimed) require(claimed.sha256 === input.sha256 && claimed.eligibility === 'eligible', `Optional input differed from its published bytes: ${input.id}.`);
+  }
+  require(submission.inputs.every(input => task.inputs.some(published => published.id === input.id)), 'An undeclared input was added to the initial condition.');
+  if (!task.execution.allowed_terminal_reasons.includes(submission.outcome.terminal_reason) || submission.outcome.status === 'interrupted') gaps.push('The final execution ending is not a permitted whole-trial ending.');
+  if (task.kind === 'improvement') require(submission.improvement?.target_id === task.improvement!.target_id && submission.improvement.baseline_sha256 === task.improvement!.baseline_sha256, 'The improvement targets a different baseline or character.');
+  else require(submission.improvement === undefined, 'A benchmark cannot carry an improvement target.');
+  const checks = [check('initial-conditions', ineligible.length ? 'fail' : 'pass', ineligible.join(' ') || 'Published task, input identities, configuration and declarations match.')];
+  return { checks, ineligible, gaps };
+}
+export function deliveryChecks(submission: Pick<SubmissionV1, 'outcome'> & { artifacts: Pick<ArtifactV1, 'role' | 'media_type' | 'size_bytes'>[] }, task: TaskV1): CheckResult[] {
+  const checks: CheckResult[] = [];
+  for (const deliverable of task.deliverables) {
+    const files = submission.artifacts.filter(artifact => artifact.role === deliverable.role);
+    const absent = submission.outcome.missing_deliverables.find(item => item.role === deliverable.role);
+    const message = files.length ? `${files.length} artifact(s) declared for this role; quality and playability remain separate checks.` : absent ? `Observed absence: ${absent.reason}.` : 'No artifact or absence reason was supplied.';
+    const valid = files.length ? files.every(file => file.size_bytes <= deliverable.size_ceiling_bytes && file.media_type === deliverable.media_type) : !deliverable.required_for_success || submission.outcome.status !== 'produced' && absent !== undefined && deliverable.allowed_absence_reasons.includes(absent.reason);
+    checks.push(check(`delivery-${deliverable.role}`, valid ? 'pass' : 'fail', message));
+  }
+  for (const descriptor of task.checks) if (descriptor.stage !== 'admission') checks.push(check(descriptor.id, 'not_run', `Requires separate trusted ${descriptor.stage} verification (${descriptor.implementation_id}); no submitted code was executed.`));
+  return checks;
+}
