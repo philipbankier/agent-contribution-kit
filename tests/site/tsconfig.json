@@ -1,0 +1,6 @@
+{
+  "extends":"../../tsconfig.json",
+  "compilerOptions":{"rootDir":"../..","outDir":"../../dist"},
+  "include":["../../src/site/render.ts","../../src/site/join.ts","../../src/site/static.ts","../../src/site/types.ts","../../src/site/safety.ts","../../src/creator/init.ts","../../src/creator/reference.ts","./fixtures.ts","./render.test.ts","./browser.test.ts","../creator/*.test.ts"],
+  "exclude":[]
+}
