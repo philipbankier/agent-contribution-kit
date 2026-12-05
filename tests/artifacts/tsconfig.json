@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "rootDir": "../..", "outDir": "../../dist" },
+  "include": ["../../src/artifacts/**/*.ts", "../../src/shared/errors.ts", "./*.ts"],
+  "exclude": []
+}
