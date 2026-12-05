@@ -1,0 +1,127 @@
+import { mkdtemp,readFile,writeFile,rename,mkdir,rm,lstat,open } from 'node:fs/promises';
+import { dirname,join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { randomUUID,createHash } from 'node:crypto';
+import { canonicalJson,parseJsonStrict,assertRecord,type ArtifactV1,type JsonValue,type SubmissionV1 } from '../contracts/index.js';
+import { assertArtifactBudget,hashFile,verifyParts,type FileDigest } from '../artifacts/index.js';
+import { GitHubClient,parseRepository } from './client.js';
+import { GitHubError,object,reject,route,sameLogin,sha } from './errors.js';
+import type { LocalArtifactInput,Repository,StageResult,ReleaseAsset,PullRequest } from './types.js';
+const uuid=(value:string)=>{if(!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value))reject('INVALID_RUN_ID','The run ID is invalid.',2);return value;};
+const digest=(value:Uint8Array|string)=>createHash('sha256').update(value).digest('hex');
+export async function saveProviderJournal(path:string,value:JsonValue):Promise<void>{
+ await mkdir(dirname(path),{recursive:true,mode:0o700});const temp=`${path}.${randomUUID()}.partial`;const bytes=canonicalJson(value);
+ if(Buffer.byteLength(bytes)>1024*1024)reject('JOURNAL_LIMIT','The provider journal exceeds its byte ceiling.');
+ const handle=await open(temp,'wx',0o600);
+ try{await handle.writeFile(bytes);await handle.sync();await handle.close();try{const existing=await lstat(path);if(!existing.isFile()||existing.isSymbolicLink())reject('JOURNAL_PATH','Provider journals must be regular files.');}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e;}await rename(temp,path);}
+ finally{await handle.close().catch(()=>undefined);await rm(temp,{force:true});}
+}
+export async function ensureFork(client:GitHubClient,canonical:Repository,options:{name?:string;pause?:(ms:number)=>Promise<void>}={}):Promise<Repository>{
+ const user=await client.user();const name=options.name??canonical.name;if(!/^[a-z\d_.-]{1,100}$/i.test(name))reject('INVALID_REPOSITORY','The fork repository name is invalid.',2);
+ const full=`${user.login}/${name}`;let existing:Repository|null=null;
+ try{existing=await client.repository(full);}catch(e){if(!(e instanceof GitHubError&&e.status===404))throw e;}
+ if(!existing){
+  try{existing=parseRepository(await client.raw('POST',`${route(canonical.full_name)}/forks`,{name,default_branch_only:true}));}
+  catch(e){if(!(e instanceof GitHubError&&(e.status===422||e.status>=500)))throw e;}
+  for(let attempt=0;attempt<8;attempt++){
+   try{existing=await client.repository(full);break;}catch(e){if(!(e instanceof GitHubError&&e.status===404))throw e;}
+   await(options.pause??(ms=>new Promise(resolve=>setTimeout(resolve,ms))))(1000);
+  }
+ }
+ if(!existing)reject('FORK_PENDING','GitHub has not finished creating the fork; retry this operation.',5);
+ if(existing.id===canonical.id||!existing.fork||existing.parent_id!==canonical.id||!sameLogin(existing.owner.login,user.login)||existing.private)reject('FORK_IDENTITY','The staging repository must be your public fork of this project.');return existing;
+}
+function packageIdentity(runId:string,artifacts:LocalArtifactInput[]):string{
+ return digest(canonicalJson({schema_version:1,run_id:runId,artifacts:artifacts.map(a=>({id:a.id,role:a.role,name:a.name,media_type:a.media_type,size_bytes:a.size_bytes,sha256:a.sha256,parts:a.parts.map(p=>({index:p.index,size_bytes:p.size_bytes,sha256:p.sha256}))}))}));
+}
+function remotePartName(id:string,index:number,sha256:string):string{return `${id}.part-${String(index).padStart(6,'0')}.${sha256}.bin`;}
+async function verifyRemote(client:GitHubClient,repo:Repository,asset:ReleaseAsset,file:Pick<FileDigest,'size_bytes'|'sha256'>,temporary:string,anonymous=false):Promise<void>{
+ if(asset.size!==file.size_bytes||asset.state!=='uploaded'||(asset.digest!==null&&asset.digest!==`sha256:${file.sha256}`))reject('ASSET_INTEGRITY','A GitHub asset differs from its expected size or digest.');
+ const path=join(temporary,`${asset.id}-${randomUUID()}`);try{await client.downloadAsset(repo.full_name,asset.id,path,file,{anonymous});}finally{await rm(path,{force:true});}
+}
+/** Stage one immutable package revision. A retry verifies remote bytes and resumes missing parts. */
+export async function stageArtifacts(client:GitHubClient,options:{canonical:Repository;fork:Repository;run_id:string;artifacts:LocalArtifactInput[];journal_path?:string;max_total_bytes?:number}):Promise<StageResult>{
+ const runId=uuid(options.run_id);const user=await client.user();const fork=await client.repository(options.fork.id);
+ if(fork.id!==options.fork.id||fork.parent_id!==options.canonical.id||!fork.fork||fork.private||!sameLogin(fork.owner.login,user.login))reject('FORK_IDENTITY','The staging repository is not the authenticated contributor fork.');
+ assertArtifactBudget(options.artifacts,options.max_total_bytes);
+ const ids=new Set<string>();for(const artifact of options.artifacts){if(!/^[a-z0-9][a-z0-9-]{0,63}$/.test(artifact.id)||ids.has(artifact.id))reject('ARTIFACT_IDENTITY','Artifact IDs must be unique safe slugs.');ids.add(artifact.id);await verifyParts(artifact.parts,{expectedSha256:artifact.sha256,expectedSizeBytes:artifact.size_bytes,...(options.max_total_bytes?{maxBytes:options.max_total_bytes}:{})});}
+ const packageSha=packageIdentity(runId,options.artifacts);const tag=`contribute-${runId}-${packageSha.slice(0,16)}`;const marker=`contribute-stage-v1:${runId}:${packageSha}`;
+ let release=await client.releaseByTag(fork.full_name,tag);
+ if(!release){try{release=await client.createRelease(fork.full_name,tag,marker);}catch(error){release=await client.releaseByTag(fork.full_name,tag);if(!release)throw error;}}
+ if(release.tag_name!==tag||release.body!==marker)reject('RELEASE_COLLISION','The run release tag already belongs to different content.');
+ const temp=await mkdtemp(join(tmpdir(),'contribute-stage-'));const result:ArtifactV1[]=[];
+ try{
+  const assets=await client.listAssets(fork.full_name,release.id);const byName=new Map<string,ReleaseAsset>();for(const asset of assets){if(byName.has(asset.name))reject('ASSET_COLLISION','The release has duplicate asset names.');byName.set(asset.name,asset);}
+  const expectedNames=new Set(['artifact-index.json']);for(const a of options.artifacts)for(const p of a.parts)expectedNames.add(remotePartName(a.id,p.index,p.sha256));
+  for(const asset of assets)if(!expectedNames.has(asset.name))reject('ASSET_COLLISION','The staging release contains an unrelated asset.');
+  for(const local of options.artifacts){const artifact:ArtifactV1={schema_version:1,id:local.id,role:local.role,name:local.name,media_type:local.media_type,size_bytes:local.size_bytes,sha256:local.sha256,parts:[]};
+   for(const part of local.parts){const name=remotePartName(local.id,part.index,part.sha256);let asset=byName.get(name);
+    // GitHub can leave an empty starter asset after an interrupted upload. Only our
+    // marker-bound draft package may remove that unfinished asset before retrying.
+    if(asset&&asset.state==='starter'&&asset.size===0&&release.draft){await client.deleteAsset(fork.full_name,asset.id);byName.delete(name);asset=undefined;}
+    if(!asset){if(!release.draft)reject('PUBLISHED_PACKAGE_INCOMPLETE','A published package is missing a part; create a new export revision.',7);
+     try{asset=await client.uploadAsset(fork.full_name,release.id,name,part);}catch(error){const matches=(await client.listAssets(fork.full_name,release.id)).filter(a=>a.name===name);if(matches.length!==1)throw error;asset=matches[0]!;}
+     if(asset.name!==name)reject('ASSET_IDENTITY','GitHub returned an unexpected upload name.');byName.set(name,asset);
+    }
+    await verifyRemote(client,fork,asset,part,temp);artifact.parts.push({index:part.index,size_bytes:part.size_bytes,sha256:part.sha256,repository_id:fork.id,release_id:release.id,asset_id:asset.id});
+    if(options.journal_path)await saveProviderJournal(options.journal_path,{schema_version:1,run_id:runId,package_sha256:packageSha,repository_id:fork.id,release_id:release.id,completed_parts:[...result.flatMap(a=>a.parts),...artifact.parts] as unknown as JsonValue});
+   }
+   assertRecord('artifact',artifact);result.push(artifact);
+  }
+  const indexBytes=Buffer.from(canonicalJson({schema_version:1,run_id:runId,package_sha256:packageSha,artifacts:result}));const indexFile=join(temp,'artifact-index.json');await writeFile(indexFile,indexBytes,{flag:'wx',mode:0o600});const indexDigest={path:indexFile,size_bytes:indexBytes.length,sha256:digest(indexBytes)};
+  let indexAsset=byName.get('artifact-index.json');
+  if(indexAsset&&indexAsset.state==='starter'&&indexAsset.size===0&&release.draft){await client.deleteAsset(fork.full_name,indexAsset.id);indexAsset=undefined;}
+  if(!indexAsset){if(!release.draft)reject('PUBLISHED_PACKAGE_INCOMPLETE','A published package is missing its index.',7);try{indexAsset=await client.uploadAsset(fork.full_name,release.id,'artifact-index.json',indexDigest,'application/json');}catch(error){const matches=(await client.listAssets(fork.full_name,release.id)).filter(a=>a.name==='artifact-index.json');if(matches.length!==1)throw error;indexAsset=matches[0]!;}}
+  await verifyRemote(client,fork,indexAsset,indexDigest,temp);
+  if(release.draft)release=await client.publishRelease(fork.full_name,release.id);
+  release=await client.release(fork.full_name,release.id,true);if(release.draft||release.body!==marker)reject('PACKAGE_PUBLICATION','The staged package is not publicly readable.',5);
+  const published=await client.listAssets(fork.full_name,release.id,true);if(published.length!==expectedNames.size||new Set(published.map(a=>a.name)).size!==published.length||published.some(a=>!expectedNames.has(a.name)))reject('ASSET_COLLISION','Published asset inventory differs from the package.');
+  for(const artifact of result)for(const part of artifact.parts){const asset=published.find(a=>a.id===part.asset_id);if(!asset)reject('ASSET_IDENTITY','A staged asset disappeared during publication.');await verifyRemote(client,fork,asset,part,temp,true);}
+  const publishedIndex=published.find(a=>a.id===indexAsset.id);if(!publishedIndex)reject('ASSET_IDENTITY','The published artifact index changed.');await verifyRemote(client,fork,publishedIndex,indexDigest,temp,true);
+  if(options.journal_path)await saveProviderJournal(options.journal_path,{schema_version:1,run_id:runId,package_sha256:packageSha,repository_id:fork.id,release_id:release.id,published:true,artifacts:result as unknown as JsonValue,index_asset_id:indexAsset.id});
+  return{repository:fork,release,package_sha256:packageSha,artifacts:result,index_asset_id:indexAsset.id};
+ }finally{await rm(temp,{recursive:true,force:true});}
+}
+/** Small Git records only; editable source and binaries stay in staged release assets. */
+export async function submitRun(client:GitHubClient,options:{canonical:Repository;fork:Repository;submission:SubmissionV1;note?:string;journal_path?:string}):Promise<{pr:PullRequest;head_sha:string;reused:boolean}>{
+ const user=await client.user();const canonical=await client.repository(options.canonical.id);const fork=await client.repository(options.fork.id);const runId=uuid(options.submission.run_id);
+ if(fork.parent_id!==canonical.id||!fork.fork||fork.private||!sameLogin(fork.owner.login,user.login)||!sameLogin(options.submission.contributor,user.login))reject('CONTRIBUTOR_IDENTITY','Submission account, fork and contributor do not agree.');
+ const base=await client.branchHead(canonical.full_name,canonical.default_branch);const project=(await import('../contracts/index.js')).parseRecord('project',await client.readFileAt(canonical.full_name,base,'project.json',1024*1024));assertRecord('submission',options.submission,{limits:project.limits});
+ if(project.id!==options.submission.project_id||project.repository.toLowerCase()!==canonical.full_name.toLowerCase())reject('PROJECT_IDENTITY','The submission belongs to another project.');
+ const bytes=Buffer.from(canonicalJson(options.submission));if(bytes.length>project.limits.submission_bytes)reject('SUBMISSION_LIMIT','The submission JSON exceeds its byte ceiling.');
+ if(options.note!==undefined&&Buffer.byteLength(options.note)>project.limits.contributor_note_bytes)reject('NOTE_LIMIT','The contributor note exceeds its byte ceiling.');
+ const branch=`contributions/${runId}`;const manifestPath=`submissions/${runId}/submission.json`;const notePath=`submissions/${runId}/note.txt`;
+ const matches=(await client.listPulls(canonical.full_name,user.login,branch,canonical.default_branch)).filter(p=>p.head.repo.id===fork.id&&p.head.ref===branch&&p.base.repo.id===canonical.id);
+ if(matches.length>1)reject('DUPLICATE_RUN_PR','More than one pull request exists for this run.');
+ let pr=matches.length?await client.pull(canonical.full_name,matches[0]!.number):null;
+ if(pr&&pr.state==='closed'){
+  if(pr.merged&&(await client.readFileAt(fork.full_name,pr.head.sha,manifestPath,project.limits.submission_bytes)).equals(bytes)){
+   let noteMatches=options.note===undefined;
+   if(options.note!==undefined){try{noteMatches=(await client.readFileAt(fork.full_name,pr.head.sha,notePath,project.limits.contributor_note_bytes)).equals(Buffer.from(options.note));}catch(error){if(!(error instanceof GitHubError&&error.status===404))throw error;}}
+   if(noteMatches)return{pr,head_sha:pr.head.sha,reused:true};
+  }
+  reject('RUN_ALREADY_CLOSED','This run already has a closed PR; accepted bytes stay immutable.',7);
+ }
+ const previous=await client.getRef(fork.full_name,branch);
+ let noteBytes:Buffer|undefined=options.note===undefined?undefined:Buffer.from(options.note);
+ if(previous&&noteBytes===undefined){try{noteBytes=await client.readFileAt(fork.full_name,previous,notePath,project.limits.contributor_note_bytes);}catch(error){if(!(error instanceof GitHubError&&error.status===404))throw error;}}
+ let same=false;
+ if(previous){
+  const changed=await client.compareFiles(canonical.full_name,base,previous);if(changed.some(f=>![manifestPath,notePath].includes(f.filename)||f.previous_filename!==null))reject('BRANCH_COLLISION','The contribution branch contains unrelated changes.');
+  try{same=(await client.readFileAt(fork.full_name,previous,manifestPath,project.limits.submission_bytes)).equals(bytes);if(same&&noteBytes!==undefined)same=(await client.readFileAt(fork.full_name,previous,notePath,project.limits.contributor_note_bytes)).equals(noteBytes);}catch(error){if(!(error instanceof GitHubError&&error.status===404))throw error;}
+ }
+ let head=previous;
+ // A merge-parent update incorporates the current trusted base without forcing another writer's branch.
+ const previousCommit=previous?await client.gitCommit(fork.full_name,previous):null;
+ const currentBaseIncluded=previousCommit?.parents.includes(base)??false;
+ if(!same||!currentBaseIncluded){
+  const baseCommit=await client.gitCommit(canonical.full_name,base);const files=[{path:manifestPath,sha:await client.createBlob(fork.full_name,bytes)}];if(noteBytes!==undefined)files.push({path:notePath,sha:await client.createBlob(fork.full_name,noteBytes)});
+  const tree=await client.createTree(fork.full_name,baseCommit.tree_sha,files);const parents=previous&&previous!==base?[previous,base]:[base];head=await client.createCommit(fork.full_name,tree,parents,`Record contribution ${runId}`);
+  if(previous)await client.updateRef(fork.full_name,branch,head);else{try{await client.createRef(fork.full_name,branch,head);}catch(error){if(await client.getRef(fork.full_name,branch)!==head)throw error;}}
+ }
+ if(!head)reject('SUBMISSION_BRANCH','The contribution branch could not be prepared.',5);
+ if(!pr){try{pr=await client.createPull(canonical.full_name,`${user.login}:${branch}`,canonical.default_branch,`Contribution: ${options.submission.task_id} / ${runId}`,`One recorded contribution.\n\nRun: ${runId}\n\nAutomated admission and creator review are required.`);}catch(error){const found=await client.listPulls(canonical.full_name,user.login,branch,canonical.default_branch);if(found.length!==1)throw error;pr=await client.pull(canonical.full_name,found[0]!.number);}}
+ pr=await client.pull(canonical.full_name,pr.number);if(pr.head.sha!==head||pr.head.repo.id!==fork.id||!sameLogin(pr.user.login,user.login))reject('SUBMISSION_RACE','The submitted PR no longer matches the contributor branch.',7);
+ if(options.journal_path)await saveProviderJournal(options.journal_path,{schema_version:1,run_id:runId,repository_id:canonical.id,pr_number:pr.number,head_sha:head,submission_sha256:digest(bytes)});
+ return{pr,head_sha:head,reused:same};
+}

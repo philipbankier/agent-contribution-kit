@@ -1,0 +1,98 @@
+name: Trusted contribution validation
+on:
+  workflow_run:
+    workflows: [Contribution notification]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Exact PR number
+        required: true
+        type: string
+      head_sha:
+        description: Exact reviewed PR head SHA
+        required: true
+        type: string
+      base_sha:
+        description: Exact current default-branch SHA
+        required: true
+        type: string
+      review_maintenance:
+        description: Explicitly approve maintenance after reviewing this exact head
+        required: true
+        default: 'false'
+        type: choice
+        options: ['false', 'true']
+permissions: {}
+concurrency:
+  group: trusted-validation-${{ github.event.workflow_run.id || github.run_id }}
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      decision_sha256: ${{ steps.validate.outputs.decision_sha256 }}
+      report_sha256: ${{ steps.validate.outputs.report_sha256 }}
+      artifact_id: ${{ steps.report.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - name: Install the creator-pinned kit archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/contribute/bootstrap.mjs
+      - name: Validate API-bound submission data
+        id: validate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/contribute/validate.mjs
+      - name: Transfer only this trusted job's bounded decision
+        id: report
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: contribution-validation-${{ github.run_attempt }}
+          path: .contribute-validation/decision.json
+          if-no-files-found: error
+          retention-days: 1
+          include-hidden-files: true
+  status:
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - name: Install the same creator-pinned kit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/contribute/bootstrap.mjs
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          artifact-ids: ${{ needs.validate.outputs.artifact_id }}
+          path: .contribute-validation
+          merge-multiple: true
+      - name: Recheck identities and publish the derived conclusion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONTRIBUTE_DECISION_SHA256: ${{ needs.validate.outputs.decision_sha256 }}
+          CONTRIBUTE_REPORT_SHA256: ${{ needs.validate.outputs.report_sha256 }}
+          CONTRIBUTE_REPORT_ARTIFACT_ID: ${{ needs.validate.outputs.artifact_id }}
+        run: node .github/contribute/status.mjs
