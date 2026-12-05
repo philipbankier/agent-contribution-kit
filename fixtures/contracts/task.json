@@ -1,0 +1,104 @@
+{
+  "checks": [
+    {
+      "id": "native-trial",
+      "implementation_id": "native-evidence-v1",
+      "parameters": {},
+      "severity": "error",
+      "stage": "admission",
+      "timeout_seconds": 30
+    }
+  ],
+  "condition": {
+    "allowed_access": [
+      "workspace"
+    ],
+    "allowed_surfaces": [
+      "cli"
+    ],
+    "allowed_tools": [
+      "filesystem"
+    ],
+    "boundaries": [
+      {
+        "assurance": "evidenced",
+        "description": "A new task directory and native root session.",
+        "id": "fresh-workspace"
+      }
+    ],
+    "hardware": [],
+    "id": "local-no-hardware",
+    "required_capabilities": [
+      "native-evidence"
+    ],
+    "settings": "contributor_selected"
+  },
+  "deliverables": [
+    {
+      "allowed_absence_reasons": [
+        "failed",
+        "refused",
+        "limit_reached"
+      ],
+      "media_type": "text/plain",
+      "path": "output.txt",
+      "required_for_success": true,
+      "role": "output",
+      "size_ceiling_bytes": 1048576
+    }
+  ],
+  "execution": {
+    "allowed_human_assistance": [
+      "setup"
+    ],
+    "allowed_terminal_reasons": [
+      "completed",
+      "failed",
+      "refused",
+      "wall_time_limit"
+    ],
+    "continuation_policy": "same_session",
+    "limit": {
+      "donor_selectable": true,
+      "max_seconds": 3600,
+      "min_seconds": 1
+    },
+    "model_switch_policy": "forbidden",
+    "subagents": true
+  },
+  "id": "small-trial",
+  "inputs": [],
+  "instructions": {
+    "allowed_stock_references": [],
+    "excluded_previous_submissions": [
+      "submissions/**"
+    ],
+    "harness_settings": [],
+    "scoped_files": [],
+    "skills": []
+  },
+  "kind": "benchmark",
+  "prerequisites": {
+    "commands": [],
+    "disk_measurement": "engineering_allowance",
+    "disk_reserve_bytes": 1048576,
+    "hardware_checks": [],
+    "human_steps": [
+      "Sign in with your existing agent subscription."
+    ],
+    "input_download_bytes": 0,
+    "platforms": [
+      {
+        "arch": "x64",
+        "os": "linux"
+      }
+    ]
+  },
+  "revision": "v1",
+  "schema_version": 1,
+  "seed": {
+    "path": "seed.txt",
+    "sha256": "ab15d148701132ec8a5aca29beb42be5bd1a79a7bee4c8d72be9c471856f8dcc"
+  },
+  "title": "Small recorded trial"
+}

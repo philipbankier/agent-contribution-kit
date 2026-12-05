@@ -1,0 +1,58 @@
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+import type { ValidateFunction } from 'ajv';
+import { ContributeError } from '../shared/errors.js';
+import { recordSchemas } from './schema.js';
+import { canonicalJson, parseJsonStrict } from './json.js';
+import { isSafeRelativePath, isSafeRelativePattern } from './paths.js';
+import { DEFAULT_LIMITS, invariantIssues } from './invariants.js';
+import type { ValidationIssue, ValidationOptions } from './invariants.js';
+import type { RecordKind, RecordMap } from './types.js';
+
+export * from './types.js';
+export * from './json.js';
+export * from './paths.js';
+export { recordSchemas } from './schema.js';
+export { DEFAULT_LIMITS } from './invariants.js';
+export type { ValidationIssue, ValidationOptions } from './invariants.js';
+
+const ajv = new Ajv2020({ strict: true, allErrors: true, coerceTypes: false, removeAdditional: false, useDefaults: false, ownProperties: true, validateFormats: true });
+// ajv-formats is CommonJS. Its call signature is exposed through the default member under NodeNext.
+const formats = addFormats as unknown as (instance: Ajv2020) => void;
+formats(ajv);
+ajv.addFormat('safe-path', { type: 'string', validate: isSafeRelativePath });
+ajv.addFormat('safe-pattern', { type: 'string', validate: isSafeRelativePattern });
+ajv.addFormat('safe-basename', { type: 'string', validate: (v: string) => !v.includes('/') && isSafeRelativePath(v) });
+ajv.addFormat('uuid-v4', /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+ajv.addFormat('utc-timestamp', { type: 'string', validate: (value: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value)) return false;
+  const date = new Date(value); if (!Number.isFinite(date.getTime())) return false;
+  return date.toISOString() === value.replace(/(?:\.(\d{1,3}))?Z$/, (_, fraction: string | undefined) => `.${(fraction ?? '').padEnd(3, '0')}Z`);
+} });
+const validators = new Map<RecordKind, ValidateFunction>();
+const getValidator = (kind: RecordKind): ValidateFunction => {
+  if (!Object.hasOwn(recordSchemas, kind)) throw new ContributeError('UNKNOWN_RECORD', 'The record kind is unsupported.', 2, 'Use a documented V1 record kind.');
+  const existing = validators.get(kind); if (existing) return existing;
+  const compiled = ajv.compile(recordSchemas[kind]); validators.set(kind, compiled); return compiled;
+};
+export type RecordValidation<K extends RecordKind> = { valid: true; value: RecordMap[K]; issues: [] } | { valid: false; issues: ValidationIssue[] };
+/** Validate structure and consistency only. This never attests a model or grants admission. */
+export function validateRecord<K extends RecordKind>(kind: K, value: unknown, options: ValidationOptions = {}): RecordValidation<K> {
+  try { canonicalJson(value); }
+  catch (error) { return { valid: false, issues: [{ code: error instanceof ContributeError ? error.code : 'NOT_JSON', path: '', message: 'The record contains a non-JSON or unbounded value.' }] }; }
+  if (options.limits && (Object.keys(options.limits).length !== Object.keys(DEFAULT_LIMITS).length || Object.keys(DEFAULT_LIMITS).some(key => { const v = options.limits![key as keyof typeof DEFAULT_LIMITS]; return !Object.hasOwn(options.limits!, key) || !Number.isSafeInteger(v) || v <= 0; }))) return { valid: false, issues: [{ code: 'INVALID_LIMIT', path: '', message: 'Trusted limits must specify every supported ceiling as a positive safe integer.' }] };
+  if (options.task && (!getValidator('task')(options.task) || invariantIssues('task', options.task).length)) return { valid: false, issues: [{ code: 'TRUSTED_TASK_INVALID', path: '', message: 'The supplied trusted task does not satisfy its own contract.' }] };
+  const validate = getValidator(kind);
+  if (!validate(value)) return { valid: false, issues: (validate.errors ?? []).slice(0, 64).map(error => ({ code: 'SCHEMA_INVALID', path: error.instancePath.slice(0, 512), message: `Record violates ${error.keyword} constraint.` })) };
+  const typed = value as RecordMap[K];
+  const issues = invariantIssues(kind, typed, options);
+  return issues.length ? { valid: false, issues } : { valid: true, value: typed, issues: [] };
+}
+export function assertRecord<K extends RecordKind>(kind: K, value: unknown, options: ValidationOptions = {}): asserts value is RecordMap[K] {
+  const result = validateRecord(kind, value, options);
+  if (!result.valid) throw new ContributeError(result.issues[0]!.code, 'The record does not satisfy its V1 contract.', 2, 'Correct the reported record fields and validate again.', { issues: result.issues });
+}
+export function parseRecord<K extends RecordKind>(kind: K, input: string | Uint8Array, options: ValidationOptions & { maxBytes?: number } = {}): RecordMap[K] {
+  const maxBytes = options.maxBytes ?? (kind === 'submission' ? (options.limits ?? DEFAULT_LIMITS).submission_bytes : 16 * 1024 * 1024);
+  const value = parseJsonStrict(input, { maxBytes }); assertRecord(kind, value, options); return value;
+}

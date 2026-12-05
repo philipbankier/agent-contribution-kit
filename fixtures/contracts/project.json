@@ -1,0 +1,30 @@
+{
+  "description": "Synthetic project used to test contribution records.",
+  "id": "example",
+  "kit_version": "0.1.0-dev.1",
+  "limits": {
+    "archive_entries": 100000,
+    "artifact_count": 128,
+    "artifact_total_bytes": 21474836480,
+    "contributor_note_bytes": 65536,
+    "expanded_bytes": 42949672960,
+    "native_export_bytes": 1073741824,
+    "ndjson_line_bytes": 16777216,
+    "part_count": 900,
+    "part_size_bytes": 268435456,
+    "submission_bytes": 1048576
+  },
+  "maintainers": [
+    "creator"
+  ],
+  "publication": {
+    "blinding_policy": "assisted_blind",
+    "site_title": "Example trials"
+  },
+  "repository": "creator/example",
+  "schema_version": 1,
+  "tasks": [
+    "tasks/small-trial/v1/task.json"
+  ],
+  "title": "Example contribution project"
+}

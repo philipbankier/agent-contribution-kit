@@ -1,0 +1,175 @@
+{
+  "artifacts": [
+    {
+      "id": "native",
+      "media_type": "application/x-ndjson",
+      "name": "native.ndjson",
+      "parts": [
+        {
+          "asset_id": 820777522551,
+          "index": 0,
+          "release_id": 2,
+          "repository_id": 1,
+          "sha256": "bf1a271576e94a378e7b9442ac29479369100f12b44ce3f05ba4cd1d072a5fe4",
+          "size_bytes": 35
+        }
+      ],
+      "role": "native",
+      "schema_version": 1,
+      "sha256": "bf1a271576e94a378e7b9442ac29479369100f12b44ce3f05ba4cd1d072a5fe4",
+      "size_bytes": 35
+    },
+    {
+      "id": "recorder",
+      "media_type": "application/x-ndjson",
+      "name": "recorder.ndjson",
+      "parts": [
+        {
+          "asset_id": 36749110825,
+          "index": 0,
+          "release_id": 2,
+          "repository_id": 1,
+          "sha256": "088e6aee2852bf86d564ff734cedf7fef80e4a0e4a34e873b9b7e7317c53ee56",
+          "size_bytes": 37
+        }
+      ],
+      "role": "recorder",
+      "schema_version": 1,
+      "sha256": "088e6aee2852bf86d564ff734cedf7fef80e4a0e4a34e873b9b7e7317c53ee56",
+      "size_bytes": 37
+    },
+    {
+      "id": "normalized",
+      "media_type": "application/x-ndjson",
+      "name": "normalized.ndjson",
+      "parts": [
+        {
+          "asset_id": 440693769991,
+          "index": 0,
+          "release_id": 2,
+          "repository_id": 1,
+          "sha256": "669b654706996c8aa5a4462080f2a0deebff68d80d0f998757703fc9a69d9a8b",
+          "size_bytes": 39
+        }
+      ],
+      "role": "normalized",
+      "schema_version": 1,
+      "sha256": "669b654706996c8aa5a4462080f2a0deebff68d80d0f998757703fc9a69d9a8b",
+      "size_bytes": 39
+    }
+  ],
+  "authentication": {
+    "account_mode": "subscription",
+    "client": "codex",
+    "evidence": null,
+    "included_plan_declared": true,
+    "provider": "openai",
+    "source": "declared"
+  },
+  "condition_id": "local-no-hardware",
+  "configuration": {
+    "observed": {
+      "effort": {
+        "evidence": null,
+        "source": "unavailable",
+        "value": null
+      },
+      "model": {
+        "evidence": {
+          "artifact_sha256": "bf1a271576e94a378e7b9442ac29479369100f12b44ce3f05ba4cd1d072a5fe4",
+          "json_pointer": "/model",
+          "record_ordinal": 0
+        },
+        "source": "native",
+        "value": "example-model"
+      }
+    },
+    "requested": {
+      "effort": null,
+      "model": "example-model"
+    }
+  },
+  "contributor": "donor",
+  "evidence": {
+    "interventions": null,
+    "native_streams": [
+      "native"
+    ],
+    "normalized": "normalized",
+    "recorder": "recorder",
+    "redaction_manifest": null,
+    "transcripts": [
+      {
+        "artifact_id": "native",
+        "session_id": "native-root-1"
+      }
+    ]
+  },
+  "execution_declaration": {
+    "continuation_policy": "same_session",
+    "limit": {
+      "kind": "none"
+    },
+    "model_switch_policy": "forbidden",
+    "schema_version": 1,
+    "sealed_at": "2026-12-05T12:00:00.000Z",
+    "selected_configuration": {
+      "effort": null,
+      "model": "example-model"
+    },
+    "task_definition_sha256": "0693b19e7cb919bb9b2599d2c3d1f105b9e64ba7d90b27d8d6ab0a025a7291ef"
+  },
+  "execution_declaration_sha256": "82a0c4be3c31fff6041e1ab6f75bd2b2a973ae32085cbb4d3888adfbfa5d5787",
+  "harness": {
+    "adapter_version": "0.1.0",
+    "capabilities": [
+      {
+        "assurance": "evidenced",
+        "available": true,
+        "id": "native-evidence"
+      }
+    ],
+    "client": "codex",
+    "client_version": "0.164.0",
+    "surface": "cli"
+  },
+  "inputs": [],
+  "outcome": {
+    "missing_deliverables": [
+      {
+        "reason": "failed",
+        "role": "output"
+      }
+    ],
+    "observed_violations": [],
+    "status": "failed",
+    "terminal_reason": "failed"
+  },
+  "project_id": "example",
+  "rebuild": null,
+  "run_id": "8e603967-9d27-43fa-86f3-519a2e89926a",
+  "schema_version": 1,
+  "seed_sha256": "ab15d148701132ec8a5aca29beb42be5bd1a79a7bee4c8d72be9c471856f8dcc",
+  "segments": [
+    {
+      "ended_at": "2026-12-05T12:01:00.000Z",
+      "id": "segment-1",
+      "launch_configuration_sha256": "82a0c4be3c31fff6041e1ab6f75bd2b2a973ae32085cbb4d3888adfbfa5d5787",
+      "native_session_id": "native-root-1",
+      "parent_session_id": null,
+      "recorder_seq_end": 5,
+      "recorder_seq_start": 0,
+      "started_at": "2026-12-05T12:00:00.000Z",
+      "termination_reason": "failed"
+    }
+  ],
+  "started_at": "2026-12-05T12:00:00.000Z",
+  "task_definition_sha256": "0693b19e7cb919bb9b2599d2c3d1f105b9e64ba7d90b27d8d6ab0a025a7291ef",
+  "task_id": "small-trial",
+  "task_revision": "v1",
+  "workspace": {
+    "details": "Synthetic fixture, not a real trial.",
+    "excluded_prior_work": true,
+    "fresh_start_method": "new_directory"
+  }
+}

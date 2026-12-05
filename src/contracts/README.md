@@ -1,0 +1,17 @@
+# V1 record API
+
+Import functions and types from `src/contracts/index.ts` (compiled equivalent: `dist/src/contracts/index.js`). `types.ts` is the detailed field contract. JSON Schema exports live in `schemas/v1/`; all `$ref` values are local and no schema download occurs.
+
+- `parseRecord(kind, utf8BytesOrText, options?)` rejects duplicate keys, malformed UTF-8, unsafe numbers, excessive size/depth, schema errors and cross-field contradictions. Use it at external JSON boundaries. Default limit: 1 MiB for submissions, 16 MiB for other records. A trusted caller can select `maxBytes` before reading. Streaming I/O must also enforce the size ceiling while reading.
+- `validateRecord(kind, value, options?)` returns `{valid:true,value,issues:[]}` or `{valid:false,issues}`. `assertRecord` narrows the value or throws a `ContributeError`. These work with already materialized values; use `parseRecord` when duplicate keys matter.
+- `options.limits` is a complete creator-controlled `Limits` object. `options.task` binds a submission to its independently retrieved task definition and input hashes. `options.expectedContributor` binds its login to the independently retrieved PR author. Never populate these from the donor's own assertions.
+- `canonicalJson` sorts object keys recursively in lexical order (including numeric-looking keys), uses two spaces, LF and one final newline. `recordDigest` hashes those bytes. Native files and prompts use `sha256Bytes` or streaming raw-byte hashing without normalization.
+- `assertSafeRelativePath`, `assertSafeRelativePattern`, and `assertUniquePaths` enforce portable wire paths. Only `*` and `?` pattern syntax is accepted. Symlink, device-file, archive-root and filesystem race checks remain necessary at the I/O boundary. Plain identifiers allow lowercase ASCII words separated by `-` or `_`, preserving existing OpenPop target IDs.
+
+A valid record is not an admitted run. This layer accepts failed/refused trials with missing output files and coherent evidence references. It preserves a requested/observed model difference rather than laundering it. The trusted admission layer must inspect source bytes, seed/response boundaries, descendant coverage, allowed endings, actual configuration and recorder timing. An elapsed timestamp alone is not proof of a wall-time limit. Provider and filesystem facts cannot be proved by JSON Schema.
+
+The segment `launch_configuration_sha256` is the digest of the complete sealed execution declaration, including selected configuration and limits. Every continuation segment retains it. `sourceReference.record_ordinal` is zero-based. Artifact `parts[].index` is zero-based. Native session identifiers are opaque strings; toolkit record IDs are portable lowercase identifiers. Every independently versioned nested artifact/declaration has `schema_version:1`.
+
+`validateRecord` does not execute task checks, fetch artifacts, decide creative quality or imply device playability. Authentication marked `declared` remains a contributor declaration. Receipt validation checks mapping, ownership IDs and chronological consistency; the creator operation must independently observe those facts and bind them to the exact merged manifest.
+
+`fixtures/contracts/builders.ts` contains deterministic synthetic examples and helper factories; JSON copies are labeled synthetic by their content. They are reusable unit fixtures, never real run/release certification.

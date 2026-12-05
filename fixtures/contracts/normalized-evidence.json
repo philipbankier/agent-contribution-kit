@@ -1,0 +1,123 @@
+{
+  "events": [
+    {
+      "actor_id": "native-root-1",
+      "effort": null,
+      "kind": "user_input",
+      "model": null,
+      "native_at": null,
+      "native_type": "user_input",
+      "ordinal": 0,
+      "parent_id": null,
+      "received_at": "2026-12-05T12:00:00.000Z",
+      "reference": {
+        "artifact_sha256": "bf1a271576e94a378e7b9442ac29479369100f12b44ce3f05ba4cd1d072a5fe4",
+        "json_pointer": "",
+        "record_ordinal": 0
+      },
+      "related_session_id": null,
+      "run_id": "8e603967-9d27-43fa-86f3-519a2e89926a",
+      "segment_id": "segment-1",
+      "source_id": "native-source"
+    },
+    {
+      "actor_id": "native-root-1",
+      "effort": null,
+      "kind": "assistant_output",
+      "model": null,
+      "native_at": null,
+      "native_type": "assistant_output",
+      "ordinal": 1,
+      "parent_id": null,
+      "received_at": "2026-12-05T12:00:00.000Z",
+      "reference": {
+        "artifact_sha256": "bf1a271576e94a378e7b9442ac29479369100f12b44ce3f05ba4cd1d072a5fe4",
+        "json_pointer": "",
+        "record_ordinal": 1
+      },
+      "related_session_id": null,
+      "run_id": "8e603967-9d27-43fa-86f3-519a2e89926a",
+      "segment_id": "segment-1",
+      "source_id": "native-source"
+    },
+    {
+      "actor_id": "native-root-1",
+      "effort": null,
+      "kind": "terminal_observation",
+      "model": null,
+      "native_at": null,
+      "native_type": "terminal_observation",
+      "ordinal": 2,
+      "parent_id": null,
+      "received_at": "2026-12-05T12:01:00.000Z",
+      "reference": {
+        "artifact_sha256": "bf1a271576e94a378e7b9442ac29479369100f12b44ce3f05ba4cd1d072a5fe4",
+        "json_pointer": "",
+        "record_ordinal": 2
+      },
+      "related_session_id": null,
+      "run_id": "8e603967-9d27-43fa-86f3-519a2e89926a",
+      "segment_id": "segment-1",
+      "source_id": "native-source"
+    }
+  ],
+  "gaps": [],
+  "observations": {
+    "effort": [
+      {
+        "evidence": null,
+        "source": "unavailable",
+        "value": null
+      }
+    ],
+    "model": [
+      {
+        "evidence": {
+          "artifact_sha256": "bf1a271576e94a378e7b9442ac29479369100f12b44ce3f05ba4cd1d072a5fe4",
+          "json_pointer": "",
+          "record_ordinal": 0
+        },
+        "source": "native",
+        "value": "example-model"
+      }
+    ],
+    "response": {
+      "artifact_sha256": "bf1a271576e94a378e7b9442ac29479369100f12b44ce3f05ba4cd1d072a5fe4",
+      "json_pointer": "",
+      "record_ordinal": 1
+    },
+    "seed": {
+      "artifact_sha256": "bf1a271576e94a378e7b9442ac29479369100f12b44ce3f05ba4cd1d072a5fe4",
+      "json_pointer": "",
+      "record_ordinal": 0
+    },
+    "terminal": {
+      "artifact_sha256": "bf1a271576e94a378e7b9442ac29479369100f12b44ce3f05ba4cd1d072a5fe4",
+      "json_pointer": "",
+      "record_ordinal": 2
+    }
+  },
+  "root_session_id": "native-root-1",
+  "run_id": "8e603967-9d27-43fa-86f3-519a2e89926a",
+  "schema_version": 1,
+  "sessions": [
+    {
+      "id": "native-root-1",
+      "parent_id": null,
+      "source_ids": [
+        "native-source"
+      ],
+      "terminal_observed": true
+    }
+  ],
+  "sources": [
+    {
+      "artifact_id": "native",
+      "complete": true,
+      "format": "synthetic-ndjson",
+      "id": "native-source",
+      "record_count": 3,
+      "sha256": "bf1a271576e94a378e7b9442ac29479369100f12b44ce3f05ba4cd1d072a5fe4"
+    }
+  ]
+}

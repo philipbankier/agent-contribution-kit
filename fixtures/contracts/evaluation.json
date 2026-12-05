@@ -1,0 +1,23 @@
+{
+  "adoption": null,
+  "artifact_sha256": "a9c77dedc0cc645ad97786e9d8b4a59143fc441f364796189d0fc9816afe0408",
+  "blindness": "not_applicable",
+  "creator_decision": "accepted_record",
+  "evaluated_at": "2026-12-05T12:01:00.000Z",
+  "findings": [
+    {
+      "actor": "reviewer",
+      "artifact_sha256": "a9c77dedc0cc645ad97786e9d8b4a59143fc441f364796189d0fc9816afe0408",
+      "evidence": [],
+      "id": "output-quality",
+      "message": "Synthetic quality failure.",
+      "revision": "v1",
+      "status": "fail"
+    }
+  ],
+  "id": "evaluation-1",
+  "reviewer": "reviewer",
+  "rubric_revision": "v1",
+  "run_id": "8e603967-9d27-43fa-86f3-519a2e89926a",
+  "schema_version": 1
+}

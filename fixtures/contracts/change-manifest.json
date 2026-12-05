@@ -1,0 +1,14 @@
+{
+  "baseline_sha256": "8ba8496a2525ae171ffd104d632dede6ef418d9b95962a9d88e2fcdbc8d48d24",
+  "operations": [
+    {
+      "after_sha256": "f39592393ef0859cb196a52693d2cea00fb2df784b3c04ae54aa7cadb8e562f8",
+      "before_sha256": "6db7d803e74f1ffa7d8f5adc0bf95b3e15bf4c8373fffadf546227cc6c6742cb",
+      "candidate_file": "files/character-1.png",
+      "operation": "replace",
+      "path": "Appearance/character-1.png"
+    }
+  ],
+  "schema_version": 1,
+  "target_id": "character-1"
+}

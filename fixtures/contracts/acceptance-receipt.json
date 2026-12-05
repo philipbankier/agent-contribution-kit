@@ -1,0 +1,101 @@
+{
+  "accepted_at": "2026-12-05T12:06:00.000Z",
+  "actor": "creator",
+  "artifact_published_at": "2026-12-05T12:03:00.000Z",
+  "canonical_artifacts": [
+    {
+      "artifact_id": "native",
+      "parts": [
+        {
+          "anonymous_readback_at": "2026-12-05T12:04:00.000Z",
+          "canonical": {
+            "asset_id": 820777522651,
+            "provider": "github",
+            "release_id": 20,
+            "repository_id": 10
+          },
+          "custody_verified_at": "2026-12-05T12:02:00.000Z",
+          "index": 0,
+          "sha256": "bf1a271576e94a378e7b9442ac29479369100f12b44ce3f05ba4cd1d072a5fe4",
+          "size_bytes": 35,
+          "source": {
+            "asset_id": 820777522551,
+            "provider": "github",
+            "release_id": 2,
+            "repository_id": 1
+          }
+        }
+      ],
+      "sha256": "bf1a271576e94a378e7b9442ac29479369100f12b44ce3f05ba4cd1d072a5fe4",
+      "size_bytes": 35
+    },
+    {
+      "artifact_id": "recorder",
+      "parts": [
+        {
+          "anonymous_readback_at": "2026-12-05T12:04:00.000Z",
+          "canonical": {
+            "asset_id": 36749110925,
+            "provider": "github",
+            "release_id": 20,
+            "repository_id": 10
+          },
+          "custody_verified_at": "2026-12-05T12:02:00.000Z",
+          "index": 0,
+          "sha256": "088e6aee2852bf86d564ff734cedf7fef80e4a0e4a34e873b9b7e7317c53ee56",
+          "size_bytes": 37,
+          "source": {
+            "asset_id": 36749110825,
+            "provider": "github",
+            "release_id": 2,
+            "repository_id": 1
+          }
+        }
+      ],
+      "sha256": "088e6aee2852bf86d564ff734cedf7fef80e4a0e4a34e873b9b7e7317c53ee56",
+      "size_bytes": 37
+    },
+    {
+      "artifact_id": "normalized",
+      "parts": [
+        {
+          "anonymous_readback_at": "2026-12-05T12:04:00.000Z",
+          "canonical": {
+            "asset_id": 440693770091,
+            "provider": "github",
+            "release_id": 20,
+            "repository_id": 10
+          },
+          "custody_verified_at": "2026-12-05T12:02:00.000Z",
+          "index": 0,
+          "sha256": "669b654706996c8aa5a4462080f2a0deebff68d80d0f998757703fc9a69d9a8b",
+          "size_bytes": 39,
+          "source": {
+            "asset_id": 440693769991,
+            "provider": "github",
+            "release_id": 2,
+            "repository_id": 1
+          }
+        }
+      ],
+      "sha256": "669b654706996c8aa5a4462080f2a0deebff68d80d0f998757703fc9a69d9a8b",
+      "size_bytes": 39
+    }
+  ],
+  "canonical_baseline_refs": [],
+  "creator_decision": "accepted_record",
+  "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "id": "acceptance-1",
+  "merge_commit": "cccccccccccccccccccccccccccccccccccccccc",
+  "merge_verified_at": "2026-12-05T12:05:00.000Z",
+  "pr_number": 1,
+  "report_sha256": "3b461584f47b838c0f86fce2ff71178aa8398fb3659b92982f4daaa20b0e8e47",
+  "repository_id": 10,
+  "rules_sha256": "6056bf5aea3f14d9e229e764937b586e8abc5a437d22bfed24c23fa863b45b3a",
+  "run_id": "8e603967-9d27-43fa-86f3-519a2e89926a",
+  "schema_version": 1,
+  "submission_sha256": "24877aecc26f4750549840f6e22c7eaa705cee81aae86e6baa30aca94d0797aa",
+  "supersedes": null,
+  "task_definition_sha256": "0693b19e7cb919bb9b2599d2c3d1f105b9e64ba7d90b27d8d6ab0a025a7291ef",
+  "validated_base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}

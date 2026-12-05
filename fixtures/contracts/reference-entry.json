@@ -1,0 +1,38 @@
+{
+  "artifact_refs": [
+    {
+      "id": "legacy",
+      "media_type": "application/x-ndjson",
+      "name": "legacy.ndjson",
+      "parts": [
+        {
+          "asset_id": 563961258245,
+          "index": 0,
+          "release_id": 2,
+          "repository_id": 1,
+          "sha256": "834eb5e104c58c3ee67df2fdefe47aee3172c4bfc56541be891c34146c025942",
+          "size_bytes": 35
+        }
+      ],
+      "role": "legacy",
+      "schema_version": 1,
+      "sha256": "834eb5e104c58c3ee67df2fdefe47aee3172c4bfc56541be891c34146c025942",
+      "size_bytes": 35
+    }
+  ],
+  "evidence_limits": [
+    "No native trace available."
+  ],
+  "id": "reference-1",
+  "imported_at": "2026-12-05T12:00:00.000Z",
+  "imported_by": "creator",
+  "kind": "legacy_reference",
+  "known_configuration": {
+    "client": null,
+    "effort": null,
+    "model": null
+  },
+  "schema_version": 1,
+  "source_description": "Synthetic fixture representing an old result.",
+  "task_label": "Older example"
+}

@@ -1,0 +1,29 @@
+{
+  "admission": "eligible",
+  "base_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "checks": [
+    {
+      "actor": "fixture-validator",
+      "artifact_sha256": null,
+      "evidence": [],
+      "id": "native-trial",
+      "message": "Synthetic fixture validation only.",
+      "revision": "v1",
+      "status": "pass"
+    }
+  ],
+  "evidence_gaps": [],
+  "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "id": "validation-1",
+  "pr_number": 1,
+  "repository_id": 10,
+  "reviewer": null,
+  "route": "submission",
+  "rules_sha256": "6056bf5aea3f14d9e229e764937b586e8abc5a437d22bfed24c23fa863b45b3a",
+  "run_id": "8e603967-9d27-43fa-86f3-519a2e89926a",
+  "schema_version": 1,
+  "submission_sha256": "24877aecc26f4750549840f6e22c7eaa705cee81aae86e6baa30aca94d0797aa",
+  "task_definition_sha256": "0693b19e7cb919bb9b2599d2c3d1f105b9e64ba7d90b27d8d6ab0a025a7291ef",
+  "validated_at": "2026-12-05T12:01:00.000Z",
+  "validator_version": "0.1.0"
+}
