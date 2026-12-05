@@ -1,0 +1,235 @@
+{
+  "schema_version": 1,
+  "implementation_commit": null,
+  "review": {
+    "reviewed_by": "",
+    "reviewed_at": null,
+    "evidence": ""
+  },
+  "files": [],
+  "participants": [],
+  "runs": [],
+  "criteria": {
+    "D1": {
+      "runs": [],
+      "observations": {
+        "independent_creator": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "configuration_only": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "own_accounts": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "accepted_credit_visible": {
+          "evidence": [],
+          "reviewed_by": ""
+        }
+      }
+    },
+    "D2": {
+      "runs": [],
+      "observations": {
+        "real_native_whole_attempt": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "original_outputs": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "trusted_acceptance": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "public_result": {
+          "evidence": [],
+          "reviewed_by": ""
+        }
+      }
+    },
+    "D3": {
+      "runs": [],
+      "observations": {
+        "both_original_seeds": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "distinct_no_headset_revisions": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "no_shared_code_edit": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "real_map_pilot": {
+          "evidence": [],
+          "reviewed_by": ""
+        }
+      }
+    },
+    "D4": {
+      "runs": [],
+      "observations": {
+        "real_failed_trial_admitted": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "missing_recorder_rejected": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "outcome_not_inferred_from_exit": {
+          "evidence": [],
+          "reviewed_by": ""
+        }
+      }
+    },
+    "D5": {
+      "runs": [],
+      "observations": {
+        "real_original_character": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "technical_checks": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "creator_prefers_candidate": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "actual_source_adoption": {
+          "evidence": [],
+          "reviewed_by": ""
+        }
+      }
+    },
+    "D6": {
+      "runs": [],
+      "observations": {
+        "nontechnical_benchmark": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "nontechnical_improvement": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "no_maintainer_rescue": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "time_and_friction_recorded": {
+          "evidence": [],
+          "reviewed_by": ""
+        }
+      }
+    },
+    "D7": {
+      "runs": [],
+      "observations": {
+        "claude_code": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "codex": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "antigravity_cli": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "subscription_only": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "exact_versions_and_limits": {
+          "evidence": [],
+          "reviewed_by": ""
+        }
+      }
+    },
+    "D8": {
+      "runs": [],
+      "observations": {
+        "prerequisite_stops_before_inference": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "quota_or_process_interruption": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "exact_session_recovery": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "upload_resume_without_inference": {
+          "evidence": [],
+          "reviewed_by": ""
+        }
+      }
+    },
+    "D9": {
+      "runs": [],
+      "observations": {
+        "checker_tampering_rejected": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "stale_head_and_base_rejected": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "exact_apk_device_playtest": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "blind_packet_identity_check": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "actual_worker_canary": {
+          "evidence": [],
+          "reviewed_by": ""
+        }
+      }
+    },
+    "D10": {
+      "runs": [],
+      "observations": {
+        "donor_staging_removed": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "upstream_baseline_unavailable": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "anonymous_canonical_download": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "editable_source_reconstructed": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "documented_rebuild": {
+          "evidence": [],
+          "reviewed_by": ""
+        }
+      }
+    }
+  },
+  "human_sessions": [],
+  "clients": [],
+  "max_download_bytes": 0
+}

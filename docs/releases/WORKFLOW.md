@@ -1,0 +1,15 @@
+# Prepare a review archive
+
+1. Run `npm ci --ignore-scripts`, install the pinned Playwright browser with `npx --no-install playwright install chromium`, then run `npm run verify` and `npm run test:integration` on the reviewed checkout.
+2. Run `npm run release:build -- --out ./release-review`. It writes an offline ZIP and SHA-256 file. Integration tests build twice from a frozen source snapshot, compare the complete ZIP hashes, extract it safely and invoke its CLI using bundled production dependencies.
+3. Test the exact archive on each advertised environment. The archive includes the implementation, schemas, templates, profiles, joining/setup skills, docs and runtime dependencies. Node, native clients, Unity/Android software and licenses remain prerequisites.
+4. Collect the required real evidence using [participant instructions](PARTICIPANTS.md) and [the audit format](EVIDENCE.md). A release checklist is not proof that its tests occurred.
+5. Review the concrete archive, checksum, compatibility matrix and D1–D10 evidence before any public launch.
+
+The GitHub workflow **Prepare reviewed development release** is explicit `workflow_dispatch` on the default branch. Its default produces only a retained Actions artifact. Selecting `create_draft` creates a **draft prerelease**, marked uncertified. It neither publishes the release nor deploys a site. Any existing lightweight or annotated tag is refused before draft creation; only a confirmed tag 404 after repository/commit access checks proceeds. Permission, network and service failures cannot stand in for absence. Use a new reviewed version for a changed archive. The workflow serializes its own runs, but another actor could still create a tag between the check and draft creation; verify the final draft's tag identity before any later publication.
+
+The build job has read-only repository permission and does not receive publishing credentials. The separate draft job has repository write permission only for the explicitly requested draft creation. It downloads the same run's build artifact, checks the ZIP checksum and creates a draft with the exact reviewed commit. It does not execute submitted artifacts or fetch PR-side code.
+
+Checkout and Node setup retain the existing reviewed commit pins. The additional artifact actions are pinned to reviewed upstream commits: [upload-artifact](https://github.com/actions/upload-artifact/commit/ea165f8d65b6e75b540449e92b4886f43607fa02) and [download-artifact](https://github.com/actions/download-artifact/commit/d3f86a106a0bac45b974a628896c90dbdf5c8093). Pin changes need source review. The workflow definition has local inspection evidence; a successful hosted run must be recorded separately.
+
+The deterministic archive test proves repeatability from identical source bytes on its tested host. It does not claim cross-platform ZIP equality or runtime compatibility that has not been exercised. Review the exact built ZIP before distributing it; source modifications after the tested commit invalidate that release claim.

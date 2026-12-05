@@ -1,0 +1,22 @@
+# Compatibility and verification limits
+
+This is an **uncertified development build**. The source kit and offline archive are implemented; the full V1 definition of done remains open. A passing parser, synthetic integration test or CI job does not certify a native subscription client, operating system, headset or nontechnical workflow.
+
+| Component | Implemented / observed | Remaining release evidence |
+| --- | --- | --- |
+| Runtime | Node 22.19 or newer; TypeScript ESM; production dependencies bundled in the offline ZIP | Verify the exact release ZIP on every advertised platform. CI configuration alone is not a recorded result. |
+| Codex 0.164.0 | Linux x64 full-core fresh root/child and same-run exact-session resume passed. Both segments were captured, sealed and packaged; independent native evidence validation reported no gaps. Earlier broken capture remains separately incomplete. | Complete remaining descendant scenarios and actual public submission/acceptance. |
+| Claude Code 2.1.337 | Version/auth probing implemented. The actual request on this machine returned OAuth 401 and remains interrupted evidence. | External tester with their own Claude subscription; full live client and public submission path. No API-key substitute. |
+| Antigravity CLI 1.5.25 | Four real Linux x64 development checks passed recording, sealing, packaging and independent evidence checks: root/child, nested/reawakened resume, timed recovery, and honest tool denial. | Actual public acceptance and independent donor usability. |
+| Disposable execution worker | Actual Linux namespace/cgroup canaries exercised. Requires bubblewrap, cgroup v2 and delegated systemd user manager. | This is a Linux boundary only; it does not certify Windows/macOS execution or a candidate Unity build. |
+| OpenPop 1.0.4 profiles | Four map definitions; full input hashing; original-character parsing; native Linux build, matched captures and two-peer/character checks have development evidence. | Full baseline Android packaging remains blocked by final APK ZIP32 size with all shipped content retained. Real map/skin contributions, Quest playtests and actual preferred skin adoption remain open. |
+
+The authoritative changing records are [native client details](clients.md), `fixtures/clients/live-verification.json`, [OpenPop details](openpop.md), and `fixtures/profiles/native-verification.json`. Their hashes/run identities provide a review trail; raw private traces are not automatically included in the release. The compatibility table must be refreshed after those records change.
+
+Only the exact implemented client versions are accepted before inference. Broader version ranges and OS support need their own evidence. Linux x64 development results do not imply compatibility on macOS, Windows, another client version or a desktop-only agent surface. The portable unit/CI matrix excludes the real Linux worker suite; that exclusion is never a security pass.
+
+Use the [creator instructions](creator.md) and [donor instructions](donor.md) for supported commands. OpenPop requires its published Unity/SDK/license, disk, graphics and hardware condition; the offline kit does not include Unity, Android tools, model clients or account credentials. A no-headset map trial is a separate condition and cannot claim the original headset promise. Software-rendered captures are not Quest performance measurements.
+
+Native traces, hooks, local clocks and worker records are editable local evidence. They support consistency checks and review; they are not provider attestation. Evidence eligibility, task quality, device results, creator approval and source adoption remain separate.
+
+Release status and required real demonstrations are tracked in [release readiness](releases/STATUS.md). None of D1–D10 can be silently waived by a green build.

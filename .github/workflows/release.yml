@@ -1,0 +1,118 @@
+name: Prepare reviewed development release
+on:
+  workflow_dispatch:
+    inputs:
+      create_draft:
+        description: Create an explicitly uncertified draft prerelease after checks
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: prepare-development-release
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22.19.0'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: npm run verify
+      - run: npm run test:integration
+      - name: Build the offline archive
+        run: node scripts/release.mjs --skip-build --out releases
+      - id: version
+        name: Validate the immutable development tag
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync, appendFileSync } from 'node:fs';
+          const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
+          if (!/^[0-9]+\.[0-9]+\.[0-9]+-[a-z0-9.-]+$/.test(version)) throw new Error('This workflow creates development drafts only.');
+          appendFileSync(process.env.GITHUB_OUTPUT, `tag=v${version}\n`);
+          JS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: reviewed-offline-kit
+          path: releases/*
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+  draft:
+    needs: build
+    if: inputs.create_draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: reviewed-offline-kit
+          path: release
+      - name: Create a draft only; never certify or publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+          REVIEWED_COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release
+          archives=(*.zip)
+          test "${#archives[@]}" -eq 1
+          sha256sum --check --strict "${archives[0]}.sha256"
+          node --input-type=module <<'JS'
+          import { spawnSync } from 'node:child_process';
+          // BEGIN_RELEASE_TAG_GUARD
+          const repository = process.env.GH_REPO;
+          const tag = process.env.RELEASE_TAG;
+          const commit = process.env.REVIEWED_COMMIT;
+          if (!/^[a-z0-9_.-]+\/[a-z0-9_.-]+$/i.test(repository ?? '') ||
+              !/^v[0-9]+\.[0-9]+\.[0-9]+-[a-z0-9.-]+$/.test(tag ?? '') ||
+              !/^[a-f0-9]{40}$/.test(commit ?? '')) throw new Error('Invalid reviewed release identity.');
+          function get(route) {
+            const response = spawnSync('gh', ['api', '--include', '--method', 'GET', route], {
+              encoding: 'utf8', timeout: 30000, maxBuffer: 1024 * 1024, env: process.env,
+            });
+            const match = /^HTTP\/\S+\s+([0-9]{3})(?:\s|$)/.exec(response.stdout ?? '');
+            if (response.error || response.signal || response.status === null || !match)
+              throw new Error('Remote release identity could not be checked.');
+            const status = Number(match[1]);
+            if ((status === 200 && response.status !== 0) || (status >= 400 && response.status === 0))
+              throw new Error('GitHub returned an inconsistent verification result.');
+            if (status !== 200 && status !== 404)
+              throw new Error('GitHub access, rate limiting or service failure prevents tag verification.');
+            if (status === 404) return { status, body: null };
+            const separator = /\r?\n\r?\n/.exec(response.stdout);
+            if (!separator) throw new Error('GitHub returned malformed verification headers.');
+            try { return { status, body: JSON.parse(response.stdout.slice(separator.index + separator[0].length)) }; }
+            catch { throw new Error('GitHub returned malformed verification data.'); }
+          }
+          const repo = get(`/repos/${repository}`);
+          if (repo.status !== 200 || repo.body?.full_name?.toLowerCase() !== repository.toLowerCase())
+            throw new Error('The release repository cannot be verified.');
+          const reviewed = get(`/repos/${repository}/git/commits/${commit}`);
+          if (reviewed.status !== 200 || reviewed.body?.sha !== commit)
+            throw new Error('The exact reviewed source commit cannot be verified.');
+          const existing = get(`/repos/${repository}/git/ref/tags/${encodeURIComponent(tag)}`);
+          if (existing.status !== 404)
+            throw new Error('Release tag already exists. Choose a new reviewed development version.');
+          // END_RELEASE_TAG_GUARD
+          JS
+          printf '%s\n' 'Uncertified development build for review.' 'Deterministic tests are not live product certification.' 'D1–D10, human demonstrations and the exact client/platform matrix require independent release review before publication.' > draft-notes.txt
+          gh release create "$RELEASE_TAG" "${archives[0]}" "${archives[0]}.sha256" --target "$REVIEWED_COMMIT" --draft --prerelease --title "$RELEASE_TAG — review draft" --notes-file draft-notes.txt
