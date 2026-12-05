@@ -1,0 +1,180 @@
+import { mkdir, rename, lstat } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { join, relative, resolve } from 'node:path';
+import { assertRecord, assertDeliveryComponent, canonicalJson, parseRecord, parseJsonStrict, recordDigest } from '../contracts/index.js';
+import type { ArtifactV1, NormalizedEvidenceV1, Observation, ProjectV1, Rebuild, SubmissionV1 } from '../contracts/types.js';
+import { chunkFile, hashFile, verifyParts } from '../artifacts/index.js';
+import type { LocalArtifactInput } from '../github/types.js';
+import { getRun, verifyRunSeal, markPackaged, markSubmitted } from '../core/index.js';
+import type { RunState } from '../core/types.js';
+import { exportEvidence, type EvidenceExport, type RedactionRule } from '../evidence/export.js';
+import { GitHubClient, ensureFork, stageArtifacts, submitRun as pushRun } from '../github/index.js';
+import { ContributeError } from './errors.js';
+import { readBounded, resolveWithin, withFileLock, writeAtomic } from './io.js';
+import { verifyNativeEvidence } from '../validation/evidence.js';
+import { validateConditions, deliveryChecks } from '../validation/conditions.js';
+import type { LocalEvidenceArtifact } from '../validation/types.js';
+
+export interface DeliveryMetadata { rebuild: Rebuild | null; improvement?: SubmissionV1['improvement'] }
+export interface LocalPackage {
+  schema_version: 1; run_id: string; run_directory: string; export_directory: string;
+  project: ProjectV1; metadata: DeliveryMetadata; artifacts: LocalArtifactInput[];
+  normalized: NormalizedEvidenceV1; admission: 'pending' | 'needs_evidence';
+}
+function contentType(run: RunState, file: EvidenceExport['files'][number]): string {
+  if (['normalized-evidence', 'redaction-manifest'].includes(file.role)) return 'application/json';
+  if (file.role === 'recorder') return 'application/x-ndjson';
+  if (file.role === 'native-evidence') return file.name.endsWith('.bin') ? 'application/octet-stream' : 'application/x-ndjson';
+  return run.task.deliverables.find(deliverable => deliverable.role === file.role)?.media_type ?? 'application/octet-stream';
+}
+/** Local packaging only. Model outputs are read from immutable seals and never repaired. */
+export async function packageRun(options: { runDirectory: string; outputDirectory: string; reviewed: boolean; metadata?: DeliveryMetadata; rules?: RedactionRule[] }): Promise<LocalPackage> {
+  const run = await getRun(options.runDirectory); await verifyRunSeal(run);
+  const directory = resolve(options.outputDirectory);
+  const metadata = options.metadata ?? { rebuild: null };
+  if (!options.reviewed) throw new ContributeError('EXPORT_REVIEW_REQUIRED', 'Review the selected files before preparing their public export.', 3, 'Review the sealed evidence and original outputs.');
+  if (!metadata || Object.keys(metadata).some(key => !['rebuild', 'improvement'].includes(key)) || !Object.hasOwn(metadata, 'rebuild')) throw new ContributeError('DELIVERY_METADATA_INVALID', 'Delivery metadata must declare rebuild information and optional improvement details.', 2, 'Use the documented delivery metadata format.');
+  if (metadata.rebuild !== null) assertDeliveryComponent('rebuild', metadata.rebuild);
+  if (metadata.improvement !== undefined) assertDeliveryComponent('improvementResult', metadata.improvement);
+  const project = parseRecord('project', await readBounded(await resolveWithin(run.project_directory, 'project.json'), 1024 * 1024));
+  const plan = { run_id: run.run_id, seal_sha256: run.seal_sha256, project_sha256: recordDigest(project), repository: project.repository, metadata, rules: options.rules ?? [] };
+  try { await mkdir(directory, { mode: 0o700 }); await writeAtomic(join(directory, 'package-plan.json'), canonicalJson(plan)); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; if (recordDigest(parseJsonStrict(await readBounded(await resolveWithin(directory, 'package-plan.json'), 1024 * 1024))) !== recordDigest(plan)) throw new ContributeError('PACKAGE_PLAN_CHANGED', 'This directory belongs to another package selection.', 7, 'Use a new output directory for changed export metadata or redactions.'); }
+  return withFileLock(join(directory, '.package.lock'), async () => {
+  const exportDirectory = join(directory, 'export');
+  let exported: EvidenceExport;
+  try { await lstat(exportDirectory); exported = parseJsonStrict(await readBounded(await resolveWithin(exportDirectory, 'export.json'), 16 * 1024 * 1024)) as unknown as EvidenceExport; }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    const attempt = join(directory, `.export-attempt-${randomUUID()}`);
+    exported = await exportEvidence({ runDirectory: run.run_directory, outputDirectory: attempt, reviewed: options.reviewed, ...(options.rules ? { rules: options.rules } : {}) });
+    await rename(attempt, exportDirectory);
+  }
+  if (exported.run_id !== run.run_id || exported.reviewed !== true || !Array.isArray(exported.files)) throw new ContributeError('PACKAGE_EXPORT_INVALID', 'The existing export is incomplete or belongs to another run.', 8, 'Preserve the interrupted export and use a new package directory.');
+  const normalized = parseRecord('normalized-evidence', await readBounded(join(exportDirectory, 'normalized/normalized.json'), 16 * 1024 * 1024));
+  const redactionFile = { id: 'redactions', role: 'redaction-manifest', name: 'redactions.json', ...(await hashFile(join(exportDirectory, 'redactions.json'))), path: 'redactions.json' };
+  const files = [...exported.files, redactionFile], ids = new Set<string>();
+  if (files.length > run.limits.artifact_count || files.reduce((sum, file) => sum + file.size_bytes, 0) > run.limits.artifact_total_bytes) throw new ContributeError('ARTIFACT_LIMIT', 'The reviewed package exceeds the original run’s declared storage limits.', 8, 'Preserve this export and choose a permitted selection without removing required evidence.');
+  const artifacts: LocalArtifactInput[] = []; let parts = 0;
+  await mkdir(join(directory, 'parts'), { recursive: true, mode: 0o700 });
+  for (const file of files) {
+    if (ids.has(file.id)) throw new ContributeError('ARTIFACT_ID_COLLISION', 'A selected output uses a reserved export identifier.', 8, 'Use distinct output IDs, reserving normalized, recorder and redactions.');
+    ids.add(file.id);
+    const source = await resolveWithin(exportDirectory, file.path);
+    const chunked = await chunkFile(source, join(directory, 'parts', file.id), { expectedSha256: file.sha256, expectedSizeBytes: file.size_bytes, partSizeBytes: run.limits.part_size_bytes, maxParts: run.limits.part_count - parts, maxBytes: run.limits.artifact_total_bytes });
+    parts += chunked.parts.length;
+    artifacts.push({ id: file.id, role: file.role, name: file.name, media_type: contentType(run, file), size_bytes: file.size_bytes, sha256: file.sha256, parts: chunked.parts });
+  }
+  const result: LocalPackage = { schema_version: 1, run_id: run.run_id, run_directory: run.run_directory, export_directory: exportDirectory, project, metadata, artifacts, normalized, admission: exported.admission };
+  await writeAtomic(join(directory, 'package.json'), canonicalJson(result));
+  return result;
+  });
+}
+function observed(normalized: NormalizedEvidenceV1, name: 'model' | 'effort'): Observation {
+  return normalized.observations[name].find(observation => observation.evidence && normalized.events.some(event => event.actor_id === normalized.root_session_id && event.reference.artifact_sha256 === observation.evidence!.artifact_sha256 && event.reference.record_ordinal === observation.evidence!.record_ordinal)) ?? { value: null, source: 'unavailable', evidence: null };
+}
+export function submissionHeader(run: RunState, bundle: LocalPackage, contributor: string): Omit<SubmissionV1, 'artifacts'> {
+  if (!run.outcome || !run.first_process_started_at || run.segments.some(segment => !segment.native_session_id || !segment.started_at || !segment.ended_at || segment.recorder_seq_end === null)) throw new ContributeError('EXECUTION_INCOMPLETE', 'The run lacks a complete execution record.', 6, 'Preserve the incomplete trial and inspect recovery.');
+  const evidence = bundle.normalized;
+  return {
+    schema_version: 1, run_id: run.run_id, project_id: bundle.project.id, task_id: run.task.id, task_revision: run.task.revision, task_definition_sha256: run.task_sha256, condition_id: run.task.condition.id, contributor, started_at: run.first_process_started_at, seed_sha256: run.seed_sha256, inputs: run.inputs,
+    workspace: { fresh_start_method: 'new_directory', excluded_prior_work: true, details: run.workspace_snapshot ? `Installed preparation ${run.workspace_snapshot.implementation_id} produced a new workspace; its ${run.workspace_snapshot.file_count}-file inventory was checked before first inference (${run.workspace_snapshot.sha256}). This is local consistency evidence, not proof of isolation from all host files or harness context.` : 'Pinned inputs were copied into a new task directory. This declares exclusion from prepared materials; it is not proof of isolation from all host files or harness context.' },
+    execution_declaration: run.execution_declaration, execution_declaration_sha256: run.execution_declaration_sha256,
+    harness: { client: run.capabilities.client, client_version: run.capabilities.version, adapter_version: run.capabilities.adapter_version, surface: 'cli', capabilities: run.capabilities.capabilities },
+    configuration: { requested: run.configuration, observed: { model: observed(evidence, 'model'), effort: observed(evidence, 'effort') } },
+    authentication: { ...run.capabilities.authentication, source: 'declared', evidence: null },
+    segments: run.segments.map(segment => ({ id: segment.id, native_session_id: segment.native_session_id!, parent_session_id: null, started_at: segment.started_at!, ended_at: segment.ended_at!, launch_configuration_sha256: segment.declaration_sha256, recorder_seq_start: segment.recorder_seq_start, recorder_seq_end: segment.recorder_seq_end!, termination_reason: segment.terminal_reason })),
+    outcome: run.outcome,
+    evidence: { native_streams: evidence.sources.filter(source => [':stream', ':hooks', ':stderr'].some(suffix => source.format.endsWith(suffix))).map(source => source.artifact_id), transcripts: evidence.sessions.flatMap(session => evidence.sources.filter(source => session.source_ids.includes(source.id) && source.format.endsWith(':transcript')).map(source => ({ session_id: session.id, artifact_id: source.artifact_id }))), recorder: 'recorder', normalized: 'normalized', redaction_manifest: 'redactions', interventions: null },
+    rebuild: bundle.metadata.rebuild, ...(bundle.metadata.improvement ? { improvement: bundle.metadata.improvement } : {}),
+  };
+}
+export async function readLocalPackage(packageDirectory: string): Promise<LocalPackage> {
+  const directory = resolve(packageDirectory), value = parseJsonStrict(await readBounded(await resolveWithin(directory, 'package.json'), 32 * 1024 * 1024), { maxBytes: 32 * 1024 * 1024 }) as unknown as LocalPackage;
+  if (!value || value.schema_version !== 1 || !Array.isArray(value.artifacts) || value.artifacts.length > 128 || !value.normalized || !value.project || typeof value.run_directory !== 'string' || typeof value.export_directory !== 'string') throw new ContributeError('PACKAGE_INVALID', 'The local package index is malformed.', 2, 'Create a reviewed package from the sealed run.');
+  assertRecord('project', value.project); assertRecord('normalized-evidence', value.normalized);
+  const run = await getRun(value.run_directory); await verifyRunSeal(run);
+  if (!value.metadata || typeof value.metadata !== 'object' || !Object.hasOwn(value.metadata, 'rebuild') || Object.keys(value.metadata).some(key => !['rebuild', 'improvement'].includes(key))) throw new ContributeError('DELIVERY_METADATA_INVALID', 'Package delivery metadata is incomplete.', 8, 'Use the original reviewed package.');
+  const plan = parseJsonStrict(await readBounded(await resolveWithin(directory, 'package-plan.json'), 1024 * 1024));
+  if (!plan || typeof plan !== 'object' || Array.isArray(plan) || plan.run_id !== run.run_id || plan.seal_sha256 !== run.seal_sha256 || plan.project_sha256 !== recordDigest(value.project) || plan.repository !== value.project.repository || recordDigest(plan.metadata) !== recordDigest(value.metadata)) throw new ContributeError('PACKAGE_PLAN_CHANGED', 'The project destination or metadata differs from the reviewed sealed selection.', 7, 'Use a new package directory and review the destination for changed metadata or repository.');
+  if (run.run_id !== value.run_id || value.normalized.run_id !== run.run_id || resolve(value.export_directory) !== join(directory, 'export')) throw new ContributeError('PACKAGE_RUN_MISMATCH', 'The package does not belong to this sealed run or export.', 8, 'Use the original package directory.');
+  const exported = parseJsonStrict(await readBounded(await resolveWithin(directory, 'export/export.json'), 16 * 1024 * 1024)) as unknown as EvidenceExport;
+  if (!exported || exported.run_id !== run.run_id || exported.reviewed !== true || !Array.isArray(exported.files)) throw new ContributeError('PACKAGE_EXPORT_INVALID', 'The reviewed export index is missing or inconsistent.', 8, 'Create a fresh reviewed export.');
+  if (exported.files.length !== run.sealed_files.length || new Set(exported.files.map(file => file.id)).size !== exported.files.length || exported.files.some(file => !run.sealed_files.some(sealed => sealed.id === file.id && sealed.role === file.role && sealed.name === file.name))) throw new ContributeError('PACKAGE_EXPORT_CHANGED', 'The export removed or replaced a sealed artifact.', 8, 'Use the complete reviewed seal.');
+  const journal = parseJsonStrict(await readBounded(await resolveWithin(run.run_directory, `private/export-${recordDigest(exported)}.json`), 16 * 1024 * 1024)) as unknown as { run_id: string; files: { artifact_id: string; original_sha256: string; exported_sha256: string }[] };
+  if (journal.run_id !== run.run_id || !Array.isArray(journal.files) || journal.files.length !== run.sealed_files.length - 1 || exported.files.filter(file => file.id !== 'normalized').some(file => !journal.files.some(entry => entry.artifact_id === file.id && entry.original_sha256 === run.sealed_files.find(sealed => sealed.id === file.id)!.sha256 && entry.exported_sha256 === file.sha256))) throw new ContributeError('PACKAGE_EXPORT_CHANGED', 'Exported evidence no longer matches its private source-to-export journal.', 8, 'Use the original reviewed export.');
+  if (recordDigest(parseJsonStrict(await readBounded(await resolveWithin(value.export_directory, 'redactions.json'), 16 * 1024 * 1024))) !== recordDigest(exported.redaction_manifest)) throw new ContributeError('PACKAGE_EXPORT_CHANGED', 'The redaction manifest differs from the reviewed export.', 8, 'Use the original reviewed export.');
+  const originals = [...exported.files, { id: 'redactions', role: 'redaction-manifest', name: 'redactions.json', ...(await hashFile(join(value.export_directory, 'redactions.json'))), path: 'redactions.json' }];
+  if (originals.length !== value.artifacts.length || value.artifacts.length > run.limits.artifact_count || new Set(value.artifacts.map(artifact => artifact.id)).size !== value.artifacts.length || value.artifacts.reduce((sum, artifact) => sum + artifact.size_bytes, 0) > run.limits.artifact_total_bytes || value.artifacts.reduce((sum, artifact) => sum + (Array.isArray(artifact.parts) ? artifact.parts.length : run.limits.part_count + 1), 0) > run.limits.part_count) throw new ContributeError('PACKAGE_LIMIT', 'The package inventory differs from its reviewed export or declared limits.', 8, 'Use the original reviewed package.');
+  for (const artifact of value.artifacts) {
+    const original = originals.find(file => file.id === artifact.id);
+    if (!original || original.role !== artifact.role || original.name !== artifact.name || original.sha256 !== artifact.sha256 || original.size_bytes !== artifact.size_bytes || artifact.media_type !== contentType(run, original)) throw new ContributeError('PACKAGE_EXPORT_CHANGED', 'An artifact differs from the reviewed export.', 8, 'Repackage the reviewed export without changing its files.');
+    if (!['native-evidence', 'recorder', 'normalized-evidence', 'redaction-manifest'].includes(artifact.role)) {
+      const sealed = run.sealed_files.find(file => file.id === artifact.id);
+      if (!sealed || sealed.role !== artifact.role || sealed.name !== artifact.name || sealed.sha256 !== artifact.sha256 || sealed.size_bytes !== artifact.size_bytes) throw new ContributeError('OUTPUT_CHANGED_AFTER_SEAL', 'A task output no longer matches the original sealed model output.', 7, 'Keep the original output; improvements belong in a separate trial.');
+    }
+    await hashFile(await resolveWithin(value.export_directory, original.path), { expectedSha256: artifact.sha256, expectedSizeBytes: artifact.size_bytes });
+    for (const part of artifact.parts) {
+      if (typeof part.path !== 'string' || !relative(directory, resolve(part.path)).split('\\').join('/').startsWith(`parts/${artifact.id}/`)) throw new ContributeError('PACKAGE_PATH_UNSAFE', 'A part is outside its package directory.', 8, 'Use the original package’s local chunk files.');
+      await resolveWithin(directory, relative(directory, resolve(part.path)).split('\\').join('/'));
+    }
+    await verifyParts(artifact.parts, { expectedSha256: artifact.sha256, expectedSizeBytes: artifact.size_bytes, maxBytes: run.limits.artifact_total_bytes });
+  }
+  const normalizedFile = originals.find(file => file.id === 'normalized');
+  if (!normalizedFile || recordDigest(parseRecord('normalized-evidence', await readBounded(await resolveWithin(value.export_directory, normalizedFile.path), 16 * 1024 * 1024))) !== recordDigest(value.normalized)) throw new ContributeError('PACKAGE_INDEX_CHANGED', 'The normalized evidence differs from the exported bytes.', 8, 'Use the original reviewed package.');
+  if (value.metadata.rebuild !== null) assertDeliveryComponent('rebuild', value.metadata.rebuild);
+  if (value.metadata.improvement !== undefined) assertDeliveryComponent('improvementResult', value.metadata.improvement);
+  return value;
+}
+export async function validateLocalPackage(bundle: LocalPackage, contributor: string) {
+  const run = await getRun(bundle.run_directory), exported = parseJsonStrict(await readBounded(join(bundle.export_directory, 'export.json'), 16 * 1024 * 1024)) as unknown as EvidenceExport;
+  const artifacts: LocalEvidenceArtifact[] = [];
+  for (const artifact of bundle.artifacts) {
+    const path = artifact.id === 'redactions' ? 'redactions.json' : exported.files.find(file => file.id === artifact.id)?.path;
+    if (!path) throw new ContributeError('PACKAGE_EXPORT_CHANGED', 'An artifact is not in the reviewed export.', 8, 'Recreate the reviewed package.');
+    artifacts.push({ id: artifact.id, role: artifact.role, name: artifact.name, media_type: artifact.media_type, size_bytes: artifact.size_bytes, sha256: artifact.sha256, path: await resolveWithin(bundle.export_directory, path) });
+  }
+  const header = submissionHeader(run, bundle, contributor), conditions = validateConditions(header, run.task);
+  const verdict = await verifyNativeEvidence({ task: run.task, seed: await readBounded(join(run.run_directory, 'private/seed.txt'), 16 * 1024 * 1024), submission: header, artifacts });
+  verdict.checks.unshift(...conditions.checks, ...deliveryChecks({ outcome: header.outcome, artifacts: bundle.artifacts }, run.task));
+  verdict.ineligible.push(...conditions.ineligible); verdict.gaps.push(...conditions.gaps);
+  for (const role of run.task.deliverables) if (role.required_for_success && !bundle.artifacts.some(file => file.role === role.role) && !header.outcome.missing_deliverables.some(absent => absent.role === role.role && role.allowed_absence_reasons.includes(absent.reason))) verdict.gaps.push(`Required delivery role is missing without a permitted observed-absence reason: ${role.role}.`);
+  const referenced: string[] = [];
+  if (header.rebuild?.mode === 'full_source') referenced.push(...header.rebuild.source_artifact_ids, header.rebuild.instructions_artifact_id);
+  if (header.rebuild?.mode === 'baseline_delta') {
+    referenced.push(header.rebuild.change_manifest_artifact_id, header.rebuild.instructions_artifact_id, ...header.rebuild.preparation.map(item => item.artifact_id));
+    for (const preparation of header.rebuild.preparation) if (bundle.artifacts.find(file => file.id === preparation.artifact_id)?.sha256 !== preparation.sha256) verdict.ineligible.push('Rebuild preparation digest does not match the selected artifact.');
+    for (const baseline of header.rebuild.baseline_refs) if (run.task.inputs.find(input => input.id === baseline.input_id)?.sha256 !== baseline.artifact.sha256) verdict.ineligible.push('Rebuild baseline differs from the published task input.');
+  }
+  if (header.improvement) referenced.push(header.improvement.change_manifest_artifact_id, ...header.improvement.before_artifact_ids, ...header.improvement.after_artifact_ids);
+  for (const id of new Set(referenced)) if (!bundle.artifacts.some(file => file.id === id)) verdict.ineligible.push(`Delivery metadata references an absent artifact: ${id}.`);
+  return verdict;
+}
+/** Uploads only after local evidence validation; retry resumes transport, never inference. */
+export async function submitPackage(client: GitHubClient, options: { packageDirectory: string; note?: string }) {
+  const directory = resolve(options.packageDirectory);
+  return withFileLock(join(directory, '.submit.lock'), async () => {
+    const bundle = await readLocalPackage(directory), run = await getRun(bundle.run_directory), user = await client.user();
+    const verdict = await validateLocalPackage(bundle, user.login);
+    if (verdict.ineligible.length || verdict.gaps.length) throw new ContributeError('LOCAL_ADMISSION_FAILED', 'This package is not ready for benchmark admission.', 6, 'Review the specific evidence findings before uploading.', { gaps: verdict.gaps, violations: verdict.ineligible, checks: verdict.checks });
+    const canonical = await client.repository(bundle.project.repository);
+    if (canonical.private) throw new ContributeError('PUBLIC_PROJECT_REQUIRED', 'The contribution repository must be public.', 3, 'Use the creator’s public project.');
+    const base = await client.branchHead(canonical.full_name, canonical.default_branch);
+    const currentProject = parseRecord('project', await client.readFileAt(canonical.full_name, base, 'project.json', 1024 * 1024));
+    const taskPath = `tasks/${run.task.id}/${run.task.revision}/task.json`;
+    const currentTask = parseRecord('task', await client.readFileAt(canonical.full_name, base, taskPath, 1024 * 1024));
+    if (currentProject.id !== bundle.project.id || !currentProject.tasks.includes(taskPath) || recordDigest(currentTask) !== run.task_sha256) throw new ContributeError('TASK_CHANGED', 'The creator’s published task changed after this trial began.', 7, 'Preserve the trial and ask the creator to retain or restore the original revision.');
+    const fork = await ensureFork(client, canonical);
+    const staged = await stageArtifacts(client, { canonical, fork, run_id: run.run_id, artifacts: bundle.artifacts, journal_path: join(directory, 'upload-journal.json'), max_total_bytes: run.limits.artifact_total_bytes });
+    const submission: SubmissionV1 = { ...submissionHeader(run, bundle, user.login), artifacts: staged.artifacts };
+    assertRecord('submission', submission, { task: currentTask, limits: currentProject.limits });
+    const digest = recordDigest(submission);
+    await writeAtomic(join(directory, 'submission.json'), canonicalJson(submission));
+    if (run.lifecycle === 'submitted') {
+      if (run.submission?.manifest_sha256 !== digest) throw new ContributeError('SUBMISSION_CHANGED', 'This run was already submitted with different bytes.', 7, 'Preserve the original submission; publish a separate run for different results.');
+    } else await markPackaged(run.run_directory, digest);
+    const result = await pushRun(client, { canonical, fork, submission, journal_path: join(directory, 'submission-journal.json'), ...(options.note !== undefined ? { note: options.note } : {}) });
+    await markSubmitted(run.run_directory, { manifest_sha256: digest, pr_number: result.pr.number, repository: canonical.full_name });
+    return { run_id: run.run_id, pr_number: result.pr.number, url: `https://github.com/${canonical.full_name}/pull/${result.pr.number}`, head_sha: result.head_sha, reused: result.reused };
+  });
+}

@@ -4,8 +4,12 @@
   "private": true,
   "description": "Contribute whole agent trials and reviewed project improvements using your own subscription.",
   "type": "module",
-  "engines": { "node": ">=22.19.0" },
-  "bin": { "contribute": "dist/src/cli.js" },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "bin": {
+    "contribute": "dist/src/cli.js"
+  },
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
@@ -20,6 +24,7 @@
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "commander": "15.1.0",
+    "smol-toml": "1.9.1",
     "yauzl": "3.4.0",
     "yazl": "3.3.1"
   },

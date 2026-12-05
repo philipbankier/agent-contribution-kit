@@ -9,6 +9,15 @@ import { pipeline } from 'node:stream/promises';
 import yauzl from 'yauzl';
 import { createHash } from 'node:crypto';
 
+test('missing mandatory release payload refuses publication before writing an archive', async t => {
+  const temp = await mkdtemp(join(tmpdir(), 'kit-missing-release-')); t.after(() => rm(temp, { recursive: true, force: true }));
+  await import('node:fs/promises').then(fs => fs.copyFile('package.json', join(temp, 'package.json')));
+  const script = join(process.cwd(), 'scripts/release.mjs');
+  const result = spawnSync(process.execPath, [script, '--skip-build', '--out', join(temp, 'release')], { cwd: temp, encoding: 'utf8' });
+  assert.notEqual(result.status, 0); assert.match(result.stderr, /Required release payload is missing: dist\/src/);
+  await assert.rejects(readdir(join(temp, 'release')), { code: 'ENOENT' });
+});
+
 test('release archive runs offline outside the source checkout with bundled runtime dependencies', async () => {
   const temp=await mkdtemp(join(tmpdir(),'kit-offline-'));
   try {
@@ -35,5 +44,7 @@ test('release archive runs offline outside the source checkout with bundled runt
     }));
     const smoke=spawnSync(process.execPath,[join(unpack,'dist/src/cli.js'),'--help'],{cwd:unpack,encoding:'utf8',env:{PATH:'',HOME:temp,USERPROFILE:temp}});
     assert.equal(smoke.status,0,smoke.stderr);assert.match(smoke.stdout,/Contribute recorded/);
+    assert.equal(JSON.parse(await readFile(join(unpack,'fixtures/clients/live-verification.json'),'utf8')).release_certified,false);
+    assert.deepEqual((await readdir(join(unpack,'fixtures/profiles'))).sort(),['native-verification.json','original-character-measurements.json']);
   } finally {await rm(temp,{recursive:true,force:true});}
 });

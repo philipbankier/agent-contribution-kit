@@ -16,9 +16,17 @@ export async function buildRelease(out, build = true) {
   const manifest=JSON.parse(await readFile('package.json','utf8'));
   const temp=await mkdtemp(join(tmpdir(),'contribute-release-'));
   try {
-    for(const item of ['dist/src','schemas','templates','profiles','skills','docs','README.md','package.json','package-lock.json']) {
-      try { await stat(item); } catch(e) { if(e.code==='ENOENT') continue; throw e; }
+    for(const item of ['dist/src','schemas','templates','profiles','skills','docs','README.md','package.json','package-lock.json',
+      'fixtures/clients/live-verification.json','fixtures/profiles/native-verification.json','fixtures/profiles/original-character-measurements.json']) {
+      try { await stat(item); } catch { throw new Error(`Required release payload is missing: ${item}`); }
       await cp(item,join(temp,item),{recursive:true,dereference:false});
+    }
+    for (const entry of ['dist/src/cli.js','schemas/v1/project.schema.json','schemas/v1/task.schema.json',
+      'skills/contribute-setup/SKILL.md','skills/contribute-join/SKILL.md',
+      'profiles/openpop/map/pban-penthouse/original-headset-v1/task.json',
+      'profiles/openpop/map/original-map/original-headset-v1/task.json']) {
+      // The directory itself existing does not establish a usable payload.
+      if (!(await stat(join(temp,entry))).isFile()) throw new Error(`Required release entry is missing: ${entry}`);
     }
     const npm = process.platform==='win32' ? 'npm.cmd' : 'npm';
     const deps=spawnSync(npm,['ls','--omit=dev','--all','--parseable'],{encoding:'utf8',shell:process.platform==='win32'});

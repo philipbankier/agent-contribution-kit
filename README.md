@@ -4,6 +4,25 @@ Publish a task, let supporters run it with their own agent subscription, and col
 
 Implementation is in progress. This checkout is not a certified V1 release. No client, OpenPop build, public custody, or human usability certification is implied by passing fixture tests.
 
-Requires Node 22.19 or newer supported LTS, Git, and GitHub CLI. Run `npm ci`, `npm run build`, then `node dist/src/cli.js --help`.
+Creators publish a versioned seed and its requirements. A contributor pastes the joining prompt into their agent, runs one whole attempt, reviews the evidence, and submits one PR. Acceptance checks faithful execution and preserved files. Quality, playability and source adoption are separate decisions, so an honestly recorded poor result remains useful.
 
-`npm test` runs deterministic local tests without model calls or publishing. Real acceptance is a separate, explicit workflow.
+The kit includes native Claude Code, Codex and Antigravity CLI adapters; resumable recording and artifact transfers; strict GitHub validation and creator custody; static result pages and blind player packets; and OpenPop map/character profiles. Exact live verification limits are in [compatibility](docs/compatibility.md).
+
+Start with the [creator guide](docs/creator.md) or [contributor guide](docs/donor.md). [OpenPop requirements](docs/openpop.md) explain the original and community conditions. [Release readiness](docs/releases/STATUS.md) lists the required live demonstrations still outstanding.
+
+From an extracted offline release, run `node dist/src/cli.js --help` inside that directory. Runtime dependencies are included; do not reinstall them. Node 22.19 or a newer supported LTS, Git, GitHub CLI and the chosen signed-in native client are external prerequisites. Unity, Android tools and licenses are required only for tasks that declare them.
+
+To work on the source checkout:
+
+```sh
+npm ci --ignore-scripts
+node node_modules/playwright/cli.js install --with-deps chromium
+npm run build
+node dist/src/cli.js --help
+npm run verify
+npm run test:integration
+```
+
+Portable tests make no model requests or public writes. Real Linux worker canaries run separately with `node scripts/run-tests.mjs worker` on the [documented execution host](docs/worker.md). `npm run test:acceptance -- --help` explains the read-only live-evidence audit; it cannot certify the product from fixtures.
+
+`npm run release:build -- --out releases` creates the offline ZIP and SHA-256. It includes three reviewed verification/measurement JSON records, not private native traces, build logs, credentials, or synthetic fixture programs. Local paths in verification metadata identify retained developer evidence; they are not public downloads. The GitHub release workflow prepares artifacts and optionally a development draft. Publication remains a separate action.
