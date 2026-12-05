@@ -84,7 +84,9 @@ export function invariantIssues<K extends RecordKind>(kind: K, record: RecordMap
   const config = (c: Configuration, prefix: string) => { observation(c.observed.model, `${prefix}/observed/model`); observation(c.observed.effort, `${prefix}/observed/effort`); };
   const submission = (s: SubmissionV1) => {
     unique(s.inputs.map(i => i.id), '/inputs'); unique(s.artifacts.map(a => a.id), '/artifacts'); unique(s.segments.map(v => v.id), '/segments');
-    unique(s.evidence.transcripts.map(v => v.session_id), '/evidence/transcripts');
+    // Exact-session continuation preserves a distinct raw capture per segment.
+    // A transcript artifact has one owner, but a session can have several captures.
+    unique(s.evidence.transcripts.map(v => v.artifact_id), '/evidence/transcripts');
     unique(s.evidence.native_streams, '/evidence/native_streams');
     const nativeIds = new Set([...s.evidence.native_streams, ...s.evidence.transcripts.map(v => v.artifact_id)]);
     const nativeBytes = s.artifacts.filter(a => nativeIds.has(a.id)).reduce((n, a) => n + a.size_bytes, 0);

@@ -13,6 +13,10 @@ test('staging resumes a lost response, rechecks bytes anonymously and reuses one
  const first=await stageArtifacts(c,options);assert.equal(first.release.draft,false);assert.equal(first.artifacts[0]!.sha256,artifact.sha256);assert.equal(c.releases.size,1);assert.equal(c.uploads,artifact.parts.length+1);assert.ok(c.downloads.filter(x=>x.anonymous).length>=artifact.parts.length+1);
  const uploads=c.uploads,second=await stageArtifacts(c,options);assert.equal(second.release.id,first.release.id);assert.equal(c.uploads,uploads);assert.equal(second.index_asset_id,first.index_asset_id);const journal=JSON.parse(await readFile(options.journal_path,'utf8'));assert.equal(journal.published,true);assert.equal(journal.repository_id,20);assert.ok(!JSON.stringify(journal).includes(dir));
 });
+test('staging accepts the complete portable artifact identifier contract',async t=>{
+ const {artifact}=await local(t),c=new FixtureClient();artifact.id='source_bundle_'+('a'.repeat(114));assert.equal(artifact.id.length,128);
+ const result=await stageArtifacts(c,{canonical:c.canonical,fork:c.fork,run_id:RUN_ID,artifacts:[artifact]});assert.equal(result.artifacts[0]!.id,artifact.id);
+});
 test('staging rejects remote corruption on resume instead of silently replacing it',async t=>{
  const {artifact}=await local(t),c=new FixtureClient(),options={canonical:c.canonical,fork:c.fork,run_id:RUN_ID,artifacts:[artifact]};const first=await stageArtifacts(c,options);const part=c.assets.get(first.artifacts[0]!.parts[0]!.asset_id)!;part.bytes=Buffer.alloc(part.bytes.length,0);await assert.rejects(stageArtifacts(c,options));assert.equal(c.uploads,artifact.parts.length+1);
 });

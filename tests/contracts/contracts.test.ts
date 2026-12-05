@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { ContributeError } from '../../src/shared/errors.js';
-import { assertRecord, validateRecord, parseRecord, parseJsonStrict, canonicalJson, recordDigest, sha256Bytes, assertSafeRelativePath, assertSafeRelativePattern, assertUniquePaths, DEFAULT_LIMITS, recordSchemas } from '../../src/contracts/index.js';
+import { assertRecord, assertDeliveryComponent, validateRecord, parseRecord, parseJsonStrict, canonicalJson, recordDigest, sha256Bytes, assertSafeRelativePath, assertSafeRelativePattern, assertUniquePaths, DEFAULT_LIMITS, recordSchemas } from '../../src/contracts/index.js';
 import type { RecordKind, RecordMap, SubmissionV1, TaskV1 } from '../../src/contracts/index.js';
 import * as f from '../../fixtures/contracts/builders.js';
 
@@ -20,6 +20,13 @@ const invalid = <K extends RecordKind>(kind: K, record: unknown, code?: string) 
   if (!result.valid && code) assert.ok(result.issues.some(i => i.code === code), JSON.stringify(result.issues));
 };
 const throwsCode = (fn: () => unknown, code: string) => assert.throws(fn, (e: unknown) => e instanceof ContributeError && e.code === code);
+test('delivery metadata is structurally checked before any provider locators exist', () => {
+  const rebuild = { mode: 'full_source', source_artifact_ids: ['source'], instructions_artifact_id: 'handoff', external_prerequisites: [] };
+  assert.doesNotThrow(() => assertDeliveryComponent('rebuild', rebuild));
+  assert.throws(() => assertDeliveryComponent('rebuild', { ...rebuild, undocumented: true }));
+  assert.throws(() => assertDeliveryComponent('rebuild', { ...rebuild, source_artifact_ids: [] }));
+  assert.throws(() => assertDeliveryComponent('improvementResult', { target_id: 'skin' }));
+});
 
 for (const kind of Object.keys(examples) as RecordKind[]) {
   test(`${kind} valid record round-trips, rejects unknown fields and version drift`, () => {
@@ -177,4 +184,11 @@ test('trusted options still require valid complete policy shapes', () => {
 });
 test('OpenPop native target identifiers remain compatible with strict identifiers', () => {
   const record = f.changeManifest(); record.target_id = 'cinder_scout'; valid('change-manifest', record);
+});
+test('same-session continuation retains multiple raw transcript captures with unique artifact ownership', () => {
+  const record = f.submission(), later = f.artifact('later-transcript', 'native-evidence');
+  record.artifacts.push(later); record.evidence.transcripts.push({ session_id: record.segments[0]!.native_session_id, artifact_id: later.id });
+  record.segments.push({ ...record.segments[0]!, id: 'segment-2', started_at: '2026-12-05T12:02:00.000Z', ended_at: '2026-12-05T12:03:00.000Z', recorder_seq_start: 6, recorder_seq_end: 10 });
+  valid('submission', record);
+  record.evidence.transcripts.push({ session_id: 'different-child', artifact_id: later.id }); invalid('submission', record, 'DUPLICATE_ID');
 });

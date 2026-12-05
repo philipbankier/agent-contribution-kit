@@ -49,6 +49,10 @@ test('creator data allows a separately named evaluator but requires authorized p
  const ctx=await prepareTrustedContext(c,policy,trigger);assert.equal(ctx.route,'creator_data');assert.equal(ctx.submission,null);
  c.files[0]!.filename='references/reference-1.json';c.fileBytes.set(c.files[0]!.filename,Buffer.from(canonicalJson(referenceEntry())));await assert.rejects(prepareTrustedContext(c,policy,trigger),fails('CREATOR_IDENTITY'));
 });
+test('creator data supports underscore IDs and binds filename to record identity',async()=>{
+ const c=new FixtureClient();c.permissions.set('donor','write');const record=evaluation();record.id='evaluation_one';c.files=[{filename:'evaluations/evaluation_one.json',status:'added',previous_filename:null,sha:H}];c.fileBytes.set(c.files[0]!.filename,Buffer.from(canonicalJson(record)));
+ assert.equal((await prepareTrustedContext(c,policy,trigger)).route,'creator_data');record.id='different';c.fileBytes.set(c.files[0]!.filename,Buffer.from(canonicalJson(record)));await assert.rejects(prepareTrustedContext(c,policy,trigger),fails('CREATOR_RECORD_IDENTITY'));
+});
 test('maintenance requires explicit reviewed head and real ordinary workflow identity',async()=>{
  const c=new FixtureClient();c.userLogin='creator';c.files=[{filename:'project.json',status:'modified',previous_filename:null,sha:H}];
  await assert.rejects(prepareTrustedContext(c,policy,{kind:'local',pr_number:1,head_sha:H}),fails('MAINTENANCE_REVIEW'));

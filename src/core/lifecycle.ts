@@ -10,6 +10,8 @@ import { copyVerifiedFile, hashFile } from './files.js';
 import { getRun, updateRun, verifySealedDefinitions, runIdentity } from './state.js';
 import { matchesProcess, processIdentity } from './process-identity.js';
 import { inspectRecorder, Recorder } from './recorder.js';
+import { snapshotWorkspace, verifyPreparedWorkspace } from './workspace.js';
+import { validateEvidenceInventory } from './inventory.js';
 import type { ClientAdapter, ClientCapabilities, LaunchSpec, RunningSession } from './client.js';
 import type { PrepareRunOptions, ResumeRunOptions, RunSegment, RunState, StartRunOptions } from './types.js';
 
@@ -17,6 +19,16 @@ export const CONTINUATION_PROMPT = 'Continue this same trial under the original 
 async function immutable(path: string, contents: string): Promise<void> {
   const file = await open(path, 'wx', 0o600); try { await file.writeFile(contents); await file.sync(); } finally { await file.close(); }
   await chmod(path, 0o400);
+}
+/** A readiness pause can leave pre-launch files behind. Reuse only identical bytes. */
+async function preparedFile(path: string, contents: string): Promise<void> {
+  try { await immutable(path, contents); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    const expected = Buffer.from(contents);
+    const existing = await readBounded(path, expected.length);
+    if (!existing.equals(expected)) failure('PREPARED_EXECUTION_CHANGED', 'The saved pre-launch file differs from this exact continuation.', 'Preserve the changed preparation; do not replace its instructions or start another session under this run.', 7);
+  }
 }
 function failure(code: string, message: string, action: string, exit: 3 | 5 | 6 | 7 | 8 = 6): never { throw new ContributeError(code, message, exit, action); }
 export async function prepareRun(options: PrepareRunOptions): Promise<RunState> {
@@ -30,23 +42,31 @@ export async function prepareRun(options: PrepareRunOptions): Promise<RunState> 
   const workspaceRoot = resolve(options.workspaceRoot ?? defaultWorkspaceRoot());
   await mkdir(root, { recursive: true, mode: 0o700 }); await mkdir(workspaceRoot, { recursive: true, mode: 0o700 });
   const id = randomUUID(), directory = join(await realpath(root), id), workspace = join(await realpath(workspaceRoot), id);
-  await mkdir(directory, { mode: 0o700 }); await mkdir(workspace, { mode: 0o700 }); await mkdir(join(directory, 'private'), { mode: 0o700 });
+  await mkdir(directory, { mode: 0o700 }); await mkdir(join(directory, 'private'), { mode: 0o700 });
   const now = new Date().toISOString();
   const declaration: ExecutionDeclarationV1 = { schema_version: 1, sealed_at: now, task_definition_sha256: prepared.task_sha256, limit: options.limit ?? { kind: 'none' }, continuation_policy: task.execution.continuation_policy, model_switch_policy: task.execution.model_switch_policy, selected_configuration: configuration };
   assertRecord('execution-declaration', declaration);
   const state: RunState = { schema_version: 1, run_id: id, lifecycle: 'preparing', revision: 0, created_at: now, updated_at: now, project_directory: await realpath(options.projectDirectory), task_directory: await realpath(options.taskDirectory), run_directory: directory, workspace, task, limits, task_sha256: prepared.task_sha256, seed_sha256: task.seed.sha256, input_paths: Object.fromEntries(task.inputs.flatMap(input => { const f = prepared.files.find(file => file.role === 'input' && file.path === input.filename); return f ? [[input.id, f.source]] : []; })), prepared_files: prepared.files, inputs: prepared.inputs, capabilities: prepared.capabilities, configuration, access_mode: options.accessMode, execution_declaration: declaration, execution_declaration_sha256: recordDigest(declaration), segments: [], outcome: null, first_process_started_at: null, last_observed_at: now, process_identity: null, controller_identity: null, control_nonce: randomUUID(), sealed_at: null, sealed_files: [], seal_sha256: null, submission: null, blockers: [] };
-  await immutable(join(directory, 'identity.json'), canonicalJson(runIdentity(state)));
-  await writeAtomic(join(directory, 'run.json'), canonicalJson(state));
   try {
     await immutable(join(directory, 'task.json'), canonicalJson(task)); await immutable(join(directory, 'declaration.json'), canonicalJson(declaration));
-    for (const file of prepared.files) await copyVerifiedFile(file.source, await resolveWithin(workspace, file.path, true), file);
+    if (options.workspacePreparation) await options.workspacePreparation.materialize({ destination: workspace, task, inputs: prepared.files.filter(file => file.role === 'input').map(file => ({ ...file })) });
+    else await mkdir(workspace, { mode: 0o700 });
+    for (const file of prepared.files) if (!options.workspacePreparation || file.role !== 'input') await copyVerifiedFile(file.source, await resolveWithin(workspace, file.path, true), file);
+    await options.adapter.initializeWorkspace?.(workspace);
+    {
+      const inventory = await snapshotWorkspace(workspace, options.workspacePreparation?.id ?? 'pinned-files-v1');
+      const path = 'private/workspace-inventory.json'; await immutable(join(directory, path), canonicalJson(inventory));
+      state.workspace_snapshot = { implementation_id: inventory.implementation_id, inventory_path: path, sha256: recordDigest(inventory), file_count: inventory.files.length, total_bytes: inventory.total_bytes };
+    }
     const seed = prepared.files.find(file => file.role === 'seed')!;
     await copyVerifiedFile(seed.source, join(directory, 'private', 'seed.txt'), seed); await chmod(join(directory, 'private', 'seed.txt'), 0o400);
     await immutable(join(directory, 'readiness.json'), canonicalJson(prepared));
-    return await updateRun(directory, r => { r.lifecycle = 'ready'; });
+    state.lifecycle = 'ready';
   } catch (error) {
-    await updateRun(directory, r => { r.lifecycle = 'blocked'; r.blockers.push({ code: 'PREPARATION_FAILED', message: 'Pinned inputs could not be prepared without a change or I/O error.', next_action: 'Preserve this setup record and begin a fresh preparation.' }); }); throw error;
+    state.lifecycle = 'blocked'; state.blockers.push({ code: 'PREPARATION_FAILED', message: 'Pinned inputs could not be prepared without a change or I/O error.', next_action: 'Preserve this setup record and begin a fresh preparation.' });
+    await immutable(join(directory, 'identity.json'), canonicalJson(runIdentity(state))); await writeAtomic(join(directory, 'run.json'), canonicalJson(state)); throw error;
   }
+  await immutable(join(directory, 'identity.json'), canonicalJson(runIdentity(state))); await writeAtomic(join(directory, 'run.json'), canonicalJson(state)); return state;
 }
 async function recheck(run: RunState, adapter: ClientAdapter, execution: StartRunOptions): Promise<ClientCapabilities> {
   await verifySealedDefinitions(run);
@@ -79,7 +99,19 @@ async function execute(options: StartRunOptions | ResumeRunOptions, resume: bool
     try { await readBounded(join(directory, 'seal-plan.json'), 16 * 1024 * 1024); failure('SEAL_IN_PROGRESS', 'Sealing has started; further inference would change the trial boundary.', 'Finish the existing seal or begin a new trial.', 7); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     if (resume && (run.execution_declaration.continuation_policy !== 'same_session' || !run.segments.at(-1)?.native_session_id)) failure('RESUME_UNSUPPORTED', 'The task or captured evidence does not permit an exact-session continuation.', 'Start a new trial and preserve this run’s evidence.', 3);
     const capabilities = await recheck(run, options.adapter, options);
-    if (!resume) for (const file of run.prepared_files) { const actual = await hashFile(await resolveWithin(run.workspace, file.path), file.size_bytes); if (actual.sha256 !== file.sha256 || actual.size_bytes !== file.size_bytes) failure('WORKSPACE_CHANGED', 'The fresh workspace changed before its first model request.', 'Prepare a new untouched workspace.', 7); }
+    const priorCaptures = [];
+    if (resume) for (const earlier of run.segments) {
+      if (!earlier.inventory_path || !earlier.normalized_path) continue;
+      const evidence = parseRecord('normalized-evidence', await readBounded(await resolveWithin(directory, earlier.normalized_path), 16 * 1024 * 1024));
+      const inventory = validateEvidenceInventory(parseJsonStrict(await readBounded(await resolveWithin(directory, earlier.inventory_path), 16 * 1024 * 1024), { maxBytes: 16 * 1024 * 1024 }), evidence, { runId: run.run_id, segmentId: earlier.id, runDirectory: directory });
+      if (inventory.rootSessionId !== run.segments.at(-1)!.native_session_id) failure('EVIDENCE_RUN_MISMATCH', 'Earlier evidence does not belong to this exact native root.', 'Preserve the original captures and inspect the mismatch.', 7);
+      for (const source of inventory.sources) {
+        const path = await resolveWithin(directory, relative(directory, source.path).split('\\').join('/'));
+        if ((await hashFile(path, run.limits.native_export_bytes)).sha256 !== source.sha256) failure('EVIDENCE_SOURCE_CHANGED', 'An earlier native capture changed before continuation.', 'Preserve the original captured bytes.', 7);
+      }
+      priorCaptures.push(inventory);
+    }
+    if (!resume) await verifyPreparedWorkspace(run);
     const now = new Date().toISOString();
     if (Date.parse(now) < Date.parse(run.last_observed_at)) failure('CLOCK_REVERSED', 'The recovery UTC clock is earlier than the last recorded observation.', 'Preserve the run; its time limit cannot be certified.', 6);
     let remaining: number | null = null;
@@ -94,17 +126,17 @@ async function execute(options: StartRunOptions | ResumeRunOptions, resume: bool
     const request = { task: run.task, taskDigest: run.task_sha256, runId: run.run_id, segmentId, workspace: run.workspace, runDirectory: directory, seedPath, configuration: run.configuration, capabilities, accessMode: run.access_mode, declarationDigest: run.execution_declaration_sha256 };
     let spec: LaunchSpec;
     if (resume) {
-      const continuationPath = join(segmentDirectory, 'continuation.txt'); await immutable(continuationPath, CONTINUATION_PROMPT);
+      const continuationPath = join(segmentDirectory, 'continuation.txt'); await preparedFile(continuationPath, CONTINUATION_PROMPT);
       spec = await options.adapter.resume({ ...request, nativeSessionId: run.segments.at(-1)!.native_session_id!, previousClientVersion: run.capabilities.version, previousConfiguration: run.configuration, continuationPromptPath: continuationPath });
     } else spec = await options.adapter.prepare(request);
     validateLaunch(run, spec, resume);
     if (options.adapter.assertLaunchReady) await options.adapter.assertLaunchReady(spec);
-    await immutable(join(segmentDirectory, 'launch.json'), canonicalJson(spec));
+    await preparedFile(join(segmentDirectory, 'launch.json'), canonicalJson(spec));
     const recorder = await Recorder.open(directory, run.run_id, segmentId);
     const segment: RunSegment = { id: segmentId, native_session_id: spec.native_session_id, started_at: null, ended_at: null, declaration_sha256: run.execution_declaration_sha256, recorder_seq_start: recorder.nextSequence, recorder_seq_end: null, process: null, terminal_reason: 'unknown', normalized_path: null, inventory_path: null, evidence_complete: false };
     let poll: NodeJS.Timeout | null = null; let activeSession: RunningSession | null = null;
     try {
-      await recorder.append('prepared', { declaration_sha256: run.execution_declaration_sha256, task_sha256: run.task_sha256, seed_sha256: run.seed_sha256, launch_sha256: recordDigest(spec), continuation: resume, original_native_session_id: resume ? run.segments.at(-1)!.native_session_id : null, utc_recovery_observation: now, remaining_wall_time_ms: remaining });
+      await recorder.append('prepared', { declaration_sha256: run.execution_declaration_sha256, task_sha256: run.task_sha256, seed_sha256: run.seed_sha256, launch_sha256: recordDigest(spec), continuation: resume, original_native_session_id: resume ? run.segments.at(-1)!.native_session_id : null, utc_recovery_observation: now, remaining_wall_time_ms: remaining, workspace_preparation: run.workspace_snapshot ? { implementation_id: run.workspace_snapshot.implementation_id, inventory_sha256: run.workspace_snapshot.sha256, file_count: run.workspace_snapshot.file_count, total_bytes: run.workspace_snapshot.total_bytes } : null });
       run = await updateRun(directory, r => { r.lifecycle = 'running'; r.segments.push(segment); r.controller_identity = null; r.last_observed_at = now; r.outcome = null; });
       const session = activeSession = await options.adapter.launch(spec, { runDirectory: directory, segmentId, recorder, maxCaptureBytes: run.limits.native_export_bytes, remainingWallTimeMs: remaining });
       const childIdentity = await processIdentity(session.pid), controllerIdentity = await processIdentity(process.pid);
@@ -125,7 +157,7 @@ async function execute(options: StartRunOptions | ResumeRunOptions, resume: bool
       if (poll) { clearInterval(poll); poll = null; }
       let evidenceComplete = false, nativeSessionId = spec.native_session_id, inventoryPath: string | null = null, normalizedPath: string | null = null;
       try {
-        const inventory = await options.adapter.collect({ runId: run.run_id, segmentId, runDirectory: directory, workspace: run.workspace, nativeSessionId: spec.native_session_id, process: result, maxExportBytes: run.limits.native_export_bytes, maxLineBytes: run.limits.ndjson_line_bytes });
+        const inventory = await options.adapter.collect({ runId: run.run_id, segmentId, runDirectory: directory, workspace: run.workspace, nativeSessionId: spec.native_session_id, process: result, maxExportBytes: run.limits.native_export_bytes, maxLineBytes: run.limits.ndjson_line_bytes, priorCaptures });
         if (inventory.runId !== run.run_id || inventory.segmentId !== segmentId) failure('EVIDENCE_RUN_MISMATCH', 'The adapter returned evidence from another run.', 'Preserve this capture as incomplete.');
         for (const source of inventory.sources) {
           const local = relative(directory, resolve(source.path)).split('\\').join('/'); assertSafeRelativePath(local);

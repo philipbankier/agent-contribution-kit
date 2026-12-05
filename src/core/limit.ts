@@ -4,8 +4,11 @@ import type { RecorderEvent, RecorderInspection } from './recorder.js';
 import type { RunState } from './types.js';
 
 export interface LimitProof { proved: boolean; reason: string; terminal_event: RecorderEvent | null; elapsed_ms: number | null }
+export type RecorderLimitContext = Pick<RunState, 'outcome' | 'execution_declaration' | 'execution_declaration_sha256' | 'task'> & {
+  segments: { id: string; native_session_id: string | null; declaration_sha256: string; terminal_reason: RunState['segments'][number]['terminal_reason']; process: Pick<NonNullable<RunState['segments'][number]['process']>, 'pid' | 'capture_complete' | 'started_at' | 'ended_at' | 'termination_reason'> | null }[];
+};
 /** Consistency proof from local recorded facts, never external timing/provider attestation. */
-export function proveRecorderLimit(run: RunState, evidence: NormalizedEvidenceV1, recorder: RecorderInspection): LimitProof {
+export function proveRecorderLimit(run: RecorderLimitContext, evidence: NormalizedEvidenceV1, recorder: RecorderInspection): LimitProof {
   const no = (reason: string): LimitProof => ({ proved: false, reason, terminal_event: null, elapsed_ms: null });
   if (run.outcome?.status !== 'limit_reached' || run.outcome.terminal_reason !== 'wall_time_limit' || run.execution_declaration.limit.kind !== 'elapsed_wall_time' || recordDigest(run.execution_declaration) !== run.execution_declaration_sha256 || !run.task.execution.allowed_terminal_reasons.includes('wall_time_limit')) return no('not-an-allowed-predeclared-limit');
   if (!recorder.complete || recorder.index_truncated || !run.segments.length || run.segments.some(s => !s.process?.capture_complete)) return no('capture-or-recorder-incomplete');

@@ -103,6 +103,8 @@ export interface CollectRequest {
   process: ProcessResult;
   maxExportBytes: number;
   maxLineBytes: number;
+  /** Validated earlier captures of this exact root; locator hints only, never current completion. */
+  priorCaptures?: readonly EvidenceInventory[];
 }
 export interface ResumeRequest extends PrepareRequest {
   nativeSessionId: string;
@@ -114,6 +116,8 @@ export interface ResumeRequest extends PrepareRequest {
 export interface ClientAdapter {
   readonly id: ClientId;
   probe(options?: ProbeOptions): Promise<ClientCapabilities>;
+  /** Install only the adapter's local recorder/settings before sealing a fresh workspace inventory. No model requests. */
+  initializeWorkspace?(workspace: string): Promise<void>;
   prepare(request: PrepareRequest): Promise<LaunchSpec>;
   /** Read-only last prerequisite gate after local settings exist; must not invoke a model. */
   assertLaunchReady?(spec: LaunchSpec): Promise<void>;

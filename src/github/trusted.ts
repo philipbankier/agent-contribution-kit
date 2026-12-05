@@ -26,7 +26,7 @@ export function resultPaths(files:ChangedFile[]):{run_id:string;submission_path:
  if(files.some(f=>f.status!=='added'||f.previous_filename!==null||!([path,`submissions/${run}/note.txt`].includes(f.filename))))return null;
  return{run_id:run,submission_path:path};
 }
-export function creatorDataPaths(files:ChangedFile[]):boolean{return files.every(f=>(f.status==='added')&&f.previous_filename===null&&/^(evaluations|references)\/[a-z0-9][a-z0-9-]*\.json$/.test(f.filename));}
+export function creatorDataPaths(files:ChangedFile[]):boolean{return files.every(f=>(f.status==='added')&&f.previous_filename===null&&/^(evaluations|references)\/[a-z0-9]+(?:[-_][a-z0-9]+)*\.json$/.test(f.filename));}
 export async function assertFreshContext(client:GitHubClient,context:Pick<TrustedContext,'repository'|'pr'|'head_sha'|'base_sha'>):Promise<void>{
  const [pr,base,currentRepo]=await Promise.all([client.pull(context.repository.full_name,context.pr.number),client.branchHead(context.repository.full_name,context.repository.default_branch),client.repository(context.repository.id)]);
  if(currentRepo.id!==context.repository.id||currentRepo.default_branch!==context.repository.default_branch||currentRepo.private||pr.state!=='open'||pr.merged||pr.head.sha!==context.head_sha||pr.head.repo.id!==context.pr.head.repo.id||pr.base.repo.id!==context.repository.id||pr.base.ref!==context.repository.default_branch||base!==context.base_sha||pr.base.sha!==context.base_sha)reject('STALE_PR','The pull request head or trusted base changed.',7);
@@ -81,6 +81,7 @@ export async function prepareTrustedContext(client:GitHubClient,policy:TrustedPo
  }else if(creatorDataPaths(files)){
   await authorized(client,repository,pr.user.login);context.route='creator_data';
   for(const file of files){const bytes=await client.readFileAt(pr.head.repo.full_name,pr.head.sha,file.filename,1024*1024);const record=file.filename.startsWith('evaluations/')?parseRecord('evaluation',bytes):parseRecord('reference-entry',bytes);
+   if(file.filename.split('/')[1]!==`${record.id}.json`)reject('CREATOR_RECORD_IDENTITY','A creator record filename must match its immutable ID.');
    if('imported_by'in record&&!sameLogin(record.imported_by,pr.user.login))reject('CREATOR_IDENTITY','A reference import claims another importing actor.');context.creator_records.push({path:file.filename,bytes});}
  }else{
   // Any attempt to modify rules/workflows alongside a result cannot route around result admission.

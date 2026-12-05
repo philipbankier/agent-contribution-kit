@@ -1,15 +1,17 @@
 import type { JsonObject, NormalizedEvidenceV1 } from '../contracts/types.js';
 import type { EvidenceInventory, EvidenceSource } from './client.js';
 import type { RunState } from './types.js';
+import type { RecorderLimitContext } from './limit.js';
 import { readNdjson } from '../evidence/ndjson.js';
 import { hashFile } from './files.js';
 
 const terminalAbsence = new Set(['session-not-settled', 'native-terminal-not-observed', 'terminal-not-observed']);
 type SegmentEvidence = { segmentId: string; evidence: NormalizedEvidenceV1 };
 type SegmentInventory = { segmentId: string; inventory: EvidenceInventory };
+export type ContinuationProofContext = Pick<RunState, 'execution_declaration' | 'execution_declaration_sha256' | 'limits'> & Pick<RecorderLimitContext, 'segments'>;
 
 /** Compare exact bounded record bytes, including whitespace and newline bytes, without loading transcripts into memory. */
-async function preservedPrefix(earlier: EvidenceSource, later: EvidenceSource, counts: { earlier: number; later: number }, run: RunState): Promise<{ bytes: number; records: number } | null> {
+async function preservedPrefix(earlier: EvidenceSource, later: EvidenceSource, counts: { earlier: number; later: number }, run: ContinuationProofContext): Promise<{ bytes: number; records: number } | null> {
   if (counts.earlier < 1 || counts.later <= counts.earlier) return null;
   const options = { maxLineBytes: run.limits.ndjson_line_bytes, maxTotalBytes: run.limits.native_export_bytes };
   if ((await hashFile(earlier.path, run.limits.native_export_bytes)).sha256 !== earlier.sha256 || (await hashFile(later.path, run.limits.native_export_bytes)).sha256 !== later.sha256) return null;
@@ -28,7 +30,7 @@ async function preservedPrefix(earlier: EvidenceSource, later: EvidenceSource, c
 }
 
 /** Resolve only historical root-terminal absence, leaving the original segment indexes and all raw sources untouched. */
-export async function resolveResumedRootTerminals(run: RunState, records: SegmentEvidence[], inventories: SegmentInventory[], merged: NormalizedEvidenceV1): Promise<void> {
+export async function resolveResumedRootTerminals(run: ContinuationProofContext, records: SegmentEvidence[], inventories: SegmentInventory[], merged: NormalizedEvidenceV1): Promise<void> {
   if (run.execution_declaration.continuation_policy !== 'same_session' || records.length < 2) return;
   const resolutions: JsonObject[] = []; let gapOffset = 0;
   for (let index = 0; index < records.length; index++) {
@@ -46,15 +48,25 @@ export async function resolveResumedRootTerminals(run: RunState, records: Segmen
       const later = records[laterIndex]!, laterRun = run.segments.find(segment => segment.id === later.segmentId)!, terminal = later.evidence.observations.terminal;
       const laterRoot = later.evidence.sessions.find(session => session.id === merged.root_session_id);
       if (!laterRun?.process?.capture_complete || laterRun.native_session_id !== merged.root_session_id || laterRun.declaration_sha256 !== run.execution_declaration_sha256 || !laterRoot?.terminal_observed || !terminal) continue;
-      const terminalSource = later.evidence.sources.find(source => source.sha256 === terminal.artifact_sha256 && source.complete && source.format.endsWith(':transcript') && laterRoot.source_ids.includes(source.id));
+      const terminalSource = later.evidence.sources.find(source => source.sha256 === terminal.artifact_sha256 && source.complete && (source.format.endsWith(':transcript') || source.format.endsWith(':stream')) && laterRoot.source_ids.includes(source.id));
       if (!terminalSource || !later.evidence.events.some(event => event.source_id === terminalSource.id && event.actor_id === merged.root_session_id && event.kind === 'terminal_observation' && event.reference.record_ordinal === terminal.record_ordinal)) continue;
       const laterInventory = inventories.find(value => value.segmentId === later.segmentId)!.inventory;
       const coverage: JsonObject[] = [];
       for (const priorSource of rootSources) {
-        if (priorSource.format !== terminalSource.format || terminal.record_ordinal < priorSource.record_count) break;
-        const prefix = await preservedPrefix(earlierInventory.sources.find(source => source.id === priorSource.id)!, laterInventory.sources.find(source => source.id === terminalSource.id)!, { earlier: priorSource.record_count, later: terminalSource.record_count }, run);
-        if (!prefix) break;
-        coverage.push({ earlier_source_id: `${earlier.segmentId}-${priorSource.id}`, earlier_sha256: priorSource.sha256, earlier_bytes: prefix.bytes, earlier_records: prefix.records, later_source_id: `${later.segmentId}-${terminalSource.id}`, later_sha256: terminalSource.sha256, later_records: terminalSource.record_count });
+        let covered = false;
+        const candidates = later.evidence.sources.filter(source => source.complete && source.format === priorSource.format && laterRoot.source_ids.includes(source.id));
+        for (const candidate of candidates.slice(0, 128)) {
+          // Some native clients terminate on the live stream, not in their
+          // transcript. Require a new root response in the preserved append,
+          // in addition to the independently observed current-segment ending.
+          const appendedEnding = terminalSource.id === candidate.id && terminal.record_ordinal >= priorSource.record_count;
+          const appendedResponse = terminalSource.format.endsWith(':stream') && later.evidence.events.some(event => event.source_id === candidate.id && event.actor_id === merged.root_session_id && event.kind === 'assistant_output' && event.reference.record_ordinal >= priorSource.record_count);
+          if (!appendedEnding && !appendedResponse) continue;
+          const prefix = await preservedPrefix(earlierInventory.sources.find(source => source.id === priorSource.id)!, laterInventory.sources.find(source => source.id === candidate.id)!, { earlier: priorSource.record_count, later: candidate.record_count }, run);
+          if (!prefix) continue;
+          coverage.push({ earlier_source_id: `${earlier.segmentId}-${priorSource.id}`, earlier_sha256: priorSource.sha256, earlier_bytes: prefix.bytes, earlier_records: prefix.records, later_source_id: `${later.segmentId}-${candidate.id}`, later_sha256: candidate.sha256, later_records: candidate.record_count }); covered = true; break;
+        }
+        if (!covered) break;
       }
       if (coverage.length !== rootSources.length) continue;
       for (const gapIndex of gapIndexes) {

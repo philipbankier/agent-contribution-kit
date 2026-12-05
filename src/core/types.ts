@@ -3,6 +3,12 @@ import type { ClientAdapter, ClientCapabilities, LaunchSpec, ProbeOptions, Proce
 
 export interface ReadinessCheck { id: string; status: 'pass' | 'fail'; message: string; next_action: string | null }
 export interface PreparedFile { source: string; path: string; sha256: string; size_bytes: number; role: 'seed' | 'input' | 'skill' | 'instruction' | 'stock_reference' }
+export interface WorkspacePreparation {
+  /** Trusted, installed implementation only. Task data must never supply executable preparation code. */
+  id: string;
+  materialize(context: { destination: string; task: TaskV1; inputs: PreparedFile[] }): Promise<void>;
+}
+export interface WorkspaceSnapshot { implementation_id: string; inventory_path: string; sha256: string; file_count: number; total_bytes: number }
 export interface DoctorReport {
   ready: boolean; checks: ReadinessCheck[]; capabilities: ClientCapabilities | null;
   task_sha256: string; files: PreparedFile[]; inputs: { id: string; sha256: string; eligibility: 'eligible' }[];
@@ -17,6 +23,7 @@ export interface PrepareRunOptions {
   hardwareChecks?: Record<string, (parameters: TaskV1['prerequisites']['hardware_checks'][number]['parameters']) => Promise<{ ok: boolean; message: string }>>;
   /** Explicit donor acknowledgement of account/license instructions, never manufactured by doctor. */
   acknowledgedHumanSteps?: boolean;
+  workspacePreparation?: WorkspacePreparation;
 }
 export interface RunSegment {
   id: string; native_session_id: string | null; started_at: string | null; ended_at: string | null;
@@ -30,6 +37,7 @@ export interface RunState {
   project_directory: string; task_directory: string; run_directory: string; workspace: string;
   task: TaskV1; limits: Limits; task_sha256: string; seed_sha256: string; input_paths: Record<string, string>;
   prepared_files: PreparedFile[]; inputs: DoctorReport['inputs']; capabilities: ClientCapabilities;
+  workspace_snapshot?: WorkspaceSnapshot;
   configuration: SelectedConfiguration; access_mode: string;
   execution_declaration: ExecutionDeclarationV1; execution_declaration_sha256: string;
   segments: RunSegment[]; outcome: ReportedOutcome | null;

@@ -44,7 +44,7 @@ export async function stageArtifacts(client:GitHubClient,options:{canonical:Repo
  const runId=uuid(options.run_id);const user=await client.user();const fork=await client.repository(options.fork.id);
  if(fork.id!==options.fork.id||fork.parent_id!==options.canonical.id||!fork.fork||fork.private||!sameLogin(fork.owner.login,user.login))reject('FORK_IDENTITY','The staging repository is not the authenticated contributor fork.');
  assertArtifactBudget(options.artifacts,options.max_total_bytes);
- const ids=new Set<string>();for(const artifact of options.artifacts){if(!/^[a-z0-9][a-z0-9-]{0,63}$/.test(artifact.id)||ids.has(artifact.id))reject('ARTIFACT_IDENTITY','Artifact IDs must be unique safe slugs.');ids.add(artifact.id);await verifyParts(artifact.parts,{expectedSha256:artifact.sha256,expectedSizeBytes:artifact.size_bytes,...(options.max_total_bytes?{maxBytes:options.max_total_bytes}:{})});}
+ const ids=new Set<string>();for(const artifact of options.artifacts){if(artifact.id.length>128||!/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(artifact.id)||ids.has(artifact.id))reject('ARTIFACT_IDENTITY','Artifact IDs must be unique safe slugs.');ids.add(artifact.id);await verifyParts(artifact.parts,{expectedSha256:artifact.sha256,expectedSizeBytes:artifact.size_bytes,...(options.max_total_bytes?{maxBytes:options.max_total_bytes}:{})});}
  const packageSha=packageIdentity(runId,options.artifacts);const tag=`contribute-${runId}-${packageSha.slice(0,16)}`;const marker=`contribute-stage-v1:${runId}:${packageSha}`;
  let release=await client.releaseByTag(fork.full_name,tag);
  if(!release){try{release=await client.createRelease(fork.full_name,tag,marker);}catch(error){release=await client.releaseByTag(fork.full_name,tag);if(!release)throw error;}}

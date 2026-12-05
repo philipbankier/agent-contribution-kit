@@ -34,6 +34,36 @@ test('fresh workspace contains only pinned inputs, preserving approved skill and
   const run = await prepareRun(options); assert.deepEqual((await readdir(run.workspace)).sort(), ['seed.txt', 'skill.md']); assert.equal(await readFile(join(run.workspace, 'skill.md'), 'utf8'), 'Approved useful skill.');
   assert.ok(!canonicalJson(run).includes('PREVIOUS WINNING SOLUTION')); assert.equal(run.lifecycle, 'ready');
 });
+test('trusted preparation keeps raw archives external and seals its exact expanded workspace before inference', async t => {
+  const { options, adapter } = await setup(t);
+  const archive = Buffer.from('archive containing approved source AND a previous-entry canary');
+  await writeFile(join(options.projectDirectory, 'kit.zip'), archive);
+  options.task.inputs.push({ id: 'kit', filename: 'kit.zip', locator: { provider: 'local', path: 'kit.zip' }, size_bytes: archive.length, sha256: sha256Bytes(archive), extraction_root: 'source', required: true });
+  options.task.prerequisites.input_download_bytes += archive.length;
+  await writeFile(join(options.taskDirectory, 'task.json'), canonicalJson(options.task));
+  options.workspacePreparation = { id: 'fixture-preparation-v1', materialize: async ({ destination, inputs }) => {
+    assert.equal(inputs.length, 1); assert.equal(inputs[0]!.source, join(options.projectDirectory, 'kit.zip'));
+    await mkdir(join(destination, 'source'), { recursive: true }); await writeFile(join(destination, 'source/approved.txt'), 'approved source');
+  } };
+  const run = await prepareRun(options);
+  assert.deepEqual((await readdir(run.workspace)).sort(), ['seed.txt', 'source']);
+  assert.equal(run.workspace_snapshot?.file_count, 2); assert.equal(run.prepared_files.filter(f => f.role === 'input').length, 1);
+  assert.equal((await startRun({ runDirectory: run.run_directory, adapter })).lifecycle, 'stopped'); assert.equal(adapter.launches, 1);
+});
+test('prepared workspace detects edits and injected prior-result files before the first request', async t => {
+  const { options, adapter } = await setup(t);
+  options.workspacePreparation = { id: 'fixture-preparation-v1', materialize: async ({ destination }) => { await mkdir(destination); await writeFile(join(destination, 'approved.txt'), 'approved source'); } };
+  const first = await prepareRun(options); await writeFile(join(first.workspace, 'approved.txt'), 'changed source');
+  await assert.rejects(startRun({ runDirectory: first.run_directory, adapter }), { code: 'WORKSPACE_CHANGED' });
+  const second = await prepareRun(options); await writeFile(join(second.workspace, 'previous-entry.txt'), 'prior result');
+  await assert.rejects(startRun({ runDirectory: second.run_directory, adapter }), { code: 'WORKSPACE_CHANGED' }); assert.equal(adapter.launches, 0);
+});
+test('prepared workspace refuses symlinks and preserves a readable failed setup record', async t => {
+  const { options } = await setup(t);
+  options.workspacePreparation = { id: 'fixture-preparation-v1', materialize: async ({ destination }) => { await mkdir(destination); await symlink(options.taskDirectory, join(destination, 'escape')); } };
+  await assert.rejects(prepareRun(options));
+  const ids = await readdir(options.runRoot!); assert.equal(ids.length, 1); assert.equal((await getRun(join(options.runRoot!, ids[0]!))).lifecycle, 'blocked');
+});
 test('changed seed, missing prerequisites and in-repository workspaces fail readiness', async t => {
   const { options, adapter } = await setup(t); await writeFile(join(options.taskDirectory, 'seed.txt'), 'changed'); await assert.rejects(prepareRun(options)); assert.equal(adapter.launches, 0);
   await writeFile(join(options.taskDirectory, 'seed.txt'), SEED); options.task.prerequisites.commands.push({ id: 'missing', executable: 'contribute-no-such-tool', version_range: '1.0.0' }); assert.equal((await doctor(options)).ready, false);
@@ -171,6 +201,30 @@ test('native hook review blocks before recorder creation or inference and can be
   await assert.rejects(startRun({ runDirectory: run.run_directory, adapter: guarded }), /HOOK_REVIEW_REQUIRED/); const waiting = await getRun(run.run_directory); assert.equal(waiting.lifecycle, 'ready'); assert.equal(waiting.segments.length, 0); assert.equal(adapter.launches, 0); assert.equal((await readdir(run.run_directory)).includes('recorder.ndjson'), false);
   reviewed = true; const ended = await startRun({ runDirectory: run.run_directory, adapter: guarded }); assert.equal(ended.segments.length, 1); assert.equal(adapter.launches, 1);
 });
+test('resume after hook review reuses the exact continuation and rejects changed saved prompt bytes', async t => {
+  for (const tamper of [false, true]) {
+    const { options, adapter } = await setup(t); const run = await prepareRun(options); let reviewed = true;
+    const guarded = adapter as FakeClient & { assertLaunchReady(spec: LaunchSpec): Promise<void> };
+    guarded.assertLaunchReady = async () => { if (!reviewed) throw new Error('HOOK_REVIEW_REQUIRED'); };
+    const first = await startRun({ runDirectory: run.run_directory, adapter: guarded }); reviewed = false;
+    await assert.rejects(resumeRun({ runDirectory: run.run_directory, adapter: guarded }), /HOOK_REVIEW_REQUIRED/);
+    assert.equal((await getRun(run.run_directory)).segments.length, 1); assert.equal(adapter.launches, 1);
+    const prompt = join(run.run_directory, 'private/segments/segment-2/continuation.txt'), before = await readFile(prompt);
+    if (tamper) { await chmod(prompt, 0o600); await writeFile(prompt, Buffer.alloc(before.length, 120)); }
+    reviewed = true;
+    if (tamper) { await assert.rejects(resumeRun({ runDirectory: run.run_directory, adapter: guarded }), { code: 'PREPARED_EXECUTION_CHANGED' }); assert.equal(adapter.launches, 1); }
+    else { const next = await resumeRun({ runDirectory: run.run_directory, adapter: guarded }); assert.equal(next.segments.length, 2); assert.equal(adapter.launches, 2); assert.equal(next.segments[1]!.native_session_id, first.segments[0]!.native_session_id); assert.deepEqual(await readFile(prompt), before); }
+  }
+});
+test('continuation refuses changed earlier native captures before invoking the client again', async t => {
+  const { options } = await setup(t), adapter = new ResumingTranscriptClient();
+  const run = await prepareRun({ ...options, adapter }), first = await startRun({ runDirectory: run.run_directory, adapter });
+  const inventory = JSON.parse(await readFile(join(run.run_directory, first.segments[0]!.inventory_path!), 'utf8'));
+  const source = inventory.sources.find((source: { format: string }) => source.format.endsWith(':transcript'));
+  await chmod(source.path, 0o600); await writeFile(source.path, 'changed original native capture\n');
+  await assert.rejects(resumeRun({ runDirectory: run.run_directory, adapter }), { code: 'EVIDENCE_SOURCE_CHANGED' });
+  assert.equal(adapter.launches, 1); assert.equal((await getRun(run.run_directory)).segments.length, 1);
+});
 test('creator limits are fixed in the run identity and enforce bounded capture', async t => {
   const { options, adapter } = await setup(t, 'flood'); const defaults = (await import('../../src/contracts/index.js')).DEFAULT_LIMITS; options.limits = { ...defaults, native_export_bytes: 256 };
   const run = await prepareRun(options); const ended = await startRun({ runDirectory: run.run_directory, adapter }); assert.equal(ended.limits.native_export_bytes, 256); assert.equal(ended.segments[0]!.process!.capture_complete, false); assert.ok((await readFile(ended.segments[0]!.process!.stdout_path)).length <= 256);
@@ -251,5 +305,15 @@ test('rewritten prior transcript or historical capture/child gaps cannot be repa
     const { options } = await setup(t); const adapter = new ResumingTranscriptClient(); adapter.rewritePrior = condition === 'rewrite'; adapter.priorGap = condition === 'rewrite' ? 'none' : condition; options.adapter = adapter;
     const prepared = await prepareRun(options); await startRun({ runDirectory: prepared.run_directory, adapter }); const resumed = await resumeRun({ runDirectory: prepared.run_directory, adapter }); await setRunOutcome(resumed.run_directory, { status: 'failed', terminal_reason: 'failed', missing_deliverables: [], observed_violations: [] }); const sealed = await sealRun({ runDirectory: resumed.run_directory, artifactPaths: [] }); const evidence = parseRecord('normalized-evidence', await readFile(join(sealed.run_directory, 'sealed', 'normalized.json')));
     assert.equal(evidence.gaps.find(gap => gap.code === 'session-not-settled')!.required, true); assert.equal(evidence.extensions?.resumed_root_terminals, undefined); assert.ok(sealed.blockers.some(blocker => blocker.code === 'INCOMPLETE_EVIDENCE'));
+  }
+});
+test('a live-stream ending resolves interruption only with an exact preserved transcript and new root response', async t => {
+  for (const mode of ['complete', 'rewrite', 'no-append'] as const) {
+    const { options } = await setup(t), adapter = new ResumingTranscriptClient(); adapter.streamTerminal = true; adapter.rewritePrior = mode === 'rewrite'; adapter.appendResponse = mode !== 'no-append'; options.adapter = adapter;
+    const run = await prepareRun(options); await startRun({ runDirectory: run.run_directory, adapter }); await resumeRun({ runDirectory: run.run_directory, adapter });
+    await setRunOutcome(run.run_directory, { status: 'failed', terminal_reason: 'failed', missing_deliverables: [], observed_violations: [] }); await sealRun({ runDirectory: run.run_directory, artifactPaths: [] });
+    const evidence = parseRecord('normalized-evidence', await readFile(join(run.run_directory, 'sealed/normalized.json')));
+    assert.equal(evidence.gaps.some(gap => gap.required), mode !== 'complete');
+    if (mode === 'complete') { const proof = (evidence.extensions!.resumed_root_terminals as JsonObject[])[0]!; const terminal = proof.terminal as JsonObject; assert(evidence.sources.some(source => source.format.endsWith(':stream') && source.sha256 === terminal.artifact_sha256)); }
   }
 });
