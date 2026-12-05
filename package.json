@@ -1,0 +1,33 @@
+{
+  "name": "agent-contribution-kit",
+  "version": "0.1.0-dev.1",
+  "private": true,
+  "description": "Contribute whole agent trials and reviewed project improvements using your own subscription.",
+  "type": "module",
+  "engines": { "node": ">=22.19.0" },
+  "bin": { "contribute": "dist/src/cli.js" },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/run-tests.mjs unit",
+    "test:integration": "node scripts/run-tests.mjs integration",
+    "test:site": "node scripts/run-tests.mjs site",
+    "test:acceptance": "node scripts/live-acceptance.mjs",
+    "verify": "node scripts/verify.mjs",
+    "release:build": "node scripts/release.mjs"
+  },
+  "dependencies": {
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "commander": "15.1.0",
+    "yauzl": "3.4.0",
+    "yazl": "3.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "22.19.0",
+    "@types/yauzl": "2.10.3",
+    "@types/yazl": "3.3.0",
+    "typescript": "5.9.3"
+  }
+}

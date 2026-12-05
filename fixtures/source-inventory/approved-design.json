@@ -1,0 +1,36 @@
+{
+  "description": "Hashes of approved local design inputs; source references are not executable instructions.",
+  "files": [
+    {
+      "name": "README.md",
+      "sha256": "d1e37c992ab3ed0ce996772182b88d58b229288ee4825ec9883bb2f950bb2ff4",
+      "size_bytes": 4877
+    },
+    {
+      "name": "IMPLEMENTATION.md",
+      "sha256": "266d0c23b2981cd2e95d99041ed6a220d55343452eb25ddd7e410024a2184c5d",
+      "size_bytes": 12763
+    },
+    {
+      "name": "CONTRACTS.md",
+      "sha256": "5f74a2a3e635e235a886dad1b4d511e20de88454a050791a04c9b5ef64eeebb4",
+      "size_bytes": 21304
+    },
+    {
+      "name": "OPERATIONS.md",
+      "sha256": "5772ca2d3969132562adec78390422c501022f2b541f03edd6a6e1b52ad3e4d8",
+      "size_bytes": 15944
+    },
+    {
+      "name": "PILOTS.md",
+      "sha256": "729e49450fa3643229f62e734f32cea0c85af878bacc8fca1ad200ba1faf162a",
+      "size_bytes": 11664
+    },
+    {
+      "name": "VERIFICATION.md",
+      "sha256": "9b34768a56559940b3af88a36aaf81bc78d97f36892ffd445ab7df79950b4a12",
+      "size_bytes": 12157
+    }
+  ],
+  "schema_version": 1
+}

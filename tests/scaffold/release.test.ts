@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, readdir, rm, readFile } from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { pipeline } from 'node:stream/promises';
+import yauzl from 'yauzl';
+import { createHash } from 'node:crypto';
+
+test('release archive runs offline outside the source checkout with bundled runtime dependencies', async () => {
+  const temp=await mkdtemp(join(tmpdir(),'kit-offline-'));
+  try {
+    const r=spawnSync(process.execPath,['scripts/release.mjs','--skip-build','--out',join(temp,'release')],{encoding:'utf8'});
+    assert.equal(r.status,0,r.stderr);
+    const name=(await readdir(join(temp,'release'))).find(n=>n.endsWith('.zip'))!;
+    const archive=join(temp,'release',name);
+    const checksum=(await readFile(`${archive}.sha256`,'utf8')).split(' ')[0];
+    assert.equal(createHash('sha256').update(await readFile(archive)).digest('hex'),checksum);
+    const unpack=join(temp,'offline');await mkdir(unpack);
+    await new Promise<void>((resolve,reject)=>yauzl.open(archive,{lazyEntries:true},(error,zip)=>{
+      if(error||!zip){reject(error);return;}
+      zip.on('error',reject);zip.on('end',resolve);
+      zip.on('entry',(entry:yauzl.Entry)=>{
+        (async()=>{
+          assert.ok(!entry.fileName.includes('..')&&!entry.fileName.startsWith('/'));
+          const dest=join(unpack,entry.fileName);await mkdir(dirname(dest),{recursive:true});
+          await new Promise<void>((done,fail)=>zip.openReadStream(entry,(err,stream)=>{
+            if(err||!stream){fail(err);return;}
+            pipeline(stream,createWriteStream(dest,{flags:'wx'})).then(()=>done(),fail);
+          }));zip.readEntry();
+        })().catch(reject);
+      });zip.readEntry();
+    }));
+    const smoke=spawnSync(process.execPath,[join(unpack,'dist/src/cli.js'),'--help'],{cwd:unpack,encoding:'utf8',env:{PATH:'',HOME:temp,USERPROFILE:temp}});
+    assert.equal(smoke.status,0,smoke.stderr);assert.match(smoke.stdout,/Contribute recorded/);
+  } finally {await rm(temp,{recursive:true,force:true});}
+});

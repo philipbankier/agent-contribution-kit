@@ -1,0 +1,10 @@
+node_modules/
+dist/
+releases/
+.unlazy/
+.contribute/
+.env
+.env.*
+playwright-report/
+test-results/
+*.tsbuildinfo
