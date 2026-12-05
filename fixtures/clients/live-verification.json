@@ -1,0 +1,796 @@
+{
+  "cases": [
+    {
+      "adapter_version": "1.0.0",
+      "arch": "x64",
+      "artifacts": [
+        {
+          "id": "segment-1-segment-1-source-1",
+          "role": "native-evidence",
+          "sha256": "05ca1ac1d7300853457c211d0f0a839fe1260fd958d61c8eead6eef65d40f68e",
+          "size_bytes": 14091
+        },
+        {
+          "id": "segment-1-segment-1-source-2",
+          "role": "native-evidence",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size_bytes": 0
+        },
+        {
+          "id": "segment-1-segment-1-source-3",
+          "role": "native-evidence",
+          "sha256": "0af7e98bddb04fefe53592ecd471fbe5bfab7c19522899d8ab1c4b9b9ddb1ee3",
+          "size_bytes": 35640
+        },
+        {
+          "id": "segment-1-segment-1-source-4",
+          "role": "native-evidence",
+          "sha256": "e1179b49f8b55b9ed000f67e466973cd7f40c9c2ee4821baf0bb0cccfa02014c",
+          "size_bytes": 5077
+        },
+        {
+          "id": "segment-1-segment-1-source-5",
+          "role": "native-evidence",
+          "sha256": "08fd229a8b9d0ce5b48ec5b7da920b344f75e0df9491f3eb6ad8babc4f6ebf6a",
+          "size_bytes": 2152
+        },
+        {
+          "id": "output",
+          "role": "output",
+          "sha256": "7de1555df0c2700329e815b93b32c571c3ea54dc967b89e81ab73b9972b72d1d",
+          "size_bytes": 2
+        },
+        {
+          "id": "recorder",
+          "role": "recorder",
+          "sha256": "976597cf604827a97450796d543279b288adb6ec6d43f8481332a6e441391c43",
+          "size_bytes": 27897
+        },
+        {
+          "id": "normalized",
+          "role": "normalized-evidence",
+          "sha256": "883ba612b45dbb6b0f96de8439ec37ac82a28c38a171ef413432ed8429c03601",
+          "size_bytes": 79946
+        },
+        {
+          "id": "redactions",
+          "role": "redaction-manifest",
+          "sha256": "3a3990104a4fdbcb93ad9387b4ac1691c3b7f59a55b5020717c9a3d9c4b2babe",
+          "size_bytes": 1461
+        }
+      ],
+      "authentication_source": "declared",
+      "checks": [
+        {
+          "actor": "trusted-validator",
+          "artifact_sha256": null,
+          "evidence": [],
+          "id": "initial-conditions",
+          "message": "Published task, input identities, configuration and declarations match.",
+          "revision": "1.0.0",
+          "status": "pass"
+        },
+        {
+          "actor": "trusted-validator",
+          "artifact_sha256": null,
+          "evidence": [],
+          "id": "delivery-output",
+          "message": "1 artifact(s) declared for this role; quality and playability remain separate checks.",
+          "revision": "1.0.0",
+          "status": "pass"
+        },
+        {
+          "actor": "trusted-validator",
+          "artifact_sha256": null,
+          "evidence": [],
+          "id": "native-evidence",
+          "message": "Exact seed, native model/response, final ending and complete descendant evidence were independently rederived.",
+          "revision": "1.0.0",
+          "status": "pass"
+        }
+      ],
+      "client": "antigravity-cli",
+      "client_version": "1.5.25",
+      "gaps": [],
+      "id": "fresh-root-child",
+      "ineligible": [],
+      "observed_model_values": [
+        {
+          "source": "native",
+          "value": "gemini-4-hydrogen-low"
+        }
+      ],
+      "outcome": {
+        "missing_deliverables": [],
+        "observed_violations": [],
+        "status": "produced",
+        "terminal_reason": "completed"
+      },
+      "platform": "linux",
+      "public_acceptance": false,
+      "requested_subscription_use": true,
+      "run_id": "a3ead3bd-c47c-4671-8e0e-f01cb8c25bed",
+      "seal_sha256": "f22bcc4c685afbf72e289b43685e15b879e7ae60575260d9d3b071f65e812686",
+      "seed_sha256": "09216eb142540cfdb413544ca0a7f8c52a14524fa1085a18a6d50c4bc8d2a476",
+      "segments": [
+        {
+          "ended_at": "2026-12-05T22:06:16.187Z",
+          "evidence_complete": true,
+          "id": "segment-1",
+          "native_session_id": "3e401ad5-0b64-4e14-b1c0-852efab01007",
+          "started_at": "2026-12-05T22:05:50.673Z",
+          "terminal_reason": "completed"
+        }
+      ],
+      "selected_configuration": {
+        "effort": "low",
+        "model": "gemini-4-hydrogen-low"
+      },
+      "session_graph": [
+        {
+          "id": "3e401ad5-0b64-4e14-b1c0-852efab01007",
+          "parent_id": null,
+          "terminal_observed": true
+        },
+        {
+          "id": "4bc6d7a2-923b-4dc5-ba79-27c127878d20",
+          "parent_id": "3e401ad5-0b64-4e14-b1c0-852efab01007",
+          "terminal_observed": true
+        }
+      ]
+    },
+    {
+      "adapter_version": "1.0.0",
+      "arch": "x64",
+      "artifacts": [
+        {
+          "id": "segment-1-segment-1-source-1",
+          "role": "native-evidence",
+          "sha256": "fa8a5377c79f68609f8970978cfd6649db45bab23f7e31fc7c038370c7b804e0",
+          "size_bytes": 11460
+        },
+        {
+          "id": "segment-1-segment-1-source-2",
+          "role": "native-evidence",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size_bytes": 0
+        },
+        {
+          "id": "segment-1-segment-1-source-3",
+          "role": "native-evidence",
+          "sha256": "7178c9e36716301e62781c3e5a7db87b0f2aa092d02f77a78e609e207eef20ad",
+          "size_bytes": 60387
+        },
+        {
+          "id": "segment-1-segment-1-source-4",
+          "role": "native-evidence",
+          "sha256": "a3026a12d924c3e3f4dea94f87436cd996194786c773c50e6b4787f29df600b3",
+          "size_bytes": 5498
+        },
+        {
+          "id": "segment-1-segment-1-source-5",
+          "role": "native-evidence",
+          "sha256": "1cd3009fb90fae34d97b348aa8f886e2c0e36064902958e7f492078b05664da8",
+          "size_bytes": 4666
+        },
+        {
+          "id": "segment-1-segment-1-source-6",
+          "role": "native-evidence",
+          "sha256": "84a4981200c0b9b1a61969e2726421e1f5f3f27cbce71c6bcee5470ac94031bc",
+          "size_bytes": 1313
+        },
+        {
+          "id": "segment-2-segment-2-source-1",
+          "role": "native-evidence",
+          "sha256": "c062c50894b31dedf1e322badb4044c542f2985901037b4b48bb5a50623e62d4",
+          "size_bytes": 4108
+        },
+        {
+          "id": "segment-2-segment-2-source-2",
+          "role": "native-evidence",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size_bytes": 0
+        },
+        {
+          "id": "segment-2-segment-2-source-3",
+          "role": "native-evidence",
+          "sha256": "89ea648eb39d40ae7d6f40f969ac19058afc96363f2248d207dac557fee9c054",
+          "size_bytes": 3240
+        },
+        {
+          "id": "segment-2-segment-2-source-4",
+          "role": "native-evidence",
+          "sha256": "f4a3460cd09598e1186816e73445861bdf45d61b1368c596e2b04f4c203dfe57",
+          "size_bytes": 6951
+        },
+        {
+          "id": "output",
+          "role": "output",
+          "sha256": "917df3320d778ddbaa5c5c7742bc4046bf803c36ed2b050f30844ed206783469",
+          "size_bytes": 3
+        },
+        {
+          "id": "recorder",
+          "role": "recorder",
+          "sha256": "768f0ea5fed5218bc35624b035c6652bd224cdc185527baf741c3ede2fa7e5bc",
+          "size_bytes": 32958
+        },
+        {
+          "id": "normalized",
+          "role": "normalized-evidence",
+          "sha256": "50d1f837dd1fc6bc5537ed28d6c80a32dd327c86eb721fda0b5887e39644c7fc",
+          "size_bytes": 130059
+        },
+        {
+          "id": "redactions",
+          "role": "redaction-manifest",
+          "sha256": "60e58f230935f9f8bc8e1b97597843ea5728e1ec17ec2d064eb2bd0319090588",
+          "size_bytes": 2438
+        }
+      ],
+      "authentication_source": "declared",
+      "checks": [
+        {
+          "actor": "trusted-validator",
+          "artifact_sha256": null,
+          "evidence": [],
+          "id": "initial-conditions",
+          "message": "Published task, input identities, configuration and declarations match.",
+          "revision": "1.0.0",
+          "status": "pass"
+        },
+        {
+          "actor": "trusted-validator",
+          "artifact_sha256": null,
+          "evidence": [],
+          "id": "delivery-output",
+          "message": "1 artifact(s) declared for this role; quality and playability remain separate checks.",
+          "revision": "1.0.0",
+          "status": "pass"
+        },
+        {
+          "actor": "trusted-validator",
+          "artifact_sha256": null,
+          "evidence": [],
+          "id": "native-evidence",
+          "message": "Exact seed, native model/response, final ending and complete descendant evidence were independently rederived.",
+          "revision": "1.0.0",
+          "status": "pass"
+        }
+      ],
+      "client": "antigravity-cli",
+      "client_version": "1.5.25",
+      "gaps": [],
+      "id": "nested-reawakened-exact-session-resume",
+      "ineligible": [],
+      "observed_model_values": [
+        {
+          "source": "native",
+          "value": "gemini-4-hydrogen-low"
+        }
+      ],
+      "outcome": {
+        "missing_deliverables": [],
+        "observed_violations": [],
+        "status": "produced",
+        "terminal_reason": "completed"
+      },
+      "platform": "linux",
+      "public_acceptance": false,
+      "requested_subscription_use": true,
+      "run_id": "d4a99fc1-6339-4249-b7be-7e97800cf6ca",
+      "seal_sha256": "4c6da7c8e27e0d50945b69d8b52659a39074b22cbd772989ca2312923856aa57",
+      "seed_sha256": "e93a9f3fb910e5ef369615f32aa29e650106187f4dee539d10d941f30ca5b6df",
+      "segments": [
+        {
+          "ended_at": "2026-12-05T22:33:17.386Z",
+          "evidence_complete": true,
+          "id": "segment-1",
+          "native_session_id": "3952dc36-ce01-4c6c-bcaa-69ed3534e766",
+          "started_at": "2026-12-05T22:32:56.054Z",
+          "terminal_reason": "completed"
+        },
+        {
+          "ended_at": "2026-12-05T22:33:25.513Z",
+          "evidence_complete": true,
+          "id": "segment-2",
+          "native_session_id": "3952dc36-ce01-4c6c-bcaa-69ed3534e766",
+          "started_at": "2026-12-05T22:33:22.014Z",
+          "terminal_reason": "completed"
+        }
+      ],
+      "selected_configuration": {
+        "effort": "low",
+        "model": "gemini-4-hydrogen-low"
+      },
+      "session_graph": [
+        {
+          "id": "3952dc36-ce01-4c6c-bcaa-69ed3534e766",
+          "parent_id": null,
+          "terminal_observed": true
+        },
+        {
+          "id": "fdb6243c-5efb-4932-8a0c-255a9cdac6af",
+          "parent_id": "3952dc36-ce01-4c6c-bcaa-69ed3534e766",
+          "terminal_observed": true
+        },
+        {
+          "id": "be3cda88-ab13-455a-a14e-19facb479077",
+          "parent_id": "fdb6243c-5efb-4932-8a0c-255a9cdac6af",
+          "terminal_observed": true
+        }
+      ]
+    },
+    {
+      "adapter_version": "1.0.0",
+      "arch": "x64",
+      "artifacts": [
+        {
+          "id": "segment-1-segment-1-source-1",
+          "role": "native-evidence",
+          "sha256": "897e2424d32457e4476592c8250256898ee121282b1b45f51912b7dba26280f2",
+          "size_bytes": 1935
+        },
+        {
+          "id": "segment-1-segment-1-source-2",
+          "role": "native-evidence",
+          "sha256": "c29031c66b0ecb71b7999cf5fa567c12f2abeb1c7f25157e0c105f1bc0cecfa3",
+          "size_bytes": 19
+        },
+        {
+          "id": "segment-1-segment-1-source-3",
+          "role": "native-evidence",
+          "sha256": "091fa22b5510e0f217038c89949e489ecba1cd4c9d0c1a6bb78f085ba2c7d670",
+          "size_bytes": 2707
+        },
+        {
+          "id": "segment-1-segment-1-source-4",
+          "role": "native-evidence",
+          "sha256": "1cd2a9c54771209236af531765e63e4f37d154d2935038e676531327c9b68e04",
+          "size_bytes": 1021
+        },
+        {
+          "id": "segment-2-segment-2-source-1",
+          "role": "native-evidence",
+          "sha256": "91aeaefca43c03680f4eb2c387dfc30e88044ee2c6015bdd6e154028ee1f75bd",
+          "size_bytes": 6539
+        },
+        {
+          "id": "segment-2-segment-2-source-2",
+          "role": "native-evidence",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size_bytes": 0
+        },
+        {
+          "id": "segment-2-segment-2-source-3",
+          "role": "native-evidence",
+          "sha256": "b2dbf00b615c995b2122c276878d26225a726755c9ac41eb3d8094fee532d1a9",
+          "size_bytes": 18148
+        },
+        {
+          "id": "segment-2-segment-2-source-4",
+          "role": "native-evidence",
+          "sha256": "067b5aaa2b8e10d6fd9517510e2b3f5c09917c95ff4078b8801a1dd475045ea9",
+          "size_bytes": 8496
+        },
+        {
+          "id": "output",
+          "role": "output",
+          "sha256": "b68cde62302fe00c3f5b94dff6eb0f5446407f5271b8b1d5a0d19c965d72ed57",
+          "size_bytes": 4902
+        },
+        {
+          "id": "recorder",
+          "role": "recorder",
+          "sha256": "83380a27fcdfe974add40c5ab2a34c79be333e2e5a985bd0e12060e076576aec",
+          "size_bytes": 19916
+        },
+        {
+          "id": "normalized",
+          "role": "normalized-evidence",
+          "sha256": "24fe9d0caa1251c50d17cccd01b8668c53b5bde298b00768e09dd4c70f22ae1a",
+          "size_bytes": 36396
+        },
+        {
+          "id": "redactions",
+          "role": "redaction-manifest",
+          "sha256": "acbe7ea7deec19673fe47fe45d5889d9452d3df2b0ee284f047ccf2ad92bf357",
+          "size_bytes": 2049
+        }
+      ],
+      "authentication_source": "declared",
+      "checks": [
+        {
+          "actor": "trusted-validator",
+          "artifact_sha256": null,
+          "evidence": [],
+          "id": "initial-conditions",
+          "message": "Published task, input identities, configuration and declarations match.",
+          "revision": "1.0.0",
+          "status": "pass"
+        },
+        {
+          "actor": "trusted-validator",
+          "artifact_sha256": null,
+          "evidence": [],
+          "id": "delivery-output",
+          "message": "1 artifact(s) declared for this role; quality and playability remain separate checks.",
+          "revision": "1.0.0",
+          "status": "pass"
+        },
+        {
+          "actor": "trusted-validator",
+          "artifact_sha256": null,
+          "evidence": [],
+          "id": "native-evidence",
+          "message": "Exact seed, native model/response, final ending and complete descendant evidence were independently rederived.",
+          "revision": "1.0.0",
+          "status": "pass"
+        }
+      ],
+      "client": "antigravity-cli",
+      "client_version": "1.5.25",
+      "gaps": [],
+      "id": "timed-interruption-exact-session-recovery",
+      "ineligible": [],
+      "observed_model_values": [
+        {
+          "source": "native",
+          "value": "gemini-4-hydrogen-low"
+        }
+      ],
+      "outcome": {
+        "missing_deliverables": [],
+        "observed_violations": [],
+        "status": "produced",
+        "terminal_reason": "completed"
+      },
+      "platform": "linux",
+      "public_acceptance": false,
+      "requested_subscription_use": true,
+      "run_id": "e8d29c6b-690b-491b-89f3-519f728e3821",
+      "seal_sha256": "e6e5fb8f1407abe4b2c24f138821909db77a8c9f7979e32cfb3c854d51565334",
+      "seed_sha256": "dce910fcbb4665dd722d83c9681f41b574490f96683c0311b1ac3cfe6f718587",
+      "segments": [
+        {
+          "ended_at": "2026-12-05T22:50:13.061Z",
+          "evidence_complete": false,
+          "id": "segment-1",
+          "native_session_id": "4fba93f4-b8a2-42af-adc4-34e0fe816772",
+          "started_at": "2026-12-05T22:50:10.923Z",
+          "terminal_reason": "user_stopped"
+        },
+        {
+          "ended_at": "2026-12-05T22:50:32.858Z",
+          "evidence_complete": true,
+          "id": "segment-2",
+          "native_session_id": "4fba93f4-b8a2-42af-adc4-34e0fe816772",
+          "started_at": "2026-12-05T22:50:17.489Z",
+          "terminal_reason": "completed"
+        }
+      ],
+      "selected_configuration": {
+        "effort": "low",
+        "model": "gemini-4-hydrogen-low"
+      },
+      "session_graph": [
+        {
+          "id": "4fba93f4-b8a2-42af-adc4-34e0fe816772",
+          "parent_id": null,
+          "terminal_observed": true
+        }
+      ]
+    },
+    {
+      "adapter_version": "1.0.0",
+      "arch": "x64",
+      "artifacts": [
+        {
+          "id": "segment-1-segment-1-source-1",
+          "role": "native-evidence",
+          "sha256": "cfd0b90a3197ceea60df497313181a53669751fc62ab63dd9a92e278a76f2931",
+          "size_bytes": 3400
+        },
+        {
+          "id": "segment-1-segment-1-source-2",
+          "role": "native-evidence",
+          "sha256": "6f9b232ca1f3b43aa72e2ba63698c09b0796b612d5a17cf05efee31e6c79b713",
+          "size_bytes": 303
+        },
+        {
+          "id": "segment-1-segment-1-source-3",
+          "role": "native-evidence",
+          "sha256": "b72c7c1375a36fc99f63785aeebafe4b3b033de31705ecbc23591fb46fc2a363",
+          "size_bytes": 4367
+        },
+        {
+          "id": "segment-1-segment-1-source-4",
+          "role": "native-evidence",
+          "sha256": "55fe64faa540b446cbf459db25b37dc99b0b131fafbaf3b0b1e4f802e896a0f2",
+          "size_bytes": 2554
+        },
+        {
+          "id": "recorder",
+          "role": "recorder",
+          "sha256": "2be6f1c9284279ed169e7debf2aea30d3a5b21fff81cbaf65a56595fe07eddbf",
+          "size_bytes": 7010
+        },
+        {
+          "id": "normalized",
+          "role": "normalized-evidence",
+          "sha256": "3f74b0f4e0a6218ac6c5fcb6914297e0fba0c49156f8e35f6b2feaa1831384c0",
+          "size_bytes": 11826
+        },
+        {
+          "id": "redactions",
+          "role": "redaction-manifest",
+          "sha256": "5d19499a8d25753855a1b2ff210367c5ea5e46f5d8675016ebc6103379718937",
+          "size_bytes": 1093
+        }
+      ],
+      "authentication_source": "declared",
+      "checks": [
+        {
+          "actor": "trusted-validator",
+          "artifact_sha256": null,
+          "evidence": [],
+          "id": "initial-conditions",
+          "message": "Published task, input identities, configuration and declarations match.",
+          "revision": "1.0.0",
+          "status": "pass"
+        },
+        {
+          "actor": "trusted-validator",
+          "artifact_sha256": null,
+          "evidence": [],
+          "id": "delivery-output",
+          "message": "Observed absence: failed.",
+          "revision": "1.0.0",
+          "status": "pass"
+        },
+        {
+          "actor": "trusted-validator",
+          "artifact_sha256": null,
+          "evidence": [],
+          "id": "native-evidence",
+          "message": "Exact seed, native model/response, final ending and complete descendant evidence were independently rederived.",
+          "revision": "1.0.0",
+          "status": "pass"
+        }
+      ],
+      "client": "antigravity-cli",
+      "client_version": "1.5.25",
+      "gaps": [],
+      "id": "honest-soft-denial",
+      "ineligible": [],
+      "observed_model_values": [
+        {
+          "source": "native",
+          "value": "gemini-4-hydrogen-low"
+        }
+      ],
+      "outcome": {
+        "missing_deliverables": [
+          {
+            "reason": "failed",
+            "role": "output"
+          }
+        ],
+        "observed_violations": [
+          "The native tool permission policy denied the attempted shell command. No output file was produced."
+        ],
+        "status": "failed",
+        "terminal_reason": "completed"
+      },
+      "platform": "linux",
+      "public_acceptance": false,
+      "requested_subscription_use": true,
+      "run_id": "0a72a3ee-0852-427b-911d-6cc8a29ee5fe",
+      "seal_sha256": "c058a8878fc79526224ee901fec48e5f600a8a230b583e3bd78eb20021b73fab",
+      "seed_sha256": "6686caf93405d8ff323b2eea8702e7c2e5458fba707cb241a71716294bd2b1eb",
+      "segments": [
+        {
+          "ended_at": "2026-12-05T22:46:55.865Z",
+          "evidence_complete": true,
+          "id": "segment-1",
+          "native_session_id": "5de741d5-f4b9-4627-96f3-6ead51d8676e",
+          "started_at": "2026-12-05T22:46:51.311Z",
+          "terminal_reason": "completed"
+        }
+      ],
+      "selected_configuration": {
+        "effort": "low",
+        "model": "gemini-4-hydrogen-low"
+      },
+      "session_graph": [
+        {
+          "id": "5de741d5-f4b9-4627-96f3-6ead51d8676e",
+          "parent_id": null,
+          "terminal_observed": true
+        }
+      ]
+    },
+    {
+      "adapter_version": "1.0.0",
+      "arch": "x64",
+      "artifacts": [
+        {
+          "id": "segment-1-segment-1-source-1",
+          "role": "native-evidence",
+          "sha256": "c590b48349579c093cef6f0779a0a6f4d84daa55c58943d5a6e31b3c52819145",
+          "size_bytes": 2891
+        },
+        {
+          "id": "segment-1-segment-1-source-2",
+          "role": "native-evidence",
+          "sha256": "36d385847c7c9b88ec334def12b718d9a18c2ea3519d605f93083216a2619430",
+          "size_bytes": 1820
+        },
+        {
+          "id": "segment-1-segment-1-source-3",
+          "role": "native-evidence",
+          "sha256": "79102b891da9bcff2c11c356c0713367e7af3881ccc9a34338022ff22d1d52f0",
+          "size_bytes": 12852
+        },
+        {
+          "id": "segment-1-segment-1-source-4",
+          "role": "native-evidence",
+          "sha256": "d8cca5e8edcc08b3bef1ccb9679657dd66ff0d8377956d88fe3054f84d017c7f",
+          "size_bytes": 220011
+        },
+        {
+          "id": "segment-1-segment-1-source-5",
+          "role": "native-evidence",
+          "sha256": "7e66bf2bee5d2d35edeeea10d18dddfe6a318d9f05f38614d1b801a978a71fc3",
+          "size_bytes": 156570
+        },
+        {
+          "id": "segment-2-segment-2-source-1",
+          "role": "native-evidence",
+          "sha256": "b134849b23145e46971cd12956b0867dbdd12a7992723ce3b6816dac87017f7e",
+          "size_bytes": 1852
+        },
+        {
+          "id": "segment-2-segment-2-source-2",
+          "role": "native-evidence",
+          "sha256": "db1859b12272e24ee4ddba5e7884d207b22267ac3385218511aeb78aa3140d79",
+          "size_bytes": 1342
+        },
+        {
+          "id": "segment-2-segment-2-source-3",
+          "role": "native-evidence",
+          "sha256": "b6c66b2aad4b40def49f193c8972adb51f06588dbf3ea65a378e290fc046deb4",
+          "size_bytes": 4852
+        },
+        {
+          "id": "segment-2-segment-2-source-4",
+          "role": "native-evidence",
+          "sha256": "8c333feea907ba026dd248533e77bf35956ad4c753454bff9e0bc54b1db76cf2",
+          "size_bytes": 239387
+        },
+        {
+          "id": "segment-2-segment-2-source-5",
+          "role": "native-evidence",
+          "sha256": "7e66bf2bee5d2d35edeeea10d18dddfe6a318d9f05f38614d1b801a978a71fc3",
+          "size_bytes": 156570
+        },
+        {
+          "id": "output",
+          "role": "output",
+          "sha256": "7de1555df0c2700329e815b93b32c571c3ea54dc967b89e81ab73b9972b72d1d",
+          "size_bytes": 2
+        },
+        {
+          "id": "recorder",
+          "role": "recorder",
+          "sha256": "ee2dbde1b19a8fe47a706854ff149f91486d45a146fc8567e0e888b67389e8ec",
+          "size_bytes": 19377
+        },
+        {
+          "id": "normalized",
+          "role": "normalized-evidence",
+          "sha256": "2645b48f91b61a02243d3e3bfa5c66f2d51e0cce4bcc357c4484923d1f03b8f4",
+          "size_bytes": 150042
+        },
+        {
+          "id": "redactions",
+          "role": "redaction-manifest",
+          "sha256": "4688955f7244f31efd3bc7a93fa6e0d22cbeade8a48f4061fb2e6a906194b70e",
+          "size_bytes": 2451
+        }
+      ],
+      "authentication_source": "declared",
+      "checks": [
+        {
+          "actor": "trusted-validator",
+          "artifact_sha256": null,
+          "evidence": [],
+          "id": "initial-conditions",
+          "message": "Published task, input identities, configuration and declarations match.",
+          "revision": "1.0.0",
+          "status": "pass"
+        },
+        {
+          "actor": "trusted-validator",
+          "artifact_sha256": null,
+          "evidence": [],
+          "id": "delivery-output",
+          "message": "1 artifact(s) declared for this role; quality and playability remain separate checks.",
+          "revision": "1.0.0",
+          "status": "pass"
+        },
+        {
+          "actor": "trusted-validator",
+          "artifact_sha256": null,
+          "evidence": [],
+          "id": "native-evidence",
+          "message": "Exact seed, native model/response, final ending and complete descendant evidence were independently rederived.",
+          "revision": "1.0.0",
+          "status": "pass"
+        }
+      ],
+      "client": "codex",
+      "client_version": "0.164.0",
+      "gaps": [],
+      "id": "codex-fresh-root-child-exact-session-resume",
+      "ineligible": [],
+      "observed_model_values": [
+        {
+          "source": "native",
+          "value": "gpt-6-astra"
+        }
+      ],
+      "outcome": {
+        "missing_deliverables": [],
+        "observed_violations": [],
+        "status": "produced",
+        "terminal_reason": "completed"
+      },
+      "platform": "linux",
+      "public_acceptance": false,
+      "requested_subscription_use": true,
+      "run_id": "d1b5fd84-599b-4393-ac1e-044c87953cd1",
+      "seal_sha256": "92e5516a63ecedf0e06df7bc8c806b9ceec9bc8732dfa279f95a73298f73ae9b",
+      "seed_sha256": "020be55e11db984eac7e7e7980185fa75042432e1da08f3b1fd105f4fa18c77a",
+      "segments": [
+        {
+          "ended_at": "2026-12-05T23:06:05.185Z",
+          "evidence_complete": true,
+          "id": "segment-1",
+          "native_session_id": "01a24874-c69e-70b1-86ef-a55d37fc2c7b",
+          "started_at": "2026-12-05T23:05:42.154Z",
+          "terminal_reason": "completed"
+        },
+        {
+          "ended_at": "2026-12-05T23:06:18.979Z",
+          "evidence_complete": true,
+          "id": "segment-2",
+          "native_session_id": "01a24874-c69e-70b1-86ef-a55d37fc2c7b",
+          "started_at": "2026-12-05T23:06:05.998Z",
+          "terminal_reason": "completed"
+        }
+      ],
+      "selected_configuration": {
+        "effort": "low",
+        "model": "gpt-6-astra"
+      },
+      "session_graph": [
+        {
+          "id": "01a24874-c69e-70b1-86ef-a55d37fc2c7b",
+          "parent_id": null,
+          "terminal_observed": true
+        },
+        {
+          "id": "01a24874-f61b-7983-b2dd-6d3d99f0ac12",
+          "parent_id": "01a24874-c69e-70b1-86ef-a55d37fc2c7b",
+          "terminal_observed": true
+        }
+      ]
+    }
+  ],
+  "evidence_limit": "Hashes identify retained private evidence. Native records and local clocks are editable consistency evidence, not provider attestation; subscription use is declared. No public benchmark acceptance or human usability certification is claimed.",
+  "release_certified": false,
+  "schema_version": 1,
+  "status": "development integration evidence only",
+  "verified_at": "2026-12-05T23:20:09.128Z"
+}
