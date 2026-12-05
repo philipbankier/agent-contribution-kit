@@ -121,7 +121,9 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
         if (fact.transcript) { const paths = locators.get(actor) ?? new Set<string>(); paths.add(fact.transcript.replace(/\/transcript\.jsonl$/, '/transcript_full.jsonl')); locators.set(actor, paths); }
         const newWork = ['session_start', 'user_input', 'tool_call', 'assistant_output'].includes(fact.kind);
         if (actor === root && source.format.endsWith(':stream')) { if (newWork || fact.kind === 'context_change' || ['turn.failed', 'turn.started'].includes(fact.type) || fact.type === 'result' && !fact.terminal) { streamTerminal = false; streamTerminalReference = null; } if (fact.terminal) { streamTerminal = true; streamTerminalReference = { artifact_sha256: source.sha256, record_ordinal: line.ordinal, json_pointer: '' }; } }
-        if (actor !== root) { if (newWork) owner.terminal_observed = false; if (fact.terminal) owner.terminal_observed = true; }
+        const codexChildWork = submission.harness.client === 'codex' && source.format.endsWith(':transcript') &&
+          (['tool_result', 'agent_spawn', 'context_change'].includes(fact.kind) || fact.type === 'event_msg:task_started');
+        if (actor !== root) { if (newWork || codexChildWork) owner.terminal_observed = false; if (fact.terminal) owner.terminal_observed = true; }
         if (fact.spawnCall) pending.set(fact.spawnCall, actor); for (const call of fact.spawnCalls) pending.set(call, actor);
         const links = [...fact.children, ...(fact.child ? [{ id: fact.child, transcript: fact.childTranscript }] : [])];
         const parent = fact.resultCall ? pending.get(fact.resultCall) : actor;
@@ -139,7 +141,14 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
     if (!hookCount) gap('hooks-not-observed', root);
     sessions.get(root)!.terminal_observed = streamTerminal;
     for (const [alias, id] of aliases) if (sessions.has(alias) && sessions.has(id)) { const original = sessions.get(alias)!, target = sessions.get(id)!; if (original.parent_id === target.parent_id) sessions.delete(alias); else gap('session-alias-conflict', alias); }
-    for (const [id, stopped] of lastChildHook) { const value = sessions.get(aliases.get(id) ?? id); if (value) value.terminal_observed = stopped; }
+    // Codex transcripts contain native task boundaries. A Stop hook cannot
+    // overrule later own work in that full trace; a later Start still blocks.
+    // Antigravity's full transcript has no corresponding terminal record, so
+    // its independently checked idle Stop hook remains the closure evidence.
+    for (const [id, stopped] of lastChildHook) {
+      const value = sessions.get(aliases.get(id) ?? id);
+      if (value && (!stopped || submission.harness.client !== 'codex')) value.terminal_observed = stopped;
+    }
     for (const [id, value] of sessions) { if (!selected.some(source => source.owner === id && source.format.endsWith(':transcript') && source.complete)) gap('transcript-missing', id); if (!value.terminal_observed) gap('session-not-settled', id); }
     const spawnCounts = new Map<string, number>(); for (const parent of pending.values()) spawnCounts.set(parent, (spawnCounts.get(parent) ?? 0) + 1);
     if ([...spawnCounts].some(([parent, count]) => submission.harness.client !== 'claude-code' || [...sessions.values()].filter(item => item.parent_id === parent).length < count)) gap('unresolved-spawn', root);
