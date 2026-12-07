@@ -53,8 +53,8 @@ export function assertRecord<K extends RecordKind>(kind: K, value: unknown, opti
   if (!result.valid) throw new ContributeError(result.issues[0]!.code, 'The record does not satisfy its V1 contract.', 2, 'Correct the reported record fields and validate again.', { issues: result.issues });
 }
 /** Structural check for delivery components before provider IDs exist. Admission still validates the complete record. */
-export function assertDeliveryComponent(kind: 'rebuild' | 'improvementResult', value: unknown): void {
-  if (!['rebuild', 'improvementResult'].includes(kind)) throw new ContributeError('UNKNOWN_RECORD_COMPONENT', 'The delivery component is unsupported.', 2, 'Use a documented delivery component.');
+export function assertDeliveryComponent(kind: 'rebuild' | 'improvementResult' | 'reportedOutcome', value: unknown): void {
+  if (!['rebuild', 'improvementResult', 'reportedOutcome'].includes(kind)) throw new ContributeError('UNKNOWN_RECORD_COMPONENT', 'The delivery component is unsupported.', 2, 'Use a documented delivery component.');
   canonicalJson(value); getValidator('submission');
   const validator = ajv.getSchema(`${recordSchemas.submission.$id as string}#/$defs/${kind}`);
   if (!validator || !validator(value)) throw new ContributeError('DELIVERY_METADATA_INVALID', 'Delivery metadata does not satisfy its V1 structure.', 2, 'Correct the rebuild or improvement fields before uploading.');

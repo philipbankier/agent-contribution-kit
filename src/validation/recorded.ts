@@ -1,3 +1,4 @@
+import { verifyDerivedHistory } from '../derived/proof.js';
 import { DEFAULT_LIMITS, parseJsonStrict } from '../contracts/index.js';
 import type { NormalizedEvidenceV1, TerminationReason } from '../contracts/types.js';
 import { inspectRecorder } from '../core/recorder.js';
@@ -16,6 +17,9 @@ export async function verifyRecordedBoundaries(options: EvidenceOptions, records
   await hashFile(file.path, { expectedSha256: file.sha256, expectedSizeBytes: file.size_bytes, maxBytes: DEFAULT_LIMITS.native_export_bytes });
   const recorder = await inspectRecorder(file.path, submission.run_id, { includeNativeRecords: true, maxIndexedBytes: 64 * 1024 * 1024 });
   if (!recorder.complete || recorder.index_truncated) { missing('The external recorder has missing sequence, clock contradiction, truncation, or an unsupported index size.'); return; }
+  let derived: Awaited<ReturnType<typeof verifyDerivedHistory>> = null;
+  try { derived = await verifyDerivedHistory(options, recorder); }
+  catch { missing('The explicit derived evidence history is unsupported, altered or unproved.'); return; }
   const allowed = new Set(['completed', 'failed', 'refused', 'wall_time_limit', 'quota_exhausted', 'user_stopped', 'process_killed', 'recorder_failed', 'permission_denied', 'unknown']);
   const proof: RecorderLimitContext = { task, outcome: submission.outcome, execution_declaration: submission.execution_declaration, execution_declaration_sha256: submission.execution_declaration_sha256, segments: [] };
   const incompleteCollections = new Set<string>();
@@ -57,7 +61,7 @@ export async function verifyRecordedBoundaries(options: EvidenceOptions, records
     if (!collected || collected.seq !== segment.recorder_seq_end || collected.seq <= closed.seq || collected.payload.root_session_id !== segment.native_session_id || typeof collected.payload.complete !== 'boolean' || typeof collected.payload.required_gaps !== 'number' || !Number.isSafeInteger(collected.payload.required_gaps) || collected.payload.required_gaps < 0) invalid(`The native collection boundary is missing or contradictory in ${segment.id}.`);
     else {
       if (collected.payload.complete === false) incompleteCollections.add(segment.id);
-      if (collected.payload.required_gaps > native.gaps.filter(gap => gap.required).length) invalid(`The recorder reports additional native coverage loss not recoverable from the exported sources in ${segment.id}.`);
+      if (collected.payload.required_gaps > native.gaps.filter(gap => gap.required).length + (derived?.segment_id === segment.id && derived.collection_event_sha256 === collected.event_sha256 ? derived.resolved_parser_gaps : 0)) invalid(`The recorder reports additional native coverage loss not recoverable from the exported sources in ${segment.id}.`);
     }
     const nativeTerminal = native.observations.terminal !== null && native.sessions.find(session => session.id === native.root_session_id)?.terminal_observed;
     const claimedReason = segment.termination_reason, recordedReason = ended.payload.termination_reason;

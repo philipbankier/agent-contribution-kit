@@ -17,6 +17,7 @@ import { packageRun, readLocalPackage, validateLocalPackage, submitPackage, type
 import { GitHubClient, GitHubRestApi, githubCliToken } from './github/index.js';
 import { registerCreatorCommands } from './shared/creator-commands.js';
 import { registerWorkerCommand } from './shared/worker-command.js';
+import { registerDerivedCommands } from './shared/derived-commands.js';
 import { registerHandCommands } from './shared/hand-commands.js';
 
 const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
@@ -160,6 +161,7 @@ program.command('submit').description('Upload reviewed files to your fork and cr
 registerCreatorCommands(program, output);
 registerWorkerCommand(program, output);
 registerHandCommands(program, output);
+registerDerivedCommands(program, output);
 try { await program.parseAsync(process.argv); }
 catch (error) {
   const commanderCode = (error as { code?: string }).code;

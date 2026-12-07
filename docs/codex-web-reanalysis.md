@@ -1,40 +1,44 @@
-# Codex 0.164.0 web compatibility and proposed derived export
+# Codex 0.164.0 web evidence and immutable reanalysis
 
-Implemented interpretation: `codex-0.164.0-web-search-duplicate-id-v1` in `src/clients/codex-web.ts`. This is a native-only grammar for the observed duplicate `/item/id` web envelope. The global strict parser is unchanged. Both IDs and their original byte coordinates remain in the reproducible compatibility report; `/item/id` is deliberately absent from the internal value, so no ambiguous pointer can prove another claim.
+The supported native interpretation is `codex-0.164.0-web-search-duplicate-id-v1`. It handles only the observed duplicate `/item/id` web envelope. The global JSON parser stays strict. Both literal ID occurrences, byte coordinates and raw records are retained. Current root/turn hooks and an owning strict transcript must corroborate the complete started/completed pair and complete query/action/ordered results. Only the observed `openPage` → `open_page` and null-query omission conversions are allowed. Unknown shapes, additional duplicates, reused IDs, inherited/foreign context, altered results and incomplete pairs remain gaps.
 
-Only a complete started/completed pair inside the sole active root stream turn can qualify. The strict owning transcript must name the pinned client version, selected root, current prompt and turn, with the owner's context marker. Matching current-root prompt/model-request hooks are required. The completed web item must match the complete query, action and ordered results. Completed actions are restricted to the observed exact search keys (stream `type,queries`; transcript additionally `query:null`) and open-page keys (`type,url`). Only `openPage` → `open_page` and search's explicitly null action query omitted by the stream are converted. Unknown shapes, unfinished pairs, duplicate/reused IDs, inherited/foreign context, altered content and other duplicate keys remain parse gaps. Descendant and multi-turn stream compatibility are outside this interpretation. The compatibility index is bounded to 2,048 candidate records and 64 MiB of combined candidate/witness content; exceeding either retains the parse gap.
+New adapter 1.1.0 trials can use ordinary seal, export and package commands. The exporter independently corroborates raw web records before inspecting the special envelope; it scans both IDs and every nested value for secrets. Original supported lines remain byte-for-byte unchanged. A privacy edit to a compatibility source rejects that export. Ordinary unknown/malformed records remain unexportable. No provider attestation is claimed.
 
-`corroborateCodexWeb(sources, root, historicalClientVersion, limits)` rederives that report from hash-checked raw sources. `interpretCapturedCodexInventory(inventory, limits)` returns a new inventory and resolves only a wholly reparsed stream's recognized collector finding. `normalizeEvidence` records a fixed-size report digest and pair count. Admission independently reruns the raw-source interpretation; it never trusts the donor's annotation. These functions do not establish a task outcome or provider attestation.
+## Historical reanalysis
 
-Private diagnostic command:
+`reanalyze` supports a stopped, unsealed, single-root, single-segment Codex 0.164.0 / adapter 1.0.0 capture with a null original outcome, an exact bound historical parser finding, and a recorder-proved wall-time limit. It creates a distinct private `VerifiedDerivedEvidenceView`, never a relocated `RunState`.
 
-```text
-node scripts/reanalyze-codex-web.mjs ORIGINAL_RUN FRESH_PRIVATE_OUTPUT
+```sh
+node /absolute/kit/dist/src/cli.js reanalyze \
+  --source-run '/absolute/original run' \
+  --out '/absolute/new private analysis' \
+  --outcome '/absolute/reviewed-limit-outcome.json' \
+  --artifacts '/absolute/original-output-selection.json'
+node /absolute/kit/dist/src/cli.js inspect-analysis --analysis '/absolute/new private analysis'
+node /absolute/kit/dist/src/cli.js package-derived \
+  --analysis '/absolute/new private analysis' \
+  --out '/absolute/new package' --reviewed
+node /absolute/kit/dist/src/cli.js check-derived-package --package '/absolute/new package'
 ```
 
-This reads the original identity-bound run and copied sources. It binds the original normalized bytes to the recorder's `normalized_sha256` and exact old gap count, verifies originals again, and writes only the fresh external directory: `historical-normalized.json`, `derived-normalized.json`, and `analysis.json`. It preserves historical client/adapter versions, original outcome declaration and process limit. It does not call `sealRun`, `setRunOutcome`, package/export APIs, or any model. Its result is **not publishable**. Ordinary evidence export also remains strict and will refuse these raw duplicate records until the reviewed export integration below is implemented.
+The outcome JSON uses the existing reported-outcome structure, with `status: "limit_reached"`, `terminal_reason: "wall_time_limit"`, truthful missing-deliverable reasons and observed violations. The artifact JSON is an array of `{ "id", "role", "path" }` entries; each path is relative to the original workspace. Original outputs are copied without repairs, including poor or zero-byte outputs. Auxiliary original files may use a distinct role; they do not satisfy an unrelated task deliverable. A separate `--project /absolute/project.json` can select a reviewed destination that retains this exact task revision. Rebuild metadata can be supplied with `--metadata`.
 
-## Proposed contract — review required before implementation
+Nothing in these commands starts or resumes inference, changes an original outcome, seals the old run, or uploads files. All snapshots, export records, chunks and later transport journals live outside the original run and workspace. Existing lifecycle commands reject the derived directory. Source mutation, a changed installed analysis implementation, or modified snapshots requires investigation and a fresh reviewed analysis; package reopen never silently repairs it.
 
-Use an explicit `codex-web-reanalysis-v1` artifact, rather than weakening recorder reconciliation or rewriting old normalized indexes. Required content:
+## What admission verifies
 
-1. Same run ID, task/seed/execution-declaration digests, source artifact hashes, source record counts and original recorder hash. Historical execution client/adapter versions remain unchanged; a separate analysis implementation ID and code digest identify the new interpretation.
-2. Exact old normalized artifact bytes/hash, original inventory hash, and collection-event sequence/hash. The event must bind `normalized_sha256`, `required_gaps`, root and `complete:false` to those old bytes. No generic “resolved gaps” input is trusted.
-3. New normalized hash and reproducible compatibility report hash. The full report retains each pair's two IDs, both raw stream record hashes/ordinals/offsets and ID occurrence coordinates, strict transcript completion and current prompt/request-hook references.
-4. Explicit separately declared outcome and output inventory. For the observed hand case, `limit_reached / wall_time_limit` is the only proposed outcome; missing GLB, MP4 and scorecard remain missing. The original outcome is currently null and must not be represented as an earlier declaration.
+The public `derived-analysis` proof and exact `historical-normalized` artifact preserve the historical adapter, null outcome, normalized SHA, original collection sequence/hash, `complete:false`, source identities and original recorder SHA. The later reported outcome is separate. The installed analysis JavaScript inventory has a distinct implementation digest; it does not replace the historical execution version.
 
-Independent admission would load the historical bytes, verify the original recorder binding, then rerun the new interpretation. It may resolve only the original `native-parse-gap` for the one wholly reparsed source and the exact `normalization-gap` findings generated by its recognized raw ordinals. For the retained hand case this is exactly seven parser findings, leaving the root `session-not-settled`. An extra historical gap, count/hash mismatch, changed source, failed pair, changed owner/turn, missing corroboration or privacy-modified required record must reject. Root absence requires the existing independent recorder-limit proof; compatibility cannot invent natural completion or settle a descendant.
+The validator independently reopens the historical artifact, checks its SHA against the unchanged recorder event, and reproduces every strict-parser failure from retained raw sources. For bounded N complete corroborated pairs, only the exact 2N normalization gaps plus the single known collector summary can resolve. The complete historical gap multiset must match; equal-count different findings, extra gaps, changed sources, unsupported versions and redacted witnesses fail. The remaining root terminal absence requires the existing independent recorder-limit checks. No natural completion or successful artifact delivery is invented.
 
-Suggested interfaces after review:
+`private_inventory_sha256` is explicitly labeled `inventory_assurance: "private-source-binding-only"`. Local reopens verify that digest against the original private inventory. It is declared provenance in the public proof, not independently verified admission evidence: the recorder did not bind that inventory digest. Private absolute inventory paths are not exported. Public gap verification relies on the recorder-bound historical normalized bytes and raw sources.
 
-```ts
-reanalyzeCapturedRun({ runDirectory, outputDirectory, reportedOutcome }): Promise<VerifiedDerivedEvidenceView>
-exportDerivedEvidence({ analysisDirectory, outputDirectory, reviewed, redactions }): Promise<DerivedEvidenceExport>
-packageDerivedEvidence({ analysisDirectory, exportDirectory, packageDirectory, project }): Promise<DerivedLocalPackage>
-```
+This first profile requires unchanged evidence. Explicit redaction rules, detected secrets, or ambiguous duplicate-ID pointer requests revoke export; they cannot turn duplicate-key JSON into a last-value replacement. Human review must also cover contextual private information that automated secret detection cannot identify. Missing task deliverables and limited/poor outcomes stay visible.
 
-`VerifiedDerivedEvidenceView` must be a distinct discriminator, not a relocated or editable `RunState`. It has no launch/resume/stop methods or controller credentials. Existing lifecycle APIs must reject its directory. Shared export code can consume verified immutable files, but its derived journal lives outside the original run. Package/read/submit paths must independently reopen and verify this view, not route it through ordinary seal-state assumptions. Reusing the same run ID prevents duplicate credit; immutable original source/recorder/identity bindings and no lifecycle calls establish that this analysis concerns the same recorded attempt.
+With four native sources, a selected set of M original outputs produces M + 9 public artifacts (four native files, recorder, historical normalized, derived normalized, proof and redaction manifest). The original count/byte/part ceilings still apply. Operator observations written after the trial are not original model outputs. Keep their original JSON private and record any later creator evaluation separately, tied to accepted artifact digests. Observation hashes in evaluation extensions are declared operator provenance, not receipt-covered canonical artifacts or independently verified admission proof.
 
-Privacy export must inspect both ID occurrences and all nested values. An ambiguous `/item/id` rule must fail closed. Unchanged supported records keep their original bytes. Any modified record needed for pairing, owner/turn/seed corroboration or historical-gap proof revokes the compatibility resolution; it cannot be JSON-stringified into a last-wins replacement. Ordinary artifact/output bytes remain unedited. Public task registration and destination review remain separate from interpretation.
+## Explicit publication and limits
 
-Required unimplemented tests: immutable read-only source snapshot/export; original execution identity unchanged; derived directory cannot launch/resume; historical collection hash/count/extra-gap negatives; missing/changed raw evidence; redaction revocation; same-run limited outcome; independent admission of the derived package; current Windows/macOS/Linux fixture checks. **Publishable derived export is still an unmet completion obligation.** The private diagnostic and decoder do not close it.
+After review, `submit-derived --package '/absolute/new package' --publish-reviewed-files` uses the normal fork transport and the original run ID/one-PR convention. Retry state stays in the derived package and never restarts inference. `check-package` / ordinary `submit` deliberately do not accept a derived package. Creator-side admission must use the same reviewed analysis implementation before it can verify this proof.
+
+Reusing the same run ID prevents duplicate credit. Immutable source/recorder bindings and the absence of lifecycle execution establish that this is a later analysis of the same attempt. Local consistency evidence is not cryptographic provider attestation. Synthetic tests do not certify actual hand media, task quality, external clients or public acceptance. An actual historical run must be reanalyzed and separately reviewed before publication; this implementation does not rewrite any existing public release or historical report.

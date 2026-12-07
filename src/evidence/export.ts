@@ -1,3 +1,5 @@
+import { corroborateCodexWeb, readCodexWebSource, decodeCodex164WebRecord } from '../clients/codex-web.js';
+import type { EvidenceSource } from '../core/client.js';
 import { mkdir, open, chmod } from 'node:fs/promises';
 import { join } from 'node:path';
 import { assertRecord, canonicalJson, DEFAULT_LIMITS, parseJsonStrict, parseRecord, recordDigest, sha256Bytes } from '../contracts/index.js';
@@ -50,12 +52,28 @@ function redact(value: JsonValue, pointer: string, ordinal: number, rules: Redac
   }
   return value;
 }
+/** Conservative privacy probe shared by immutable derived exports. It never returns cleaned secrets. */
+export function evidenceNeedsPrivacyChange(value: JsonValue, secretValues: string[] = []): boolean {
+  const changes: RedactionChange[] = [];
+  redact(value, '', 0, [], secretValues, () => true, changes, new Set());
+  return changes.length > 0;
+}
 /** Export only sealed selected-run files after an explicit review. It never scans a client history directory. */
 export async function exportEvidence(options: ExportOptions): Promise<EvidenceExport> {
   if (!options.reviewed) throw new ContributeError('EXPORT_REVIEW_REQUIRED', 'Review the selected files and redaction summary before export.', 3, 'Inspect the sealed bundle and confirm the export selection.');
   const run = await getRun(options.runDirectory); await verifyRunSeal(run);
   const normalizedFile = run.sealed_files.find(f => f.id === 'normalized'); if (!normalizedFile) throw new ContributeError('MISSING_EVIDENCE', 'The sealed bundle has no normalized index.', 6, 'Preserve the incomplete run.');
   const evidence = parseRecord('normalized-evidence', await readBounded(await resolveWithin(run.run_directory, normalizedFile.path), 16 * 1024 * 1024));
+  const nativeSources: EvidenceSource[] = [];
+  for (const source of evidence.sources.filter(s => s.format !== 'kit:recorder')) {
+    const file = run.sealed_files.find(f => f.id === source.artifact_id);
+    if (file) nativeSources.push({ ...source, path: await resolveWithin(run.run_directory, file.path) });
+  }
+  const webReports = new Map<string, Awaited<ReturnType<typeof corroborateCodexWeb>>>();
+  if (run.capabilities.client === 'codex') for (const segment of run.segments) {
+    const sources = nativeSources.filter(source => source.id.startsWith(`${segment.id}-`) && source.artifact_id.startsWith(`${segment.id}-`));
+    webReports.set(segment.id, await corroborateCodexWeb(sources, evidence.root_session_id, run.capabilities.version));
+  }
   const critical = criticalReferences(evidence), rules = options.rules ?? [], secrets = options.secretValues ?? [], matched = new Set<RedactionRule>();
   const prefixHashes = new Set<string>();
   const prefixProofs = evidence.extensions?.resumed_root_terminals;
@@ -70,10 +88,12 @@ export async function exportEvidence(options: ExportOptions): Promise<EvidenceEx
     const changes: RedactionChange[] = [], fileRules = rules.filter(r => r.artifact_id === file.id);
     if (file.role === 'native-evidence' || file.role === 'recorder') {
       const format = evidence.sources.find(s => s.artifact_id === file.id)?.format ?? '';
+      const segment = run.segments.find(s => file.id.startsWith(`${s.id}-`));
+      const web = segment ? webReports.get(segment.id) ?? null : null;
       const isStderr = format.endsWith(':stderr');
       const target = await open(destination, 'wx', 0o600);
       try {
-        for await (const item of readNdjson(source, { maxLineBytes: run.limits.ndjson_line_bytes, maxTotalBytes: run.limits.native_export_bytes, includeRaw: true })) {
+        for await (const item of readCodexWebSource(nativeSources.find(s => s.artifact_id === file.id) ?? { id: file.id, artifact_id: file.id, path: source, sha256: file.sha256, format, complete: true }, web, { maxLineBytes: run.limits.ndjson_line_bytes, maxTotalBytes: run.limits.native_export_bytes, includeRaw: true })) {
           if (isStderr) {
             if (!item.raw) throw new ContributeError('UNSAFE_EVIDENCE_EXPORT', 'Stderr cannot be safely inspected within the supported text bounds.', 6, 'Keep binary or oversized stderr private and disclose its evidence gap.');
             let text: string; try { text = new TextDecoder('utf-8', { fatal: true }).decode(item.raw); } catch { throw new ContributeError('UNSAFE_EVIDENCE_EXPORT', 'Stderr contains unsupported binary bytes.', 6, 'Keep this source private and disclose its evidence gap.'); }
@@ -83,9 +103,15 @@ export async function exportEvidence(options: ExportOptions): Promise<EvidenceEx
             continue;
           }
           if (item.kind === 'gap') throw new ContributeError('UNSAFE_EVIDENCE_EXPORT', 'A native source cannot be safely inspected for secrets within the supported parser bounds.', 6, 'Keep the original private and disclose the capture gap; do not truncate or publish it blindly.');
+          const protectedWeb = !!web?.pairs.length && ['codex:stream', 'codex:hooks', 'codex:transcript'].includes(format);
+          if (protectedWeb && web!.pairs.some(pair => [pair.started, pair.completed].some(ref => ref.artifact_sha256 === file.sha256 && ref.record_ordinal === item.ordinal))) {
+            const lossless = decodeCodex164WebRecord(item.raw!, run.capabilities.version, run.limits.ndjson_line_bytes);
+            if (evidenceNeedsPrivacyChange(lossless.id_occurrences.map(id => id.value), secrets)) throw new ContributeError('WEB_PROOF_REDACTION', 'Privacy review requires changing a duplicate ID witness.', 6, 'Keep this evidence private; its exact-byte compatibility proof is revoked.');
+          }
           const required = (pointer: string) => file.role === 'recorder' || prefixHashes.has(file.sha256) || critical.some(r => r.artifact_sha256 === file.sha256 && r.record_ordinal === item.ordinal && overlaps(r.json_pointer, pointer));
           const beforeChanges = changes.length;
           const cleaned = redact(item.value, '', item.ordinal, fileRules, secrets, required, changes, matched);
+          if (protectedWeb && changes.length !== beforeChanges) throw new ContributeError('WEB_PROOF_REDACTION', 'Privacy review requires changing a web compatibility source.', 6, 'Keep this evidence private; its exact-byte compatibility proof is revoked.');
           await target.writeFile(changes.length === beforeChanges ? item.raw! : `${JSON.stringify(cleaned)}\n`);
         }
         await target.sync();

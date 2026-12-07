@@ -73,7 +73,8 @@ export async function packageRun(options: { runDirectory: string; outputDirector
 function observed(normalized: NormalizedEvidenceV1, name: 'model' | 'effort'): Observation {
   return normalized.observations[name].find(observation => observation.evidence && normalized.events.some(event => event.actor_id === normalized.root_session_id && event.reference.artifact_sha256 === observation.evidence!.artifact_sha256 && event.reference.record_ordinal === observation.evidence!.record_ordinal)) ?? { value: null, source: 'unavailable', evidence: null };
 }
-export function submissionHeader(run: RunState, bundle: LocalPackage, contributor: string): Omit<SubmissionV1, 'artifacts'> {
+export type SubmissionExecution = Pick<RunState, 'outcome' | 'first_process_started_at' | 'segments' | 'run_id' | 'task' | 'task_sha256' | 'seed_sha256' | 'inputs' | 'workspace_snapshot' | 'execution_declaration' | 'execution_declaration_sha256' | 'capabilities' | 'configuration'>;
+export function submissionHeader(run: SubmissionExecution, bundle: Pick<LocalPackage, 'normalized' | 'metadata' | 'project'>, contributor: string): Omit<SubmissionV1, 'artifacts'> {
   if (!run.outcome || !run.first_process_started_at || run.segments.some(segment => !segment.native_session_id || !segment.started_at || !segment.ended_at || segment.recorder_seq_end === null)) throw new ContributeError('EXECUTION_INCOMPLETE', 'The run lacks a complete execution record.', 6, 'Preserve the incomplete trial and inspect recovery.');
   const evidence = bundle.normalized;
   return {
