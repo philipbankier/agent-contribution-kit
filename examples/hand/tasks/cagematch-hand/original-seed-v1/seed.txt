@@ -1,0 +1,35 @@
+Clone https://github.com/apekshik/anymachine and study PIPELINE.md plus the stilt and laptop experiments. Use that method (references first, one Blender 5 Python script, renders compared against the references, machine checks, 0–1 controls) to build the most convincing human hand you can.
+
+Make it anatomically real, not a cartoon rig:
+
+- All 27 bones (8 carpals, 5 metacarpals, 14 phalanges) as separate parts, with real adult proportions.
+
+- Correct joint types and range-of-motion limits. MCP knuckles flex and spread, PIP and DIP are hinges, the wrist flexes and deviates side to side.
+
+- A thumb with a true saddle joint at the base, so it can oppose and touch every fingertip.
+
+- Tendon-style coupling, so the last finger joint curls with the middle one the way real fingers do.
+
+- Skin that deforms cleanly at the knuckles and palm creases: no twisting, no collapsing.
+
+- Generate a close-up reference for each tricky mechanism (thumb base, knuckles, wrist) before you model it.
+
+Then make it do hard things:
+
+1. Open hand to a tight fist.
+
+2. Thumb touching each fingertip in turn.
+
+3. Precision pinch of a 5 mm sphere.
+
+4. Power grip around a 4 cm cylinder.
+
+5. Sign language A, B, C, L and Y.
+
+6. Piano chord: thumb, middle and pinky down, the others lifted.
+
+7. A coin rolling across the knuckles.
+
+Write checks that actually measure the result: no intersections in any pose, every joint within its limits, real fingertip contact in the pinch and opposition tests, and grip contact on the cylinder. When something fails, fix it and re-render rather than explaining it away. Keep iterating until the hand holds up or you've genuinely hit your limit.
+
+Put everything in ./cagematch-hand/: the build script, .blend, .glb, each pose rendered next to its reference, the check results, and SCORECARD.md. The scorecard should honestly say what works, what you simplified or faked, and exactly where you hit your limit.

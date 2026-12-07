@@ -1,0 +1,30 @@
+{
+  "description": "A small first contribution with no game, headset or downloaded assets. Local template; no live run is claimed.",
+  "id": "starter-example",
+  "kit_version": "0.1.0-dev.1",
+  "limits": {
+    "archive_entries": 100000,
+    "artifact_count": 128,
+    "artifact_total_bytes": 21474836480,
+    "contributor_note_bytes": 65536,
+    "expanded_bytes": 42949672960,
+    "native_export_bytes": 1073741824,
+    "ndjson_line_bytes": 16777216,
+    "part_count": 900,
+    "part_size_bytes": 268435456,
+    "submission_bytes": 1048576
+  },
+  "maintainers": [
+    "example"
+  ],
+  "publication": {
+    "blinding_policy": "unblinded",
+    "site_title": "Impossible desk sculpture"
+  },
+  "repository": "example/starter-benchmark",
+  "schema_version": 1,
+  "tasks": [
+    "tasks/impossible-sculpture/v1/task.json"
+  ],
+  "title": "Impossible desk sculpture contributions"
+}

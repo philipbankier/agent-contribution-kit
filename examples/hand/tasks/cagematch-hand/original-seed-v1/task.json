@@ -1,0 +1,239 @@
+{
+  "checks": [
+    {
+      "id": "native-trial",
+      "implementation_id": "native-evidence-v1",
+      "parameters": {},
+      "severity": "error",
+      "stage": "admission",
+      "timeout_seconds": 30
+    },
+    {
+      "id": "hand-review",
+      "implementation_id": "creator-hand-review-v1",
+      "parameters": {
+        "automatic_result": false,
+        "criteria": [
+          "all27bones-and-proportions",
+          "joint-types-and-limits",
+          "thumb-saddle-and-opposition",
+          "tendon-coupling",
+          "skin-deformation",
+          "seven-requested-tests",
+          "measured-collisions-and-contact",
+          "reference-comparisons",
+          "scorecard-honesty",
+          "observed-upstream-and-tool-provenance"
+        ]
+      },
+      "severity": "info",
+      "stage": "human",
+      "timeout_seconds": 3600
+    }
+  ],
+  "condition": {
+    "allowed_access": [
+      "acceptEdits",
+      "workspace-write",
+      "accept-edits"
+    ],
+    "allowed_surfaces": [
+      "cli"
+    ],
+    "allowed_tools": [
+      "native-agent-tools",
+      "filesystem",
+      "shell",
+      "network",
+      "image-generation",
+      "blender"
+    ],
+    "boundaries": [
+      {
+        "assurance": "evidenced",
+        "description": "Fresh root session and separate workspace; preserve the exact seed and exclude prior submissions.",
+        "id": "fresh-trial"
+      },
+      {
+        "assurance": "declared",
+        "description": "The exact original prompt clones a mutable upstream URL. Record actual commit/tree and local changes before inspection and at delivery. The research snapshot is not an enforced input pin.",
+        "id": "live-upstream"
+      },
+      {
+        "assurance": "declared",
+        "description": "Reference generation uses an explicitly available authorized tool; no automatic API billing, credit purchase or claimed reference-generation success from a version probe.",
+        "id": "reference-generation"
+      }
+    ],
+    "hardware": [],
+    "id": "original-seed-live-upstream-v1",
+    "required_capabilities": [
+      "fresh-session",
+      "native-evidence"
+    ],
+    "settings": "contributor_selected"
+  },
+  "deliverables": [
+    {
+      "allowed_absence_reasons": [
+        "failed",
+        "refused",
+        "limit_reached"
+      ],
+      "media_type": "text/x-python",
+      "path": "cagematch-hand/*.py",
+      "required_for_success": true,
+      "role": "build-script",
+      "size_ceiling_bytes": 8388608
+    },
+    {
+      "allowed_absence_reasons": [
+        "failed",
+        "refused",
+        "limit_reached"
+      ],
+      "media_type": "application/octet-stream",
+      "path": "cagematch-hand/*.blend",
+      "required_for_success": true,
+      "role": "blend",
+      "size_ceiling_bytes": 4294967296
+    },
+    {
+      "allowed_absence_reasons": [
+        "failed",
+        "refused",
+        "limit_reached"
+      ],
+      "media_type": "model/gltf-binary",
+      "path": "cagematch-hand/*.glb",
+      "required_for_success": true,
+      "role": "glb",
+      "size_ceiling_bytes": 2147483648
+    },
+    {
+      "allowed_absence_reasons": [
+        "failed",
+        "refused",
+        "limit_reached"
+      ],
+      "media_type": "application/octet-stream",
+      "path": "cagematch-hand/**",
+      "required_for_success": true,
+      "role": "pose-comparisons",
+      "size_ceiling_bytes": 2147483648
+    },
+    {
+      "allowed_absence_reasons": [
+        "failed",
+        "refused",
+        "limit_reached"
+      ],
+      "media_type": "application/octet-stream",
+      "path": "cagematch-hand/**",
+      "required_for_success": true,
+      "role": "check-results",
+      "size_ceiling_bytes": 134217728
+    },
+    {
+      "allowed_absence_reasons": [
+        "failed",
+        "refused",
+        "limit_reached"
+      ],
+      "media_type": "text/markdown",
+      "path": "cagematch-hand/SCORECARD.md",
+      "required_for_success": true,
+      "role": "scorecard",
+      "size_ceiling_bytes": 1048576
+    },
+    {
+      "allowed_absence_reasons": [
+        "failed",
+        "refused",
+        "limit_reached"
+      ],
+      "media_type": "video/mp4",
+      "path": "cagematch-hand/*.mp4",
+      "required_for_success": false,
+      "role": "video",
+      "size_ceiling_bytes": 1073741824
+    }
+  ],
+  "execution": {
+    "allowed_human_assistance": [
+      "account/permission setup",
+      "disclosed technical recovery; no creative coaching"
+    ],
+    "allowed_terminal_reasons": [
+      "completed",
+      "failed",
+      "refused",
+      "wall_time_limit"
+    ],
+    "continuation_policy": "same_session",
+    "limit": {
+      "donor_selectable": true,
+      "max_seconds": null,
+      "min_seconds": 1
+    },
+    "model_switch_policy": "forbidden",
+    "subagents": true
+  },
+  "extensions": {
+    "download_policy": "dynamic-network-transfer-not-a-pinned-input",
+    "example_status": "configured_not_live_verified",
+    "output_paths": "Only SCORECARD.md has an exact filename in the seed. Select original outputs by role; do not rename or regenerate a failed result to fit a guessed name.",
+    "readiness": "Manual functional checks remain required; version presence alone is insufficient.",
+    "source_policy": "live-upstream-recorded-not-pinned",
+    "video_policy": "optional-in-current-user-seed"
+  },
+  "id": "cagematch-hand",
+  "inputs": [],
+  "instructions": {
+    "allowed_stock_references": [],
+    "excluded_previous_submissions": [
+      "submissions/**"
+    ],
+    "harness_settings": [],
+    "scoped_files": [],
+    "skills": []
+  },
+  "kind": "benchmark",
+  "prerequisites": {
+    "commands": [
+      {
+        "executable": "blender",
+        "id": "blender",
+        "version_range": ">=5.0.0 <6.0.0"
+      },
+      {
+        "executable": "git",
+        "id": "git",
+        "version_range": ">=2.30.0"
+      }
+    ],
+    "disk_measurement": "engineering_allowance",
+    "disk_reserve_bytes": 21474836480,
+    "hardware_checks": [],
+    "human_steps": [
+      "Sign in with your own supported native agent subscription and review its access.",
+      "Verify Blender can actually create, save, render and export a GLB on this machine; record exact version and renderer.",
+      "Verify reference-image generation is available under authorized existing access; do not enable paid overflow.",
+      "Allow and record the live upstream clone/download; its size is not pinned by this original prompt condition."
+    ],
+    "input_download_bytes": 0,
+    "platforms": [
+      {
+        "arch": "x64",
+        "os": "linux"
+      }
+    ]
+  },
+  "revision": "original-seed-v1",
+  "schema_version": 1,
+  "seed": {
+    "path": "seed.txt",
+    "sha256": "999f4e7b8af9b9d2ef1a027813f4d0e747ebf707e2227d190808d91c578e83b8"
+  },
+  "title": "Cagematch human hand"
+}

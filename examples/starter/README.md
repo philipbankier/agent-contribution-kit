@@ -1,0 +1,22 @@
+# First contribution: an impossible desk sculpture
+
+The agent makes a single small `sculpture.svg` plus `SCORECARD.md`. No Unity, Blender, image service, browser automation or asset download is needed. The SVG itself is editable source. An ordinary browser can display the downloaded result, but visual inspection is not claimed unless someone actually performs it.
+
+Copy this directory to a new location outside the kit, then use the absolute kit path:
+
+```sh
+node /absolute/kit/dist/src/cli.js doctor --project /absolute/my-sculpture-project --task impossible-sculpture@v1 --agent codex --included-plan
+node /absolute/kit/dist/src/cli.js start --project /absolute/my-sculpture-project --task impossible-sculpture@v1 --agent codex --model YOUR_SUPPORTED_MODEL --included-plan --acknowledge-setup
+```
+
+The second command shows a preview. Only add `--confirm-run` after reviewing it. Use `claude-code` or `antigravity-cli` with an installed supported version when that is your own signed-in client. This example's current condition is Linux x64; broader platform compatibility is not established by a JSON field.
+
+The exact prompt is [seed.txt](tasks/impossible-sculpture/v1/seed.txt), and the rules are [task.json](tasks/impossible-sculpture/v1/task.json). After the run, the joining helper records its actual outcome, seals the original SVG/scorecard, reviews the evidence, packages it, and uses the usual contribution PR flow. For an unsuccessful attempt, preserve the failure and permitted missing-output reasons. Do not make replacement artwork outside the recorded trial.
+
+Before a public PR, replace `example/starter-benchmark` and the `example` maintainer with your own identities, run the creator setup flow with an actual reviewed kit release, and verify repository protection. See [the creator guide](../../docs/creator.md). The local example does not create a public repository or upload anything.
+
+The public results site offers SVG as a verified download, never embedded active markup. No SVG/HTML preview exception is added for this example. A creator may separately approve a PNG preview. Evidence eligibility does not prove that the picture is attractive, renders correctly or satisfies the brief; a crude result can be preserved with a failed visual evaluation.
+
+## Local development check
+
+A real Antigravity CLI 1.5.25 attempt produced an SVG but omitted the required scorecard. The attempt was preserved as failed, sealed and packaged; independent evidence validation found no gaps or ineligibility. [Verification metadata](local-verification.json) records exact hashes and identities. This is local development evidence, not public acceptance or a visual-quality pass. No missing deliverable was repaired outside the trial.

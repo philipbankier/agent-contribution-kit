@@ -12,12 +12,14 @@ import type { JsonValue } from '../../src/contracts/types.js';
 
 export class NativeFixtureClient extends FakeClient {
   corruptSeed = false;
+  outputFiles: Record<string, string> = {};
   override async probe() { const value = await super.probe(); return { ...value, adapter_version: ADAPTER_VERSION }; }
   override async prepare(request: PrepareRequest): Promise<LaunchSpec> {
     const root=request.runId, directory=join(request.runDirectory,'private','synthetic',request.segmentId);await mkdir(directory,{recursive:true});
     const transcript=join(directory,'transcript.jsonl'),hooks=join(directory,'hooks.jsonl'),script=join(directory,'worker.cjs');
-    await writeFile(script,`const fs=require('node:fs');const seed=fs.readFileSync(0,'utf8');const root=${JSON.stringify(root)};const lines=x=>x.map(v=>JSON.stringify(v)+'\\n').join('');
-fs.writeFileSync(${JSON.stringify(transcript)},lines([{type:'session_meta',payload:{id:root}},{type:'turn_context',payload:{model:'example-model'}},{type:'event_msg',payload:{type:'user_message',message:${this.corruptSeed ? "'altered seed'" : 'seed'}}},{type:'event_msg',payload:{type:'agent_message',message:'Synthetic process could not produce the artifact.'}},{type:'event_msg',payload:{type:'task_complete'}}]));
+    await writeFile(script,`const fs=require('node:fs');const path=require('node:path');const seed=fs.readFileSync(0,'utf8');const root=${JSON.stringify(root)};const lines=x=>x.map(v=>JSON.stringify(v)+'\\n').join('');
+for(const [name,bytes] of Object.entries(${JSON.stringify(this.outputFiles)})){fs.mkdirSync(path.dirname(name),{recursive:true});fs.writeFileSync(name,bytes);}
+fs.writeFileSync(${JSON.stringify(transcript)},lines([{type:'session_meta',payload:{id:root}},{type:'turn_context',payload:{model:'example-model'}},{type:'event_msg',payload:{type:'user_message',message:${this.corruptSeed ? "'altered seed'" : 'seed'}}},{type:'event_msg',payload:{type:'agent_message',message:${JSON.stringify(Object.keys(this.outputFiles).length ? 'Synthetic process produced configured test files; no model was used.' : 'Synthetic process could not produce the artifact.')}}},{type:'event_msg',payload:{type:'task_complete'}}]));
 fs.writeFileSync(${JSON.stringify(hooks)},lines([{sequence:0,received_at:new Date().toISOString(),payload:{hook_event_name:'SessionStart',session_id:root,transcript_path:${JSON.stringify(transcript)}}}]));
 process.stdout.write(lines([{type:'thread.started',thread_id:root},{type:'turn.completed',usage:{input_tokens:1,output_tokens:1}}]));`);
     return { executable:process.execPath,argv:[script],cwd:request.workspace,stdin_path:request.seedPath,set_environment:{},unset_environment:[],selected_configuration:request.configuration,native_session_id:root,declaration_sha256:request.declarationDigest,metadata:{synthetic_fixture:true} };

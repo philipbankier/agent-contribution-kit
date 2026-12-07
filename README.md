@@ -10,6 +10,8 @@ The kit includes native Claude Code, Codex and Antigravity CLI adapters; resumab
 
 Start with the [creator guide](docs/creator.md) or [contributor guide](docs/donor.md). [OpenPop requirements](docs/openpop.md) explain the original and community conditions. [Release readiness](docs/releases/STATUS.md) lists the required live demonstrations still outstanding.
 
+Try the [three examples](examples/README.md): a tiny SVG sculpture, the exact Cagematch hand benchmark, and OpenPop. The hand and starter templates use the same contribution flow without game or VR requirements. [Cross-project validation](docs/examples.md) distinguishes configuration tests from the real demonstrations still required.
+
 From an extracted offline release, run `node dist/src/cli.js --help` inside that directory. Runtime dependencies are included; do not reinstall them. Node 22.19 or a newer supported LTS, Git, GitHub CLI and the chosen signed-in native client are external prerequisites. Unity, Android tools and licenses are required only for tasks that declare them.
 
 To work on the source checkout:

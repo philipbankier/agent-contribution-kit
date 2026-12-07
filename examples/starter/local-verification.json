@@ -1,0 +1,96 @@
+{
+  "status": "local_native_development_evidence",
+  "public_acceptance": false,
+  "release_certified": false,
+  "task_id": "impossible-sculpture",
+  "task_revision": "v1",
+  "task_sha256": "b236e1c03dfbe5f76e8b70943bea9b22cdf180c0dc926f6e8ebe7999f50aadfb",
+  "seed_sha256": "e2be291c837c6acb13896d84b4eb1c159bf7e25cc51e5b85825ab70f03793225",
+  "run_id": "673a9a35-22f8-4a46-9439-34ccaf6e016e",
+  "client": "antigravity-cli",
+  "client_version": "1.5.25",
+  "configuration": {
+    "effort": "low",
+    "model": "gemini-4-hydrogen-low"
+  },
+  "segments": [
+    {
+      "id": "segment-1",
+      "native_session_id": "e1b249e7-167b-45d4-8bf2-6364496714e2",
+      "evidence_complete": true,
+      "termination_reason": "completed"
+    }
+  ],
+  "outcome": {
+    "missing_deliverables": [
+      {
+        "reason": "failed",
+        "role": "scorecard"
+      }
+    ],
+    "observed_violations": [
+      "The completed native attempt produced sculpture.svg but did not produce the required SCORECARD.md."
+    ],
+    "status": "failed",
+    "terminal_reason": "completed"
+  },
+  "seal_sha256": "21cee8e769b80865635f8f76199b56772d6ef06a8cea17982c5718e3feaf8abf",
+  "artifacts": [
+    {
+      "id": "segment-1-segment-1-source-1",
+      "role": "native-evidence",
+      "sha256": "7eede95f3413f0f1316e8f4d1e7b0a8e53f1bddee4fc471f62673372e78e2a0b",
+      "size_bytes": 4080
+    },
+    {
+      "id": "segment-1-segment-1-source-2",
+      "role": "native-evidence",
+      "sha256": "6f9b232ca1f3b43aa72e2ba63698c09b0796b612d5a17cf05efee31e6c79b713",
+      "size_bytes": 303
+    },
+    {
+      "id": "segment-1-segment-1-source-3",
+      "role": "native-evidence",
+      "sha256": "31bf7644b4990c4917d89dce9d82b95cf87e50a0856b08537900d698a3f3c251",
+      "size_bytes": 23938
+    },
+    {
+      "id": "segment-1-segment-1-source-4",
+      "role": "native-evidence",
+      "sha256": "c407980e513b95671bb02723ca8c4eb9627e518cf14b2acfc90a36d88b11f033",
+      "size_bytes": 10526
+    },
+    {
+      "id": "artwork",
+      "role": "artwork",
+      "sha256": "b418729e9d7a05b07bc376010b94ddab0244292c48a92b36ce14dbd7664c6564",
+      "size_bytes": 5391
+    },
+    {
+      "id": "recorder",
+      "role": "recorder",
+      "sha256": "36fdc65c421c8a9bb1a75aabcb303ce70abdba780ef1f58f288e9f242994d41e",
+      "size_bytes": 8513
+    },
+    {
+      "id": "normalized",
+      "role": "normalized-evidence",
+      "sha256": "66588d7b0f66d596b153ad651f8a355f966bb04fbb78c063dda75f0d5444de89",
+      "size_bytes": 19382
+    },
+    {
+      "id": "redactions",
+      "role": "redaction-manifest",
+      "sha256": "fe6c21e0001b043c1a163ba57d55017f94956f56c779bba26a707cf3b03223da",
+      "size_bytes": 1270
+    }
+  ],
+  "gaps": [],
+  "ineligible": [],
+  "verified_at": "2026-12-07T20:22:39.849Z",
+  "limits": [
+    "Local consistency evidence, not provider attestation or public acceptance.",
+    "Required scorecard absent; original output retained without repair.",
+    "No aesthetic or SVG rendering pass is claimed."
+  ]
+}

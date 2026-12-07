@@ -5,7 +5,7 @@
 | Gate | Current evidence | Still required |
 | --- | --- | --- |
 | D1 — another creator | Configuration-only second-project fixture and guided setup implemented | Independent creator publishes and accepts a real donor result using their own account, without shared-code edits or rescue. |
-| D2 — whole benchmark | Complete synthetic setup → native-shaped local process → seal/package → PR → trusted acceptance → canonical download → public site test | Real donor benchmark through the public path and visible credit. |
+| D2 — whole benchmark | Complete synthetic setup → native-shaped local process → seal/package → PR → trusted acceptance → canonical download → public site test | Real donor hand benchmark and OpenPop map benchmark through the public path and visible credit; starter example does not replace either. |
 | D3 — map definitions | Both original seeds and distinct no-headset revisions implemented; native baseline development checks recorded | Real accepted OpenPop map pilot with the reviewed content/build condition. |
 | D4 — honest failures | Paired valid-failure/missing-evidence tests; real Antigravity tool-denied failure recorded locally | Public acceptance of an informative real failed trial and evidence-rejection demonstration. |
 | D5 — creative improvement | Target-only checks, exact source application/adoption verification, native capture/rig fixtures | Creator-selected real skin improvement, preference review and actual exact source merge. |
@@ -20,3 +20,5 @@ The current OpenPop Android baseline cannot fit its full retained shipped conten
 The preparation tests never call models, create public repositories, upload releases or deploy a site. Native development runs recorded elsewhere are useful evidence, but they do not replace public acceptance or independent human demonstrations.
 
 Run the [live evidence audit](EVIDENCE.md) after collecting the required real evidence. Its strongest output is `complete_for_independent_review`, with `certified: false`. A separate human release decision must confirm that participants, observations and evidence are real, current and sufficient. Do not rename a draft into a certified release while any row remains open.
+
+Cross-project update (2026-12-07): [starter and hand examples](../../examples/README.md) are included. The hand retains the exact original seed plus the user-approved video-required revision. A real local Antigravity starter attempt was preserved as failed because its scorecard was missing; sealed/package evidence passed independent validation. Neither this local check nor synthetic example tests satisfy public acceptance. The hand source is explicitly live upstream in these original-clone conditions; record actual source/tool/reference provenance, and do not treat the inspection snapshot as an enforced pin. The live D1–D10 audit predates this added hand requirement and cannot by itself establish the expanded hand-plus-OpenPop gate.

@@ -1,0 +1,39 @@
+{
+  "purpose": "Research snapshot; not an enforced trial input pin",
+  "repository": "https://github.com/apekshik/anymachine",
+  "commit": "d7b9bbdba880cad7ea654f561956b08ac1252d23",
+  "reviewed_date": "2026-12-07",
+  "tracked_blob_count": 587,
+  "tracked_blob_bytes": 295468355,
+  "size_note": "Not archive transfer size or full Git history size",
+  "files": [
+    {
+      "path": "PIPELINE.md",
+      "sha256": "b489d12e5732d328992f2456bb5b0f9d4cce06cba87fc73b17e5e83c2e3bdc5c"
+    },
+    {
+      "path": "stilt/NOTES.md",
+      "sha256": "e58074e199a3230a30372766062b308806e9e448cc6822bb6057878631243133"
+    },
+    {
+      "path": "laptop/NOTES.md",
+      "sha256": "91ad1e753a47bd74ecea581f51268479a703652cfa0f9d5b9dac0759bcbcce39"
+    }
+  ],
+  "seed_sha256": "999f4e7b8af9b9d2ef1a027813f4d0e747ebf707e2227d190808d91c578e83b8",
+  "seed_transcription": "User supplied 2026-12-07; Markdown link flattened to URL and chat backslash escapes removed; wording unchanged; UTF-8 LF with final newline",
+  "trial_source_policy": "original-seed-live-upstream-v1",
+  "revisions": [
+    {
+      "id": "original-seed-v1",
+      "seed_sha256": "999f4e7b8af9b9d2ef1a027813f4d0e747ebf707e2227d190808d91c578e83b8",
+      "video": "optional"
+    },
+    {
+      "id": "video-required-v1",
+      "seed_sha256": "41df12bb27a71cdc7f8018b6d920dbe4a690b5bce3fada6d9ce3aa9837cbeb6a",
+      "video": "required",
+      "change": "User approved a new revision requiring a recorded video on 2026-12-07; original seed preserved verbatim as prefix."
+    }
+  ]
+}

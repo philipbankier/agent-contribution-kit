@@ -28,7 +28,7 @@ export function validateConditions(submission: Omit<SubmissionV1, 'artifacts'>, 
   }
   require(submission.inputs.every(input => task.inputs.some(published => published.id === input.id)), 'An undeclared input was added to the initial condition.');
   if (!task.execution.allowed_terminal_reasons.includes(submission.outcome.terminal_reason) || submission.outcome.status === 'interrupted') gaps.push('The final execution ending is not a permitted whole-trial ending.');
-  if (task.kind === 'improvement') require(submission.improvement?.target_id === task.improvement!.target_id && submission.improvement.baseline_sha256 === task.improvement!.baseline_sha256, 'The improvement targets a different baseline or character.');
+  if (task.kind === 'improvement') require(submission.improvement?.target_id === task.improvement!.target_id && submission.improvement.baseline_sha256 === task.improvement!.baseline_sha256, 'The improvement targets a different baseline or target.');
   else require(submission.improvement === undefined, 'A benchmark cannot carry an improvement target.');
   const checks = [check('initial-conditions', ineligible.length ? 'fail' : 'pass', ineligible.join(' ') || 'Published task, input identities, configuration and declarations match.')];
   return { checks, ineligible, gaps };
@@ -38,7 +38,7 @@ export function deliveryChecks(submission: Pick<SubmissionV1, 'outcome'> & { art
   for (const deliverable of task.deliverables) {
     const files = submission.artifacts.filter(artifact => artifact.role === deliverable.role);
     const absent = submission.outcome.missing_deliverables.find(item => item.role === deliverable.role);
-    const message = files.length ? `${files.length} artifact(s) declared for this role; quality and playability remain separate checks.` : absent ? `Observed absence: ${absent.reason}.` : 'No artifact or absence reason was supplied.';
+    const message = files.length ? `${files.length} artifact(s) declared for this role; quality and task-specific behavior remain separate checks.` : absent ? `Observed absence: ${absent.reason}.` : 'No artifact or absence reason was supplied.';
     const valid = files.length ? files.every(file => file.size_bytes <= deliverable.size_ceiling_bytes && file.media_type === deliverable.media_type) : !deliverable.required_for_success || submission.outcome.status !== 'produced' && absent !== undefined && deliverable.allowed_absence_reasons.includes(absent.reason);
     checks.push(check(`delivery-${deliverable.role}`, valid ? 'pass' : 'fail', message));
   }
