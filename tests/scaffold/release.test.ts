@@ -51,7 +51,7 @@ test('release archive runs offline outside the source checkout with bundled runt
     assert(report.tests.every((test:{result:string;rescue_count:unknown})=>test.result==='not_run'&&test.rescue_count===null));
     assert.equal(report.release_certified,false);
     assert.equal(JSON.parse(await readFile(join(unpack,'fixtures/clients/live-verification.json'),'utf8')).release_certified,false);
-    assert.deepEqual((await readdir(join(unpack,'fixtures/profiles'))).sort(),['native-verification.json','original-character-measurements.json']);
+    assert.deepEqual((await readdir(join(unpack,'fixtures/profiles'))).sort(),['native-verification.json','original-character-measurements.json','selected-character-pilot.json']);
     const examples=spawnSync(process.execPath,['--input-type=module','-e',"import {readFile} from 'node:fs/promises'; import {parseRecord,sha256Bytes} from './dist/src/contracts/index.js'; for(const name of ['starter','hand']){const dir='examples/'+name; const p=parseRecord('project',await readFile(dir+'/project.json'));for(const path of p.tasks){const t=parseRecord('task',await readFile(dir+'/'+path));const seed=await readFile(dir+'/'+path.replace('task.json','seed.txt'));if(sha256Bytes(seed)!==t.seed.sha256)throw Error('Example seed changed');}} console.log('BUNDLED_EXAMPLES_VALID');"],{cwd:unpack,encoding:'utf8',env:{PATH:'',HOME:temp,USERPROFILE:temp}});
     assert.equal(examples.status,0,examples.stderr);assert.match(examples.stdout,/BUNDLED_EXAMPLES_VALID/);
   } finally {await rm(temp,{recursive:true,force:true});}

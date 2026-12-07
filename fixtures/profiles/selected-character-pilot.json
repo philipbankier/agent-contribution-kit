@@ -1,0 +1,342 @@
+{
+  "schema_version": 1,
+  "purpose": "Creator-delegated actual character selection and pinned source facts; not a submitted improvement, aesthetic acceptance, or adoption.",
+  "selected_by": "agent under creator delegation to choose an original character",
+  "target": {
+    "id": "cinder_scout",
+    "label": "Cinder Scout",
+    "source_index": 0,
+    "files": [
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout-body-baseColor.png",
+        "sha256": "c562d0073365f7832c26d660e1ef07092fef16e0f0fefd731fe24f95024bfe53",
+        "size_bytes": 658192
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout-body-baseColor.png.meta",
+        "sha256": "e5ad2b50b0b061aab4be89fcf019bbda57491bde22f65e10324b29431af682ba",
+        "size_bytes": 155
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout-body-emission.png",
+        "sha256": "9ff4e5778e01ca2ee003e33bc1705a94fe418adfd28471d04b6f9b15c7832a3f",
+        "size_bytes": 23821
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout-body-emission.png.meta",
+        "sha256": "bd8dd5868aefea7b13a7dd6f6bab909bc5c3a2bb1592473b212ac2d8e8616b9b",
+        "size_bytes": 155
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout-body-metallic.png",
+        "sha256": "dccbea578bfcfb78ea5560be5c9af1f1294d69dcfbc3a0428f3bfd113b788e50",
+        "size_bytes": 425099
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout-body-metallic.png.meta",
+        "sha256": "4a08f0c3b40cf1b46ad761669bd53b9f38140003840f6180482d661974d130fc",
+        "size_bytes": 155
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout-body-normal.png",
+        "sha256": "551cd5392ad34ed42fd3eb75609ed56b263d799800bcb17290cc5c785180f652",
+        "size_bytes": 436395
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout-body-normal.png.meta",
+        "sha256": "ac50b9b02536467c347d65ca7332591a55b958963670b264b061a807a8d0d6b5",
+        "size_bytes": 155
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout-body-occlusion.png",
+        "sha256": "00173b4d070e961f365f980c0cbdf66a57e5d79f12f9076f72272dcf9a9902fc",
+        "size_bytes": 583209
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout-body-occlusion.png.meta",
+        "sha256": "0a333cfb286d4a6c00994ce7cd1a50f980421304d6f71a234fd9d174ffeea6af",
+        "size_bytes": 155
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout-glove-baseColor.png",
+        "sha256": "2d819c4ed2e9761fc43577e0699716da221482fc05093d7880c146b8b9ea4efb",
+        "size_bytes": 253114
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout-glove-baseColor.png.meta",
+        "sha256": "8d45db930cf1452d4752e907284ee8206c21da79faaa7e58546faf4b048efeda",
+        "size_bytes": 155
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout-glove-metallic.png",
+        "sha256": "8485ebf2e5a407de28053e9b63d0247f7a986fc7e3a4dd42db3061595c92d36f",
+        "size_bytes": 190639
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout-glove-metallic.png.meta",
+        "sha256": "dfcd818891bdb439a6241f4f14c7aefbda755d2e68f05cd1239f63358faec734",
+        "size_bytes": 155
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout-glove-normal.png",
+        "sha256": "6e9edc017606a827eb17dfd2a342c3939a8bb6aa1200499179cd7d8e7c239ca5",
+        "size_bytes": 416808
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout-glove-normal.png.meta",
+        "sha256": "a624e0ad2e10b4231fd6f85f96702b2f738ddbb21d4ff57cb85a8a47177ef762",
+        "size_bytes": 155
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout-glove-occlusion.png",
+        "sha256": "84727b138e54d30b0798fcb8e3570079a1c04e45ce1624d93e3d816bed99ff82",
+        "size_bytes": 326878
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout-glove-occlusion.png.meta",
+        "sha256": "ce613769e455623680d3e2e84fcabaf253a41d36fc274d46c8635a54dec5d31d",
+        "size_bytes": 155
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout.json",
+        "sha256": "b0521793faaa817cff7a03ce39b6eacf0ba92530ea3b15939bd5d52e22519a6f",
+        "size_bytes": 1340
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout.json.meta",
+        "sha256": "2e4df5bcf161e4164237750cd0deffa46e5ac438a15a6092fd90f292d74e2a8a",
+        "size_bytes": 155
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout.meshbin",
+        "sha256": "bb57cee317f9a457f3b4d6e04ce742f24dd64338fab061fe98355db4b7be9325",
+        "size_bytes": 1181848
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/cinder_scout.meshbin.meta",
+        "sha256": "2391041593b4a6abc8da70a8a60edc0dc9fd12722568442dd1fcd7da917542d6",
+        "size_bytes": 155
+      }
+    ],
+    "texture_dimensions": {
+      "cinder_scout-body-baseColor.png": [
+        1024,
+        1024
+      ],
+      "cinder_scout-body-emission.png": [
+        1024,
+        1024
+      ],
+      "cinder_scout-body-metallic.png": [
+        1024,
+        1024
+      ],
+      "cinder_scout-body-normal.png": [
+        1024,
+        1024
+      ],
+      "cinder_scout-body-occlusion.png": [
+        1024,
+        1024
+      ],
+      "cinder_scout-glove-baseColor.png": [
+        1024,
+        1024
+      ],
+      "cinder_scout-glove-metallic.png": [
+        1024,
+        1024
+      ],
+      "cinder_scout-glove-normal.png": [
+        1024,
+        1024
+      ],
+      "cinder_scout-glove-occlusion.png": [
+        1024,
+        1024
+      ]
+    }
+  },
+  "approved_reference": {
+    "id": "pban",
+    "label": "PBAN",
+    "source_index": 24,
+    "files": [
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/pban.json",
+        "sha256": "316f386e1ec08effea335f96b6834a508a57948849dc6279d3cbd3b36275780b",
+        "size_bytes": 1586
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/pban.json.meta",
+        "sha256": "b21461b9ab3b338027269cd3ba9cc7802b6e46c2c51b6b1dc6e4ecfc49d52369",
+        "size_bytes": 62
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/pban.meshbin",
+        "sha256": "a253b1ec83383e66735cd609443d1995cb9c5ea5e380c2d22a8e5b57f750e0cb",
+        "size_bytes": 3286448
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/pban.meshbin.meta",
+        "sha256": "7b8f05ba0260ba8c9c565147f015317d7b406411b826845d3c22359108ec4b36",
+        "size_bytes": 62
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/r5-albedo-7fe6568a072a90ba6c01f552.png",
+        "sha256": "7fe6568a072a90ba6c01f5529c27067a8d9a3586fe9e421dc34e48e8955a9e1f",
+        "size_bytes": 1558900
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/r5-albedo-7fe6568a072a90ba6c01f552.png.meta",
+        "sha256": "d8996504c8e433dc5989fc4c4f144ea39320fd2efc4ec71dd64390784d35afb2",
+        "size_bytes": 62
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/r5-albedo-d846e626624050516331b420.png",
+        "sha256": "d846e626624050516331b42045f20d3323ebc916811327d85f26c7407346e327",
+        "size_bytes": 313881
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/r5-albedo-d846e626624050516331b420.png.meta",
+        "sha256": "9c0ba120f23171c0290b1d696f3b0512997bdaebe0da2d363258a54ce2910de6",
+        "size_bytes": 62
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/r5-emission-cd35d58f304b8d8fad68411d.png",
+        "sha256": "cd35d58f304b8d8fad68411d5b2fb0f210d656a61d07c87f3b62086981ec2bec",
+        "size_bytes": 6489
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/r5-emission-cd35d58f304b8d8fad68411d.png.meta",
+        "sha256": "2654ae4139e35d30d15d633c38d1012dd065108072e2bf3574c740b2f12b6af5",
+        "size_bytes": 62
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/r5-metallic-7ceaeb4672c3bdb4e964a7ee.png",
+        "sha256": "7ceaeb4672c3bdb4e964a7ee8f7455efd46437feafaa34a518464fc3f5b5b249",
+        "size_bytes": 861654
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/r5-metallic-7ceaeb4672c3bdb4e964a7ee.png.meta",
+        "sha256": "dd4d80c5727906a59e1261cafad520915b1c4d4d3e184b2dc2513ccb04894365",
+        "size_bytes": 62
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/r5-metallic-d27a4ceb7cb5b33146bc8561.png",
+        "sha256": "d27a4ceb7cb5b33146bc856158044f0a05a3ac6dffb8f72bbece7b6afc5c6fbe",
+        "size_bytes": 29098
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/r5-metallic-d27a4ceb7cb5b33146bc8561.png.meta",
+        "sha256": "c297b168449b4aa02cd29c42b1e72b61c93c2cc53a8b19ac217b51a560fc9731",
+        "size_bytes": 62
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/r5-normal-897a684bf392706b54886e11.png",
+        "sha256": "897a684bf392706b54886e11f161ad7b8ab7ae33c4875871e08aadaa3147a8cc",
+        "size_bytes": 6489
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/r5-normal-897a684bf392706b54886e11.png.meta",
+        "sha256": "a3b1f8a7246acd8bfd08d46d4f9bcafe978cd3b351cb368d67984d48d7607c8d",
+        "size_bytes": 62
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/r5-normal-9fc5441b5589b9cc2131c0ed.png",
+        "sha256": "9fc5441b5589b9cc2131c0eda11591d208c215962682f84e24b91f117f709609",
+        "size_bytes": 1741990
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/r5-normal-9fc5441b5589b9cc2131c0ed.png.meta",
+        "sha256": "69bcc3ddd6d4ca6afaa6f0cfb412893fece97f09ef7e4dc5d48347c711f195d0",
+        "size_bytes": 62
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/r5-occlusion-15ee326315fe4d24a66dfb03.png",
+        "sha256": "15ee326315fe4d24a66dfb0365d44256655634df49911df4413091dfea491b24",
+        "size_bytes": 18313
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/r5-occlusion-15ee326315fe4d24a66dfb03.png.meta",
+        "sha256": "b2f1884b06c10ef2ed8cdc35d8cb50d7428bd78c54e4da65c7ebc6d95d66a933",
+        "size_bytes": 62
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/r5-occlusion-4936b6c6ea73ce841105ac23.png",
+        "sha256": "4936b6c6ea73ce841105ac235d18097bcbef73d711849338737133b8ce8ee591",
+        "size_bytes": 650097
+      },
+      {
+        "path": "Assets/StreamingAssets/PlayableR23/Appearance/r5-occlusion-4936b6c6ea73ce841105ac23.png.meta",
+        "sha256": "052544c1aad30ab89787d4ba38bd961d7de53567eded4e0c68a39660041fd6c0",
+        "size_bytes": 62
+      }
+    ],
+    "texture_dimensions": {
+      "r5-albedo-7fe6568a072a90ba6c01f552.png": [
+        1024,
+        1024
+      ],
+      "r5-albedo-d846e626624050516331b420.png": [
+        1024,
+        1024
+      ],
+      "r5-emission-cd35d58f304b8d8fad68411d.png": [
+        1024,
+        1024
+      ],
+      "r5-metallic-7ceaeb4672c3bdb4e964a7ee.png": [
+        1024,
+        1024
+      ],
+      "r5-metallic-d27a4ceb7cb5b33146bc8561.png": [
+        1024,
+        1024
+      ],
+      "r5-normal-897a684bf392706b54886e11.png": [
+        1024,
+        1024
+      ],
+      "r5-normal-9fc5441b5589b9cc2131c0ed.png": [
+        1024,
+        1024
+      ],
+      "r5-occlusion-15ee326315fe4d24a66dfb03.png": [
+        1024,
+        1024
+      ],
+      "r5-occlusion-4936b6c6ea73ce841105ac23.png": [
+        1024,
+        1024
+      ]
+    }
+  },
+  "source_release": "OpenPop 1.0.4",
+  "source_archive_sha256": "1441f2e6a0d9771bde9fa7b54d78320ffbf42bdc2ca77979a961f3b1b0c4bcfd",
+  "brief": "Improve Cinder Scout into a convincing horror avatar with distinctive, readable material and surface detail at player distance and close-up. Use PBAN as the approved visual-craft reference, while retaining Cinder Scout identity, silhouette, native body-part semantics and wrist alignment. Improve materials and textures first; compatible geometry refinements are permitted within the published budgets. Keep the original style recognisable; do not copy the PBAN identity or alter any other character. Deliver editable authoring source, exact replacements and matched native before/after captures with honest compatibility findings.",
+  "policy": {
+    "mesh": {
+      "max_total_vertices": 40000,
+      "max_total_indices": 160000,
+      "max_bytes": 2097152
+    },
+    "texture": {
+      "max_width": 2048,
+      "max_height": 2048,
+      "max_decoded_bytes": 16777216,
+      "max_file_bytes": 16777216
+    },
+    "max_materials": 4,
+    "max_total_texture_bytes": 67108864,
+    "allow_geometry": true,
+    "preserve_alignment": true,
+    "allowed_new_files": []
+  },
+  "state": {
+    "creative_run_completed": false,
+    "native_captures_completed": false,
+    "creator_preference_recorded": false,
+    "adopted": false
+  }
+}

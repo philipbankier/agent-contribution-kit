@@ -106,19 +106,22 @@ export async function probeOpenPopEnvironment(options:OpenPopEnvironment):Promis
 export async function prepareOpenPopWorkspace(options:{extractedBaseline:string;destination:string;initializeGit?:boolean}) {
   return prepareAuditedInventory({...options,expectedInventorySha256:OPENPOP_INVENTORY_SHA256});
 }
+export async function prepareFocusedOpenPopWorkspace(options:{extractedBaseline:string;destination:string;initializeGit?:boolean}) {
+  return prepareAuditedInventory({...options,expectedInventorySha256:OPENPOP_INVENTORY_SHA256,mode:'focused'});
+}
 export async function prepareOriginalOpenPopWorkspace(options:{extractedBaseline:string;destination:string;initializeGit?:boolean}) {
   return prepareAuditedInventory({...options,expectedInventorySha256:OPENPOP_INVENTORY_SHA256,mode:'original'});
 }
 /** Lower-level copier for independently audited inventories. It is not an OpenPop authenticity check. */
-export async function prepareAuditedInventory(options:{extractedBaseline:string;destination:string;initializeGit?:boolean;expectedInventorySha256:string;mode?:'community'|'original'}) {
+export async function prepareAuditedInventory(options:{extractedBaseline:string;destination:string;initializeGit?:boolean;expectedInventorySha256:string;mode?:'community'|'original'|'focused'}) {
   const source=resolve(options.extractedBaseline),dest=resolve(options.destination);
   const displacement=relative(source,dest);
   // On Windows an absolute relative() result denotes a different drive, which is outside source.
   if(source===dest||(!isAbsolute(displacement)&&displacement.split(/[\\/]/)[0]!=='..'))profileError('WORKSPACE_LOCATION','Trial workspace must be outside the immutable baseline.',8);
   try{await lstat(dest);profileError('WORKSPACE_EXISTS','Choose a new empty trial-workspace path.',7);}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e;}
-  const definitionBytes=options.mode==='original'?Buffer.from(canonicalJson({revision:'original-baseline-v1',baseline_inventory_sha256:options.expectedInventorySha256,replacements:[],excluded_prefixes:[],additions:[]})):await readFile(profileAsset('preparation/manifest.json'));
+  const definitionBytes=options.mode==='original'?Buffer.from(canonicalJson({revision:'original-baseline-v1',baseline_inventory_sha256:options.expectedInventorySha256,replacements:[],excluded_prefixes:[],additions:[]})):await readFile(profileAsset(options.mode==='focused'?'focused/manifest.json':'preparation/manifest.json'));
   const definition=JSON.parse(definitionBytes.toString('utf8')) as PreparationDefinition;
-  if(definition.revision!==(options.mode==='original'?'original-baseline-v1':PREPARATION_REVISION))profileError('PREPARATION_VERSION','Unknown preparation revision.',3);
+  if(definition.revision!==(options.mode==='original'?'original-baseline-v1':options.mode==='focused'?'focused-preparation-v1':PREPARATION_REVISION))profileError('PREPARATION_VERSION','Unknown preparation revision.',3);
   const inventory=parseJsonStrict(await readBounded(source,'.openpop-baseline.json',64*1024**2),{maxBytes:64*1024**2,maxNodes:500000,maxDepth:8}) as unknown as BaselineInventory;
   if(inventoryFingerprint(inventory)!==options.expectedInventorySha256)profileError('BASELINE_INVENTORY','Baseline inventory differs from its independently pinned digest.',3);
   if(inventory.schema_version!==1||inventory.input_archives.length!==OPENPOP_INPUTS.length||OPENPOP_INPUTS.some(i=>!inventory.input_archives.some(x=>x.id===i.id&&x.sha256===i.sha256&&x.size_bytes===i.size_bytes)))profileError('BASELINE_INVENTORY','Baseline extraction receipt does not bind the pinned source archives.',3);

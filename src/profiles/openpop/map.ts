@@ -47,6 +47,9 @@ export function questBuildCommand(o:{unity:string;project:string;sdk:string;outp
   if(!o.output.toLowerCase().endsWith('.apk'))profileError('PROFILE_ARGUMENT','Build output must be a new APK path.',2);
   return spec('openpop-quest-build-v1',o.unity,['-batchmode','-quit','-projectPath',absolute(o.project),'-buildTarget','Android','-executeMethod','Ashfall.Editor.Playable.R23PlayableBuild.BuildQuest','-ashfallQuestBuild',absolute(o.output),'-ashfallAndroidSdk',absolute(o.sdk),'-ashfallQuestAppId',o.packageId,'-ashfallQuestName',o.appName,'-ashfallCompressGeometry','true','-logFile',absolute(o.log)],o.project,7200);
 }
+export function focusedQuestBuildCommand(o:Parameters<typeof questBuildCommand>[0]):ProfileCommand {
+  const original=questBuildCommand(o);return {...original,implementation_id:'openpop-focused-quest-build-v1',argv:Object.freeze([...original.argv,'-contributionFocusedApk','true'])};
+}
 export function linuxBuildCommand(o:{unity:string;project:string;output:string;log:string}):ProfileCommand {
   return spec('openpop-linux-build-v1',o.unity,['-batchmode','-quit','-projectPath',absolute(o.project),'-buildTarget','Linux64','-executeMethod','Ashfall.Editor.Playable.R26LinuxBuild.BuildLinux','-ashfallLinuxBuild',absolute(o.output),'-ashfallDeepProfile','false','-ashfallDevelopment','true','-logFile',absolute(o.log)],o.project,7200);
 }

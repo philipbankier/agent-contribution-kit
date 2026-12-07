@@ -25,7 +25,7 @@ Inventory command: `npm ls --omit=dev --all --parseable`. Development-only depen
 
 ## OpenPop 1.0.4 publisher materials
 
-Source: the creator-provided [OpenPop 1.0.4 developer kit](https://drive.google.com/drive/folders/1a1ZB4WCGmDlbHvXN6cK00vDU6wmJmR58), identified by the publisher’s `CHECKSUMS.sha256`. The tool snapshots come from `02-Authoring-and-tests-openpop-1.0.4.zip`, SHA-256 `bc06d09cd1983c872eeb8aa9d934d640341eba9b51a8657eaf03b7a5ee310a4b`.
+Source: the creator-provided [OpenPop 1.0.4 developer kit](https://drive.google.com/drive/folders/1a1ZB4WCGmDlbHvXN6cK00vDU6wmJmR58), identified by the publisher’s `CHECKSUMS.sha256`. The tool snapshots come from `02-Authoring-and-tests-openpop-1.0.4.zip`, SHA-256 `bc06d09cd1983c872eeb8aa9d934d640341eba9b51a8657eaf03b7a5ee310a4b`. The map catalog source comes from `01-Unity-project-openpop-1.0.4.zip`, SHA-256 `1441f2e6a0d9771bde9fa7b54d78320ffbf42bdc2ca77979a961f3b1b0c4bcfd`.
 
 The listed copied tools and the examined source directories from `openpop/` through their tool directories contain no separate license/notice file; the copied tool files contain no copyright or license header. No SPDX license, named copyright owner or redistribution grant is invented here. Attribution is to the OpenPop publisher’s supplied handoff. This records the materials used for the creator’s project and does not apply the JavaScript packages’ licenses to OpenPop.
 
@@ -37,12 +37,14 @@ The listed copied tools and the examined source directories from `openpop/` thro
 | `profiles/openpop/START HERE.txt` | `4a3559d799e2f2c1d606be5f9c3ef5839c4f7d662137a896e33f9838ccf932c9` |
 | `profiles/openpop/map/original-map/original-headset-v1/START HERE.txt` | `4a3559d799e2f2c1d606be5f9c3ef5839c4f7d662137a896e33f9838ccf932c9` |
 | `profiles/openpop/map/original-map/community-no-headset-v1/START HERE.txt` | `4a3559d799e2f2c1d606be5f9c3ef5839c4f7d662137a896e33f9838ccf932c9` |
+| `profiles/openpop/map/original-map/focused-no-headset-v1/START HERE.txt` | `4a3559d799e2f2c1d606be5f9c3ef5839c4f7d662137a896e33f9838ccf932c9` |
 | `profiles/openpop/map/pban-penthouse/original-headset-v1/START HERE.txt` | `4a3559d799e2f2c1d606be5f9c3ef5839c4f7d662137a896e33f9838ccf932c9` |
 | `profiles/openpop/map/pban-penthouse/community-no-headset-v1/START HERE.txt` | `4a3559d799e2f2c1d606be5f9c3ef5839c4f7d662137a896e33f9838ccf932c9` |
+| `profiles/openpop/map/pban-penthouse/focused-no-headset-v1/START HERE.txt` | `4a3559d799e2f2c1d606be5f9c3ef5839c4f7d662137a896e33f9838ccf932c9` |
 
 Each `START HERE.txt` copy is byte-identical to the publisher-hashed document. The original benchmark `seed.txt` files were supplied by this project’s creator; the community-condition versions are explicit condition adaptations described in `docs/openpop.md` and `profiles/openpop/map/seed-index.json`.
 
-### Exact publisher tool snapshots in repository test fixtures
+### Exact publisher source and tool snapshots in repository test fixtures
 
 The following paths are exact publisher bytes. These fixtures exercise preparation and the original format checker; they do not constitute a complete or runnable OpenPop source release.
 
@@ -59,6 +61,7 @@ The following paths are exact publisher bytes. These fixtures exercise preparati
 | `openpop/tools/mapforge/skills/references/scale_stats.py` | `fixtures/profiles/preparation-baseline/openpop/tools/mapforge/skills/references/scale_stats.py` | `d0abf75c0201ec6cd465c7d2d0a9df697c6d33dcb08ba534f6ac40f927e04528` |
 | `openpop/tools/mapforge/forge_install.py` | `fixtures/profiles/trusted-format-tools/forge_install.py` | `a6931a14f2d63067c9a56563e74c35391495aa934a1419cb99a6411462057eaf` |
 | `openpop/tools/mapforge/host_presets.py` | `fixtures/profiles/trusted-format-tools/host_presets.py` | `ff51643f1c684d641309dc929f6e64523c219d8f0d8b1d5bfc362fbaafa95092` |
+| `openpop/unity/Assets/Ashfall/Integration/Playable/World/R23MapCatalog.cs` | `fixtures/profiles/preparation-baseline/openpop/unity/Assets/Ashfall/Integration/Playable/World/R23MapCatalog.cs` | `553520c74ab7ea5a2a3e522a0346e21c5e55777f498425d5f64990e04e70c5ca` |
 
 ### Community preparation included in the ZIP
 
@@ -83,6 +86,10 @@ Other preparation-baseline placeholders and `fixtures/profiles/forge-maps/` are 
 ## Separately obtained software and assets
 
 The full OpenPop source ZIPs, APK, Unity project, original asset packs, Unity editor, Android SDK/NDK/JDK, Blender, FFmpeg/FFprobe, Git, Node.js and native agent clients are not bundled in this kit ZIP. References, checksums, configuration and local evidence about those tools do not turn them into bundled dependencies or relicense their separately obtained contents. This inventory makes no notice claim for separately distributed OpenPop assets that are not present in the kit.
+
+## Focused APK preparation
+
+`profiles/openpop/focused/manifest.json` binds the focused condition's original and replacement hashes. `focused/R23MapCatalog.cs` adapts the publisher catalog to expose the selected map and required stock entry. The focused skill adapts the supplied authoring guidance; `ContributionFocusedBuild.cs`, `ContributionFocusedMaps.cs` and `contribution_focus.py` implement the explicit build condition. Generated APK assets are filtered; the editable source assets are retained. These adaptations do not relicense the original publisher code. The new focused prompt revisions are listed separately in `map/seed-index.json` and do not replace earlier benchmark seeds.
 
 ## Original package notice texts
 

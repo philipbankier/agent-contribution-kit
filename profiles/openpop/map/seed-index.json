@@ -24,6 +24,18 @@
       "seed_path": "map/original-map/community-no-headset-v1/seed.txt",
       "seed_sha256": "5e23fb524a9df4f9fc316f80cef1f6fd667b2ea111295a43d02fcb558bd58d2b",
       "task_id": "original-map"
+    },
+    {
+      "revision": "focused-no-headset-v1",
+      "seed_path": "map/pban-penthouse/focused-no-headset-v1/seed.txt",
+      "seed_sha256": "6a5e8af9efe2e64e220347b7e106172dc50f09107af3e593a53510d3df704c86",
+      "task_id": "pban-penthouse"
+    },
+    {
+      "revision": "focused-no-headset-v1",
+      "seed_path": "map/original-map/focused-no-headset-v1/seed.txt",
+      "seed_sha256": "18a87f529c869a7a425244bb5849a94f6066c99832fee7bc485df5c1acd818a4",
+      "task_id": "original-map"
     }
   ],
   "source_archive_sha256": "9fa0e6d0eaa4894b732b949418f62d6620b91061f77f872e9cee32d685ee3cf0"

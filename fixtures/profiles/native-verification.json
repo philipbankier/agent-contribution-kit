@@ -329,7 +329,7 @@
     }
   },
   "android_baseline": {
-    "status": "awaiting_creator_runtime_scope",
+    "status": "complete_runtime_exceeds_apk_zip32",
     "attempts": [
       {
         "id": "v1",
@@ -377,7 +377,8 @@
       "Custom unsigned assembly budget is an estimate only, not a validated APK; estimated 33.1MB headroom is insufficient to establish practical capacity for future map contributions.",
       "No additional full builds while runtime scope is unresolved.",
       "Raw failure logs remain private because Unity may include environment values."
-    ]
+    ],
+    "scope_decision": "Creator approved a separate focused APK condition; original complete-runtime condition and its failed attempts remain unchanged."
   },
   "not_verified": [
     "Quest 3 installation and worn-headset comfort/performance",
@@ -385,5 +386,106 @@
     "A genuine model-produced map contribution and informative failed contribution",
     "Creator preference and actual source adoption of a skin improvement",
     "Public artifact custody, contribution PR acceptance, second-creator and nontechnical-donor demonstrations"
-  ]
+  ],
+  "focused_android_baseline": {
+    "status": "pass",
+    "observed_utc": "2026-12-07",
+    "condition_revision": "focused-no-headset-v1",
+    "kind": "non-scored stock World packaging control",
+    "map_id": "archive:battlefield-paintball-gods-pitdevil",
+    "package_id": "org.alingold.openpop.trial.focused_baseline_v1",
+    "preparation_manifest_sha256": "c6d1174cd5087e5ba56a8455f21960dd89d701e650fe53d7c3718da786477cf3",
+    "attempts": [
+      {
+        "id": "focused-v1",
+        "exit_code": 134,
+        "result": "Host display/Mesa graphics initialization failed before the Unity build."
+      },
+      {
+        "id": "focused-v2",
+        "exit_code": 134,
+        "result": "Default host graphics initialization also failed before the Unity build."
+      },
+      {
+        "id": "focused-v3",
+        "exit_code": 0,
+        "result": "Isolated Xvfb + Mesa graphics completed Unity Android build and APK verification."
+      }
+    ],
+    "build": {
+      "result": "Succeeded",
+      "platform": "Android",
+      "startedUtc": "2026-12-07T22:14:11.7695480Z",
+      "endedUtc": "2026-12-07T22:19:32.1618760Z",
+      "errors": 0,
+      "warnings": 5,
+      "bytes": 11914857569
+    },
+    "apk": {
+      "path": "/mnt/data/agent-contribution-kit/focused-quest-baseline-v3/baseline.apk",
+      "sha256": "4fcee0ef6aeeb102af70793727a61c6147c374924e4d24c3edcea2a04f5924b7",
+      "size_bytes": 2892110409
+    },
+    "signature_verification_exit": 0,
+    "architectures": [
+      "arm64-v8a"
+    ],
+    "runtime_files_checked": 6458,
+    "runtime_inventory_matches_apk": true,
+    "excluded_runtime_files": 10828,
+    "excluded_runtime_bytes": 4444438762,
+    "remaining_runtime_bytes": 3104153571,
+    "source_streaming_files_checked": 34782,
+    "source_streaming_bytes_checked": 7551102251,
+    "source_streaming_mismatches": [],
+    "command": {
+      "local_path": "/mnt/data/agent-contribution-kit/focused-quest-baseline-v3-command.json",
+      "sha256": "635427f773514866eaf46c9b6b6deb4316abc400293430d0a9d8f58d08ed0146",
+      "size_bytes": 1557
+    },
+    "overlay": {
+      "local_path": "/mnt/data/agent-contribution-kit/openpop-focused-build-v1/focused-overlay-receipt.json",
+      "sha256": "78f032e9ed000bd8136ab01e56f39902c6748ee233b808bb2cb64188f9e1f30d",
+      "size_bytes": 1435
+    },
+    "runtime_inventory": {
+      "local_path": "/mnt/data/agent-contribution-kit/focused-quest-baseline-v3/baseline.apk.focused-content.json",
+      "sha256": "1b105cad02607caf193e8fa3154bbd8509c46ad23ada80dda95bdf6016c16be6",
+      "size_bytes": 3666805
+    },
+    "apk_verification": {
+      "local_path": "/mnt/data/agent-contribution-kit/focused-quest-baseline-v3/apk-verification.json",
+      "sha256": "746796d814e7aed74d9bf0504a9d1cff618f738a0013ca32c017d94bd4e4fa0e",
+      "size_bytes": 1111
+    },
+    "build_report": {
+      "local_path": "/mnt/data/agent-contribution-kit/focused-quest-baseline-v3/baseline.build-report.json",
+      "sha256": "86bd563d5576d1b397419cf8005551a34a9a2b1e3a2998b5e48253187a152fa0",
+      "size_bytes": 135965
+    },
+    "source_preservation": {
+      "local_path": "/mnt/data/agent-contribution-kit/focused-source-streaming-preservation.json",
+      "sha256": "ca84735a3d8cbfe3811ce980a481a6e9e95c91df73956b8cbdef7de492c77ac5",
+      "size_bytes": 330
+    },
+    "installed": false,
+    "limitations": [
+      "No original-map or Penthouse benchmark entry was produced by this baseline control.",
+      "APK signature, identity and runtime bytes verified; no installation, Quest frame rate, worn-headset comfort or multiplayer playtest on this APK.",
+      "Source copy retained previously verified build caches, Linux toolchain packages and the inactive versioned capture harness; fresh-machine reproducibility still needs its own run.",
+      "Raw Unity/Gradle logs are private because native tools can print sensitive environment values."
+    ]
+  },
+  "character_local_review": {
+    "state": "source_copy_preparing",
+    "target": "cinder_scout",
+    "reference": "pban",
+    "selection_file": "selected-character-pilot.json",
+    "selection_sha256": "8ef54f94697c11474560cad5f1bb736ee8c979cad04fdcc770a158b01193b8f6",
+    "scope": "Separate local review copy approved by creator. Public improvement/adoption lifecycle not verified.",
+    "baseline_policy_pass": true,
+    "creative_candidate_completed": false,
+    "creator_preferred": false,
+    "adopted": false
+  }
 }

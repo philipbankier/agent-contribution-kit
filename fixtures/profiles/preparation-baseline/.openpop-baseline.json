@@ -26,6 +26,11 @@
       "size_bytes": 3550
     },
     {
+      "path": "openpop/tools/mapforge/runtime/apply_hooks.py",
+      "sha256": "1327529d9e49601ba3d0ec0a63468e3ecbaadd20de5100bcacb24aed6e761791",
+      "size_bytes": 8306
+    },
+    {
       "path": "openpop/tools/mapforge/runtime/find_build.sh",
       "sha256": "8c9ea3d2bd9734be854183cebe94664a283aae73efa073eeb7f34666a56965e0",
       "size_bytes": 1693
@@ -41,24 +46,24 @@
       "size_bytes": 21
     },
     {
+      "path": "openpop/tools/mapforge/skills/references/scale_stats.py",
+      "sha256": "d0abf75c0201ec6cd465c7d2d0a9df697c6d33dcb08ba534f6ac40f927e04528",
+      "size_bytes": 10006
+    },
+    {
       "path": "openpop/tools/mp-rig/build_player.sh",
       "sha256": "578edf472bf603270a7c5d7e0c6d0e062fd0775159d87b702c5b51f1eae9466d",
       "size_bytes": 5663
     },
     {
+      "path": "openpop/unity/Assets/Ashfall/Integration/Playable/World/R23MapCatalog.cs",
+      "sha256": "553520c74ab7ea5a2a3e522a0346e21c5e55777f498425d5f64990e04e70c5ca",
+      "size_bytes": 3108
+    },
+    {
       "path": "openpop/unity/Assets/StreamingAssets/PlayableR23/Maps/stock-control.txt",
       "sha256": "c444fe48d7b23cc529a927d51ad13c1b20d3863550c7185405a344c5a5083813",
       "size_bytes": 24
-    },
-    {
-      "path": "openpop/tools/mapforge/runtime/apply_hooks.py",
-      "sha256": "1327529d9e49601ba3d0ec0a63468e3ecbaadd20de5100bcacb24aed6e761791",
-      "size_bytes": 8306
-    },
-    {
-      "path": "openpop/tools/mapforge/skills/references/scale_stats.py",
-      "sha256": "d0abf75c0201ec6cd465c7d2d0a9df697c6d33dcb08ba534f6ac40f927e04528",
-      "size_bytes": 10006
     }
   ],
   "input_archives": [

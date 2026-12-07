@@ -17,7 +17,7 @@ export async function buildRelease(out, build = true) {
   const temp=await mkdtemp(join(tmpdir(),'contribute-release-'));
   try {
     for(const item of ['dist/src','schemas','templates','profiles','skills','examples','docs','README.md','HANDOFF.md','THIRD_PARTY_NOTICES.md','package.json','package-lock.json',
-      'fixtures/clients/live-verification.json','fixtures/profiles/native-verification.json','fixtures/profiles/original-character-measurements.json']) {
+      'fixtures/clients/live-verification.json','fixtures/profiles/native-verification.json','fixtures/profiles/original-character-measurements.json','fixtures/profiles/selected-character-pilot.json']) {
       try { await stat(item); } catch { throw new Error(`Required release payload is missing: ${item}`); }
       await cp(item,join(temp,item),{recursive:true,dereference:false});
     }
@@ -28,6 +28,8 @@ export async function buildRelease(out, build = true) {
       'skills/contribute-setup/SKILL.md','skills/contribute-join/SKILL.md',
       'profiles/openpop/map/pban-penthouse/original-headset-v1/task.json',
       'profiles/openpop/map/original-map/original-headset-v1/task.json',
+      'profiles/openpop/map/pban-penthouse/focused-no-headset-v1/task.json',
+      'profiles/openpop/map/original-map/focused-no-headset-v1/task.json',
       'examples/starter/tasks/impossible-sculpture/v1/task.json',
       'examples/hand/tasks/cagematch-hand/original-seed-v1/task.json',
       'examples/hand/tasks/cagematch-hand/video-required-v1/task.json']) {

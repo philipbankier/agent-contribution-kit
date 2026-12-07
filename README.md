@@ -29,7 +29,7 @@ npm run test:integration
 
 Portable tests make no model requests or public writes. Real Linux worker canaries run separately with `node scripts/run-tests.mjs worker` on the [documented execution host](docs/worker.md). `npm run test:acceptance -- --help` explains the read-only live-evidence audit; it cannot certify the product from fixtures.
 
-`npm run release:build -- --out releases` creates the offline ZIP and SHA-256. It includes three reviewed verification/measurement JSON records, not private native traces, build logs, credentials, or synthetic fixture programs. Local paths in verification metadata identify retained developer evidence; they are not public downloads. The GitHub release workflow prepares artifacts and optionally a development draft. Publication remains a separate action.
+`npm run release:build -- --out releases` creates the offline ZIP and SHA-256. It includes four reviewed verification/measurement/selection JSON records, not private native traces, build logs, credentials, or synthetic fixture programs. Local paths in verification metadata identify retained developer evidence; they are not public downloads. The GitHub release workflow prepares artifacts and optionally a development draft. Publication remains a separate action.
 
 [Local verification](docs/releases/local-verification.json) records the newer hand format and transfer controls. [Third-party notices](THIRD_PARTY_NOTICES.md) inventory bundled dependencies and publisher-supplied OpenPop material. The manifest records the project's license and publication status separately.
 

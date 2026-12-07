@@ -1,0 +1,28 @@
+Build your own version of PBAN’s Penthouse as a standalone multiplayer map for OpenPop 1.0.4 on Quest 3. My friend and I will play the exact APK you submit.
+
+The premise
+
+PBAN lives high above a sprawling city, with an ocean overhead. Imagine sitting down to dinner here. You can look up into deep water and out across a city a mile below your feet.
+
+This is a private home for a trillionaire of the future. Give it the monumental ambition of an Art Deco skyscraper and the technology of a civilization that worked out how to put a sea on its roof. Push the physics until we wonder how it stands, then let us discover the answer as we move through it. At arm’s length, let it feel unmistakably personal. What does someone who can own an ocean still keep beside their favorite chair?
+
+The house is the whole map. Make height matter to how two people play. Give us a reason to take a different route in the rematch. The silhouette, footprint, rooms, mood, story, and signature idea are yours to invent.
+
+The game and your workspace
+
+Start in a fresh workspace with the OpenPop developer kit:
+https://drive.google.com/drive/folders/1a1ZB4WCGmDlbHvXN6cK00vDU6wmJmR58
+
+Read START HERE.txt and verify your inputs with CHECKSUMS.sha256. Learn from the shipped maps. Research, sketch, prototype, make assets, write tools, or invent a mechanic as you see fit. Look at your build from a player’s eye level. If a beautiful idea falls flat there, change it. Make your own calls through delivery, independently of previous Penthouse builds and other entries.
+
+What we’ll play
+
+Two players using the same APK must be able to host and join through OpenPop’s normal menus, select the Penthouse, spawn safely, move through it, find and use equipment, see each other’s actions, and finish and restart a match in a supported stock mode. We’ll judge the visual craft, how easily we find our way, comfort and performance in motion, and what happens when we play against each other.
+
+No physical headset is available during development. Use the supplied desktop and multi-peer tools to inspect, capture, test, and iterate on your build. Do not claim headset installation, worn-headset comfort, or Quest performance was verified. Preserve the stock game, other entries, and personal data. My friend and I will install the exact submitted APK and perform Quest 3 and two-player testing after submission. Separately report what you verified on the final build and which checks still need a headset or two people.
+
+Deliver the installable APK and its SHA-256, the editable source and assets with rebuild instructions, and a short player card telling us how to install, select the map, host, and join. Keep your model name out of the player-facing materials. Separately, tell us what you verified on the final build and what still needs two people to confirm.
+
+Focused trial APK condition
+
+Deliver the submitted map in a focused trial APK with the stock default map and normal menus, equipment and character runtime needed to play. Keep all original source/assets editable and intact. Use the published focused-preparation-v1 tools to select your map, filter only generated APK packaging assets, and record every retained, excluded or rewritten runtime file in the build receipt. Other shipped map payloads are omitted from this trial APK under this explicit condition; they remain in the source and the separately installed stock game. Use a unique trial application ID, preserve personal data, and deliver the generated focused-content receipt alongside the APK. The original full-content benchmark revisions remain separate.

@@ -8,14 +8,14 @@ import { canonicalJson } from '../../contracts/json.js';
 import { assertCharacterPolicy,type CharacterPolicy } from './character.js';
 
 export type MapTaskId='pban-penthouse'|'original-map';
-export type MapRevision='original-headset-v1'|'community-no-headset-v1';
+export type MapRevision='original-headset-v1'|'community-no-headset-v1'|'focused-no-headset-v1';
 export async function createMapTask(options:{id:MapTaskId;revision:MapRevision;allowFullAccess?:boolean}):Promise<{task:TaskV1;seed:Buffer;files:Map<string,Buffer>}> {
   const {id,revision}=options;
-  if(!['pban-penthouse','original-map'].includes(id)||!['original-headset-v1','community-no-headset-v1'].includes(revision))profileError('TASK_SELECTION','Unknown map task or hardware revision.',2);
+  if(!['pban-penthouse','original-map'].includes(id)||!['original-headset-v1','community-no-headset-v1','focused-no-headset-v1'].includes(revision))profileError('TASK_SELECTION','Unknown map task or hardware revision.',2);
   const seed=await readFile(profileAsset(`map/${id}/${revision}/seed.txt`));
   const seeds=JSON.parse(await readFile(profileAsset('map/seed-index.json'),'utf8')) as {seeds:{task_id:string;revision:string;seed_sha256:string}[]};
   if(seeds.seeds.find(s=>s.task_id===id&&s.revision===revision)?.seed_sha256!==bytesHash(seed))profileError('SEED_HASH','Seed bytes differ from the reviewed prompt archive.',3);
-  const community=revision==='community-no-headset-v1';const skill=await readFile(profileAsset('preparation/SKILL.md'));const preparation=await readFile(profileAsset('preparation/manifest.json'));
+  const focused=revision==='focused-no-headset-v1',community=revision!=='original-headset-v1';const skill=await readFile(profileAsset(focused?'focused/SKILL.md':'preparation/SKILL.md'));const preparation=await readFile(profileAsset(focused?'focused/manifest.json':'preparation/manifest.json'));
   const startHere=await readFile(profileAsset('START HERE.txt'));
   if(bytesHash(startHere)!=='4a3559d799e2f2c1d606be5f9c3ef5839c4f7d662137a896e33f9838ccf932c9')profileError('START_HERE_HASH','Publisher START HERE bytes differ from the checksum manifest.',3);
   const task:TaskV1={schema_version:1,id,revision,kind:'benchmark',title:id==='pban-penthouse'?'PBAN Penthouse':'Original OpenPop map',seed:{path:'seed.txt',sha256:bytesHash(seed)},inputs:[...OPENPOP_INPUTS.map(i=>structuredClone(i)),{id:'publisher-checksums',filename:'CHECKSUMS.sha256',locator:{provider:'google_drive',file_id:'1oWwcSTNakS3z193cG8Zll__fBTmvJ4kv'},size_bytes:0,sha256:CHECKSUM_FILE_SHA256,extraction_root:null,required:true}],
@@ -33,6 +33,7 @@ export async function createMapTask(options:{id:MapTaskId;revision:MapRevision;a
     ],
     checks:[{id:'forge-format',implementation_id:'openpop-forge-format-v1',stage:'artifact',severity:'error',parameters:{format_specific:true},timeout_seconds:300},{id:'compile',implementation_id:'openpop-compile-v1',stage:'artifact',severity:'error',parameters:{},timeout_seconds:1800},{id:'mapforge-analysis',implementation_id:'openpop-mapforge-analysis-v1',stage:'artifact',severity:'warning',parameters:{format_specific:true},timeout_seconds:900},{id:'desktop-multiplayer',implementation_id:'openpop-desktop-rig-v1',stage:'artifact',severity:'error',parameters:{joiners:1},timeout_seconds:1200},{id:'quest-playtest',implementation_id:'openpop-human-playtest-v1',stage:'human',severity:'info',parameters:{players:2,exact_apk:true},timeout_seconds:7200}],
   };
+  if(focused){task.condition.boundaries.push({id:'focused-apk-content',description:'Only generated APK assets are filtered to the selected map plus required stock runtime; full editable source and existing stock installation remain intact. Deliver the exact build inventory.',assurance:'evidenced'});task.deliverables.push({role:'runtime-inventory',path:'delivery/*.focused-content.json',media_type:'application/json',size_ceiling_bytes:32*1024**2,required_for_success:true,allowed_absence_reasons:['failed','refused','limit_reached']});}
   const checksumBytes=await readFile(profileAsset('CHECKSUMS.sha256'));task.inputs[2]!.size_bytes=checksumBytes.length;task.prerequisites.input_download_bytes+=checksumBytes.length;
   const files=new Map<string,Buffer>([['seed.txt',seed],['START HERE.txt',startHere]]);if(community){files.set('skills/openpop-mapmaking/SKILL.md',skill);files.set('preparation-manifest.json',preparation);}return {task,seed,files};
 }
