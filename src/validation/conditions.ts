@@ -1,6 +1,6 @@
 import { canonicalJson, recordDigest } from '../contracts/index.js';
 import type { ArtifactV1, CheckResult, SubmissionV1, TaskV1 } from '../contracts/types.js';
-import { PINNED_CLIENTS, ADAPTER_VERSION } from '../clients/probe.js';
+import { PINNED_CLIENTS, VERIFIED_ADAPTER_VERSIONS } from '../clients/probe.js';
 import { check } from './shared.js';
 export function validateConditions(submission: Omit<SubmissionV1, 'artifacts'>, task: TaskV1): { checks: CheckResult[]; ineligible: string[]; gaps: string[] } {
   const ineligible: string[] = [], gaps: string[] = [];
@@ -9,7 +9,7 @@ export function validateConditions(submission: Omit<SubmissionV1, 'artifacts'>, 
   require(submission.condition_id === task.condition.id && submission.seed_sha256 === task.seed.sha256, 'Initial prompt or execution condition differs from the trusted task.');
   require(submission.workspace.excluded_prior_work, 'Prior submissions were not excluded from the fresh execution context.');
   require(task.condition.allowed_surfaces.includes(submission.harness.surface), 'The selected agent surface is not permitted.');
-  require(submission.harness.client_version === PINNED_CLIENTS[submission.harness.client] && submission.harness.adapter_version === ADAPTER_VERSION, 'The exact native client or adapter version is unsupported.');
+  require(submission.harness.client_version === PINNED_CLIENTS[submission.harness.client] && VERIFIED_ADAPTER_VERSIONS.includes(submission.harness.adapter_version), 'The exact native client or adapter version is unsupported.');
   for (const id of task.condition.required_capabilities) require(submission.harness.capabilities.some(capability => capability.id === id && capability.available), `Required capability is missing: ${id}.`);
   require(submission.authentication.client === submission.harness.client && submission.authentication.account_mode === 'subscription' && submission.authentication.included_plan_declared, 'Eligible included-plan subscription use was not established or declared.');
   if (submission.authentication.source === 'unavailable') gaps.push('Subscription authentication has no observation or declaration source.');

@@ -7,7 +7,10 @@ import type { ClientId, JsonObject } from '../contracts/types.js';
 import type { ClientCapabilities, ProbeOptions } from '../core/client.js';
 import { readBounded } from '../shared/io.js';
 
-export const ADAPTER_VERSION = '1.0.0';
+export const ADAPTER_VERSION = '1.1.0';
+// Earlier execution keeps its historical version. This allowlist does not
+// waive raw evidence, recorder, or versioned interpretation requirements.
+export const VERIFIED_ADAPTER_VERSIONS: readonly string[] = ['1.0.0', ADAPTER_VERSION];
 export const PINNED_CLIENTS = { 'claude-code': '2.1.337', codex: '0.164.0', 'antigravity-cli': '1.5.25' } as const;
 export const EXECUTABLES = { 'claude-code': 'claude', codex: 'codex', 'antigravity-cli': 'agy' } as const;
 export interface ProbeResult { code: number | null; stdout: string; stderr: string; complete: boolean }
