@@ -172,7 +172,7 @@ async function execute(options: StartRunOptions | ResumeRunOptions, resume: bool
         // its natural ending is established. The recorder retains its original
         // process reason; only fully corroborated current native evidence can
         // refine unknown to completed here (never an exit-code-only success).
-        if (evidenceComplete && result.termination_reason === 'unknown' && result.exit_code === 0 && result.signal === null && normalized.observations.terminal) result.termination_reason = 'completed';
+        if (run.capabilities.client === 'codex' && normalized.extensions?.codex_web_compatibility && evidenceComplete && result.termination_reason === 'unknown' && result.exit_code === 0 && result.signal === null && normalized.observations.terminal) result.termination_reason = 'completed';
         inventoryPath = `private/segments/${segmentId}/inventory.json`; normalizedPath = `private/segments/${segmentId}/normalized.json`;
         await immutable(join(directory, inventoryPath), canonicalJson(inventory)); await immutable(join(directory, normalizedPath), canonicalJson(normalized));
         await recorder.append('evidence_collected', { root_session_id: nativeSessionId, normalized_sha256: recordDigest(normalized), complete: evidenceComplete, required_gaps: normalized.gaps.filter(g => g.required).length });
