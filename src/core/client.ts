@@ -86,6 +86,8 @@ export interface EvidenceSource {
   complete: boolean;
 }
 export interface EvidenceInventory {
+  /** Historical executable version. Required by narrow native compatibility interpretations. */
+  clientVersion?: string;
   runId: string;
   segmentId: string;
   rootSessionId: string;
@@ -95,6 +97,7 @@ export interface EvidenceInventory {
   sessions: { id: string; parent_id: string | null; source_ids: string[]; terminal_observed: boolean }[];
 }
 export interface CollectRequest {
+  clientVersion?: string;
   runId: string;
   segmentId: string;
   runDirectory: string;

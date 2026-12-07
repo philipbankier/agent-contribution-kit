@@ -4,12 +4,13 @@ import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { hashFile, snapshotFile } from '../artifacts/index.js';
 import { readNdjson } from '../evidence/ndjson.js';
-import { DEFAULT_LIMITS, assertRecord, parseJsonStrict } from '../contracts/index.js';
+import { DEFAULT_LIMITS, assertRecord, parseJsonStrict, recordDigest } from '../contracts/index.js';
 import type { ClientId, NormalizedEvidenceV1, SourceReference } from '../contracts/types.js';
 import type { CollectRequest, EvidenceInventory, EvidenceSource, ProbeOptions } from '../core/client.js';
 import { readBounded, resolveWithin } from '../shared/io.js';
 import { clientHome, object, string } from './probe.js';
 import { nativeFact } from './native.js';
+import { corroborateCodexWeb, readCodexWebSource } from './codex-web.js';
 
 function safeId(value: string): boolean { return /^[a-zA-Z0-9_./:-]{1,256}$/.test(value) && !value.includes('..'); }
 function timestamp(value: string | null): string | null { return value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null; }
@@ -67,7 +68,7 @@ async function verifyNativeIdentity(client: ClientId, path: string, expected: st
 }
 export async function collectEvidence(client: ClientId, request: CollectRequest, options: ProbeOptions = {}): Promise<EvidenceInventory> {
   const directory = join(request.runDirectory, 'private', 'native', request.segmentId); await mkdir(directory, { recursive: true, mode: 0o700 });
-  const result: EvidenceInventory = { runId: request.runId, segmentId: request.segmentId, rootSessionId: request.nativeSessionId ?? '', sources: [], sessions: [], gaps: [] };
+  const result: EvidenceInventory = { ...(request.clientVersion ? { clientVersion: request.clientVersion } : {}), runId: request.runId, segmentId: request.segmentId, rootSessionId: request.nativeSessionId ?? '', sources: [], sessions: [], gaps: [] };
   const sessions = new Map<string, EvidenceInventory['sessions'][number]>(), candidates = new Map<string, Set<string>>(), copied = new Set<string>();
   const pendingSpawns = new Map<string, string>(), aliases = new Map<string, string>(); let total = 0;
   const gap = (code: string, description: string, session: string | null = null, source: string | null = null) => {
@@ -318,18 +319,39 @@ export async function collectEvidence(client: ClientId, request: CollectRequest,
   if ([...spawnCounts].some(([parent, count]) => client !== 'claude-code' || [...sessions.values()].filter(s => s.parent_id === parent).length < count)) gap('UNRESOLVED_SPAWN', 'One or more native agent spawns lack a linked child transcript.', result.rootSessionId);
   if (!request.process.capture_complete) gap('PROCESS_CAPTURE_INCOMPLETE', 'The process recorder did not capture a complete stream.', result.rootSessionId);
   result.sessions = [...sessions.values()];
+  if (client === 'codex') return interpretCapturedCodexInventory(result, { maxLineBytes: request.maxLineBytes, maxTotalBytes: request.maxExportBytes });
+  return result;
+}
+
+/** Separate derived inventory; never writes or mutates the captured inventory.
+ * Only a wholly reparsed stream can resolve its original invalid_json finding.
+ */
+export async function interpretCapturedCodexInventory(inventory: EvidenceInventory, limits: { maxLineBytes?: number; maxTotalBytes?: number } = {}): Promise<EvidenceInventory> {
+  const result = structuredClone(inventory), report = await corroborateCodexWeb(result.sources, result.rootSessionId, result.clientVersion, limits);
+  for (const source of result.sources) {
+    if (!report.pairs.some(pair => pair.started.source_id === source.id)) continue;
+    let complete = true;
+    for await (const line of readCodexWebSource(source, report, limits)) if (line.kind === 'gap') complete = false;
+    if (!complete) continue;
+    source.complete = true;
+    result.gaps = result.gaps.filter(gap => !(gap.code === 'native-parse-gap' && gap.source_id === source.id && gap.description === 'Native records include invalid_json.'));
+  }
   return result;
 }
 export async function normalizeEvidence(client: ClientId, inventory: EvidenceInventory): Promise<NormalizedEvidenceV1> {
   const output: NormalizedEvidenceV1 = { schema_version: 1, run_id: inventory.runId, root_session_id: inventory.rootSessionId, sessions: structuredClone(inventory.sessions), sources: [], events: [], gaps: [...inventory.gaps], observations: { model: [], effort: [], seed: null, response: null, terminal: null } };
   const normalizedAt = new Date().toISOString(), aliases = new Map<string, string>();
   let rootPrompt: string | null = null, nativeSeedObserved = false;
+  const compatibility = client === 'codex' ? await corroborateCodexWeb(inventory.sources, inventory.rootSessionId, inventory.clientVersion) : null;
+  // The full lossless report can exceed the metadata ceiling. Keep it as a
+  // separately reproducible diagnostic; this fixed-size index is never proof.
+  if (compatibility?.pairs.length) output.extensions = { codex_web_compatibility: { interpretation: compatibility.interpretation, report_sha256: recordDigest(compatibility), pair_count: compatibility.pairs.length } };
   for (const source of inventory.sources) {
     const digest = await hashFile(source.path, { maxBytes: DEFAULT_LIMITS.native_export_bytes });
     if (digest.sha256 !== source.sha256) throw new Error('Captured native source changed before normalization');
     let records = 0, complete = source.complete, actor = inventory.sessions.find(s => s.source_ids.includes(source.id))?.id ?? inventory.rootSessionId;
     const owner = actor; let forkedFrom: string | null = null, inherited = false;
-    if (!source.format.endsWith(':stderr')) for await (const line of readNdjson(source.path)) {
+    if (!source.format.endsWith(':stderr')) for await (const line of readCodexWebSource(source, compatibility)) {
       records++;
       if (line.kind === 'gap') { complete = false; output.gaps.push({ code: 'normalization-gap', description: `Native source contains ${line.reason}.`, session_id: actor, source_id: source.id, required: true }); continue; }
       if (output.events.length >= 100_000) { complete = false; output.gaps.push({ code: 'normalization-limit', description: 'The event index exceeds its bounded record ceiling.', session_id: actor, source_id: source.id, required: true }); break; }

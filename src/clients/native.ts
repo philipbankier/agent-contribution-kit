@@ -105,7 +105,7 @@ export function nativeFact(client: ClientId, raw: JsonValue, format: string): Na
     if (type.startsWith('item.')) {
       const child = object(item.item); fact.type = `${type}:${string(child.type) ?? 'unknown'}`;
       if (child.type === 'agent_message') { fact.kind = 'assistant_output'; fact.responsePointer = '/item/text'; }
-      if (child.type === 'command_execution' || child.type === 'mcp_tool_call' || child.type === 'file_change') fact.kind = type === 'item.completed' ? 'tool_result' : 'tool_call';
+      if (child.type === 'command_execution' || child.type === 'mcp_tool_call' || child.type === 'file_change' || child.type === 'web_search') fact.kind = type === 'item.completed' ? 'tool_result' : 'tool_call';
       if (child.type === 'collab_tool_call') {
         fact.kind = child.tool === 'spawn_agent' ? 'agent_spawn' : 'agent_message';
         if (child.tool === 'spawn_agent') { fact.spawnCall = string(child.id); const ids = child.receiver_thread_ids; if (Array.isArray(ids) && ids.length === 1) fact.child = string(ids[0]); }

@@ -33,6 +33,11 @@ export function mergeEvidence(records: { segmentId: string; evidence: Normalized
     merged.gaps.push(...evidence.gaps.map(g => ({ ...g, source_id: g.source_id === null ? null : sourceId(g.source_id) })));
     merged.observations.model.push(...evidence.observations.model); merged.observations.effort.push(...evidence.observations.effort);
     merged.observations.seed ??= evidence.observations.seed; if (evidence.observations.response !== null) merged.observations.response = evidence.observations.response; merged.observations.terminal = evidence.observations.terminal;
+    const compatibility = evidence.extensions?.codex_web_compatibility;
+    if (compatibility && typeof compatibility === 'object' && !Array.isArray(compatibility)) {
+      merged.extensions ??= {}; const reports = merged.extensions.codex_web_compatibility;
+      merged.extensions.codex_web_compatibility = [...(Array.isArray(reports) ? reports : []), { segment_id: segmentId, report: compatibility }];
+    }
   }
   merged.sessions = [...sessions.values()]; assertRecord('normalized-evidence', merged); return merged;
 }

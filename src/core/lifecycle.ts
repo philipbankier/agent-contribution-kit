@@ -157,7 +157,7 @@ async function execute(options: StartRunOptions | ResumeRunOptions, resume: bool
       if (poll) { clearInterval(poll); poll = null; }
       let evidenceComplete = false, nativeSessionId = spec.native_session_id, inventoryPath: string | null = null, normalizedPath: string | null = null;
       try {
-        const inventory = await options.adapter.collect({ runId: run.run_id, segmentId, runDirectory: directory, workspace: run.workspace, nativeSessionId: spec.native_session_id, process: result, maxExportBytes: run.limits.native_export_bytes, maxLineBytes: run.limits.ndjson_line_bytes, priorCaptures });
+        const inventory = await options.adapter.collect({ clientVersion: run.capabilities.version, runId: run.run_id, segmentId, runDirectory: directory, workspace: run.workspace, nativeSessionId: spec.native_session_id, process: result, maxExportBytes: run.limits.native_export_bytes, maxLineBytes: run.limits.ndjson_line_bytes, priorCaptures });
         if (inventory.runId !== run.run_id || inventory.segmentId !== segmentId) failure('EVIDENCE_RUN_MISMATCH', 'The adapter returned evidence from another run.', 'Preserve this capture as incomplete.');
         for (const source of inventory.sources) {
           const local = relative(directory, resolve(source.path)).split('\\').join('/'); assertSafeRelativePath(local);
@@ -168,6 +168,11 @@ async function execute(options: StartRunOptions | ResumeRunOptions, resume: bool
         if (normalized.run_id !== run.run_id || normalized.root_session_id !== inventory.rootSessionId) failure('EVIDENCE_RUN_MISMATCH', 'Normalized evidence does not match the captured root.', 'Preserve this capture as incomplete.');
         if (resume && normalized.root_session_id !== run.segments.at(-2)!.native_session_id) failure('RESUME_SESSION_MISMATCH', 'Continuation evidence belongs to a different native root.', 'Preserve this as a separate incomplete condition.');
         nativeSessionId = normalized.root_session_id; evidenceComplete = result.capture_complete && completeEvidence(normalized);
+        // A byte-complete stream may need cross-source interpretation before
+        // its natural ending is established. The recorder retains its original
+        // process reason; only fully corroborated current native evidence can
+        // refine unknown to completed here (never an exit-code-only success).
+        if (evidenceComplete && result.termination_reason === 'unknown' && result.exit_code === 0 && result.signal === null && normalized.observations.terminal) result.termination_reason = 'completed';
         inventoryPath = `private/segments/${segmentId}/inventory.json`; normalizedPath = `private/segments/${segmentId}/normalized.json`;
         await immutable(join(directory, inventoryPath), canonicalJson(inventory)); await immutable(join(directory, normalizedPath), canonicalJson(normalized));
         await recorder.append('evidence_collected', { root_session_id: nativeSessionId, normalized_sha256: recordDigest(normalized), complete: evidenceComplete, required_gaps: normalized.gaps.filter(g => g.required).length });

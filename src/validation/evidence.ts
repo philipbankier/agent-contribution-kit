@@ -6,6 +6,7 @@ import { readBounded } from '../shared/io.js';
 import { hashFile } from '../artifacts/index.js';
 import { readNdjson } from '../evidence/ndjson.js';
 import { nativeFact } from '../clients/native.js';
+import { corroborateCodexWeb, readCodexWebSource } from '../clients/codex-web.js';
 import { normalizeEvidence } from '../clients/evidence.js';
 import { check, object } from './shared.js';
 import type { EvidenceOptions, EvidenceVerdict } from './types.js';
@@ -51,7 +52,9 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
   const inventories: { segmentId: string; inventory: EvidenceInventory }[] = [], records: { segmentId: string; evidence: NormalizedEvidenceV1 }[] = [];
   for (const segment of submission.segments) {
     const selected = sources.filter(source => source.segment === segment.id), sessions = new Map<string, EvidenceInventory['sessions'][number]>(), aliases = new Map<string, string>(), pending = new Map<string, string>(), locators = new Map<string, Set<string>>();
-    const inventory: EvidenceInventory = { runId: submission.run_id, segmentId: segment.id, rootSessionId: root, sources: selected, sessions: [], gaps: [] };
+    const inventory: EvidenceInventory = { clientVersion: submission.harness.client_version, runId: submission.run_id, segmentId: segment.id, rootSessionId: root, sources: selected, sessions: [], gaps: [] };
+    // Recompute from submitted hash-checked raw bytes; donor compatibility annotations are never consulted.
+    const compatibility = submission.harness.client === 'codex' ? await corroborateCodexWeb(selected, root, submission.harness.client_version) : null;
     const gap = (code: string, session: string | null = null, source: string | null = null) => { if (!inventory.gaps.some(item => item.code === code && item.session_id === session && item.source_id === source)) inventory.gaps.push({ code, description: `Independent native evidence check: ${code}.`, session_id: session, source_id: source, required: true }); };
     const session = (id: string, parent: string | null) => {
       if (!safeSession(id)) { gap('invalid-session-id'); return null; }
@@ -116,7 +119,7 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
     for (const source of ordered) {
       if (source.format.endsWith(':stderr')) continue;
       let active = source.owner ?? root, fork: string | null = null, inherited = false, identity = !source.format.endsWith(':transcript'), transcriptSeedIdentity = false;
-      for await (const line of readNdjson(source.path, { maxLineBytes: DEFAULT_LIMITS.ndjson_line_bytes, maxTotalBytes: 1024 * 1024 * 1024 })) {
+      for await (const line of readCodexWebSource(source, compatibility, { maxLineBytes: DEFAULT_LIMITS.ndjson_line_bytes, maxTotalBytes: 1024 * 1024 * 1024 })) {
         source.count++;
         if (source.count > 100_000 || line.kind === 'gap') { source.complete = false; gap('native-parse-gap', active, source.id); if (source.count > 100_000) break; continue; }
         const value = object(line.value), fact = nativeFact(submission.harness.client, line.value, source.format);

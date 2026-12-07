@@ -127,7 +127,10 @@ export class NativeClientAdapter implements ClientAdapter {
       if (result.termination_reason !== 'unknown' || !result.capture_complete) return result;
       let terminal: TerminationReason = 'unknown';
       for await (const line of readNdjson(result.stdout_path, { maxTotalBytes: options.maxCaptureBytes })) {
-        if (line.kind === 'gap') return { ...result, capture_complete: false };
+        // Capture completeness describes preserved bytes, not JSON semantics.
+        // The full cross-source interpretation happens during collection; an
+        // opaque stream here cannot establish a natural terminal by itself.
+        if (line.kind === 'gap') return result;
         const fact = nativeFact(this.id, line.value, `${this.id}:stream`);
         if (fact.terminal) terminal = fact.terminal;
         else if (['turn.started', 'turn.failed', 'result'].includes(fact.type) || ['session_start', 'user_input', 'tool_call', 'agent_spawn', 'assistant_output', 'context_change'].includes(fact.kind)) terminal = 'unknown';
