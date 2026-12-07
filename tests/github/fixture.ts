@@ -26,7 +26,7 @@ export class FixtureClient extends GitHubClient {
  actionArtifact:unknown={id:500,name:'contribution-validation-1',expired:false,size_in_bytes:1500,workflow_run:{id:22,repository_id:10,head_repository_id:10,head_sha:B}};
  rawCalls:{method:Method;path:string;body:JsonValue|undefined}[]=[]; statuses:JsonValue[]=[];
  releases=new Map<number,Release>();assets=new Map<number,{metadata:ReleaseAsset;bytes:Buffer;release:number}>();
- uploads=0;downloads:{id:number;anonymous:boolean}[]=[];nextId=1000;loseUploadResponse=false;loseCreateResponse=false;anonymousDenied=false;extraAsset=false;
+ uploads=0;deletions:number[]=[];downloads:{id:number;anonymous:boolean}[]=[];nextId=1000;loseUploadResponse=false;loseCreateResponse=false;anonymousDenied=false;extraAsset=false;
  branch:string|null=null;pullExists=true;pullCreations=0;commitCreations=0;compare:ChangedFile[]=[];blobs=new Map<string,Buffer>();trees=new Map<string,Map<string,Buffer>>();commits=new Map<string,GitCommit>();commitFiles=new Map<string,Map<string,Buffer>>();
  mergeParents=[B,H];mergeError:number|null=null;mutateFresh:(()=>void)|null=null;
  constructor(){super({json:async()=>{throw new Error('Unexpected raw API');},upload:async()=>{throw new Error('Unexpected upload');},download:async()=>{throw new Error('Unexpected download');}});
@@ -63,7 +63,7 @@ export class FixtureClient extends GitHubClient {
   const bytes=await readFile(file.path),id=this.nextId++;const metadata={id,name,size:bytes.length,state:'uploaded',digest:`sha256:${hash(bytes)}`,content_type:media};this.assets.set(id,{metadata,bytes,release});this.uploads++;
   if(this.loseUploadResponse){this.loseUploadResponse=false;throw new GitHubError(503);}return clone(metadata);
  }
- override async deleteAsset(_repo:string,id:number){this.assets.delete(id);}
+ override async deleteAsset(_repo:string,id:number){this.deletions.push(id);this.assets.delete(id);}
  override async publishRelease(_repo:string,id:number){const r=this.releases.get(id)!;r.draft=false;r.published_at='2026-12-05T12:00:00.000Z';return clone(r);}
  override async downloadAsset(_repo:string,id:number,destination:string,expected:{size_bytes:number;sha256:string},options:ApiOptions={}){
   this.downloads.push({id,anonymous:options.anonymous??false});if(options.anonymous&&this.anonymousDenied)throw new GitHubError(404);const data=this.assets.get(id);if(!data)throw new GitHubError(404);return writeVerifiedFile((async function*(){yield data.bytes;})(),destination,{expectedSha256:expected.sha256,expectedSizeBytes:expected.size_bytes});

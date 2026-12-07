@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm,writeFile,readFile,symlink,chmod} from 'node:fs/promises';
+import {mkdtemp,rm,writeFile,readFile,symlink,chmod,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {chunkFile} from '../../src/artifacts/index.js';
@@ -55,9 +55,88 @@ test('numeric download locators bind public repository, release membership, size
  await assert.rejects(downloadArtifactPart(c,{...part,asset_id:999},join(dir,'wrong')),{code:'ASSET_MEMBERSHIP'});await assert.rejects(downloadArtifactPart(c,{...part,sha256:'0'.repeat(64)},join(dir,'corrupt')),{code:'ASSET_INTEGRITY'});c.releases.get(result.release.id)!.draft=true;await assert.rejects(downloadArtifactPart(c,part,join(dir,'draft')),{code:'ASSET_RELEASE'});c.fork.private=true;await assert.rejects(downloadArtifactPart(c,part,join(dir,'private')),{code:'ASSET_REPOSITORY'});
 });
 
-test('retry removes only unfinished empty starter assets in its own draft release',async t=>{
- const {artifact}=await local(t);class Interrupted extends FixtureClient{failed=false;override async uploadAsset(repo:string,release:number,name:string,file:import('../../src/artifacts/index.js').FileDigest,media?:string){if(!this.failed){this.failed=true;this.assets.set(800,{metadata:{id:800,name,size:0,state:'starter',digest:null,content_type:'application/octet-stream'},bytes:Buffer.alloc(0),release});throw new Error('connection interrupted');}return super.uploadAsset(repo,release,name,file,media);}}
- const c=new Interrupted(),options={canonical:c.canonical,fork:c.fork,run_id:RUN_ID,artifacts:[artifact]};await assert.rejects(stageArtifacts(c,options),{code:'ASSET_INTEGRITY'});assert.equal(c.releases.size,1);assert.equal([...c.releases.values()][0]!.draft,true);const resumed=await stageArtifacts(c,options);assert.equal(resumed.release.draft,false);assert.equal(c.assets.has(800),false);assert.equal(c.releases.size,1);
+class InterruptedUpload extends FixtureClient {
+ failed=false;expectedSize=0;
+ constructor(readonly target:'part'|'index',readonly starterSize:'zero'|'declared'){super();}
+ override async uploadAsset(repo:string,release:number,name:string,file:import('../../src/artifacts/index.js').FileDigest,media?:string){
+  if(!this.failed&&(this.target==='index'?(name==='artifact-index.json'):name!=='artifact-index.json')){
+   this.failed=true;this.expectedSize=file.size_bytes;
+   this.assets.set(800,{metadata:{id:800,name,size:this.starterSize==='zero'?0:file.size_bytes,state:'starter',digest:null,content_type:media??'application/octet-stream'},bytes:Buffer.alloc(Math.min(3,file.size_bytes)),release});
+   throw new Error('connection interrupted');
+  }
+  return super.uploadAsset(repo,release,name,file,media);
+ }
+}
+test('retry replaces only recognized starter parts/indexes and preserves cleanup metadata through publication and retries',async t=>{
+ for(const target of ['part','index'] as const)for(const size of ['zero','declared'] as const){
+  const {dir,artifact}=await local(t),c=new InterruptedUpload(target,size),options={canonical:c.canonical,fork:c.fork,run_id:RUN_ID,artifacts:[artifact],journal_path:join(dir,'journal.json')};
+  await assert.rejects(stageArtifacts(c,options),{code:'ASSET_INTEGRITY'});const metadata=structuredClone(c.assets.get(800)!.metadata),release=[...c.releases.values()][0]!;
+  assert.equal(release.draft,true);assert.equal(metadata.size,size==='zero'?0:c.expectedSize);
+  const resumed=await stageArtifacts(c,options);assert.equal(resumed.release.draft,false);assert.deepEqual(c.deletions,[800]);assert.equal(c.releases.size,1);
+  const journal=JSON.parse(await readFile(options.journal_path,'utf8'));assert.equal(journal.published,true);assert.equal(journal.cleanup_events.length,1);assert.deepEqual(journal.cleanup_events[0].asset,metadata);assert.equal(journal.cleanup_events[0].expected.size_bytes,c.expectedSize);assert.equal(journal.cleanup_events[0].result,'delete_confirmed');assert.ok(!JSON.stringify(journal).includes(dir));
+  const uploads=c.uploads;await stageArtifacts(c,options);assert.equal(c.uploads,uploads);assert.deepEqual(c.deletions,[800]);assert.deepEqual(JSON.parse(await readFile(options.journal_path,'utf8')).cleanup_events,journal.cleanup_events);
+ }
+});
+test('unsafe starters, uploaded assets and non-draft or mismatched releases remain untouched',async t=>{
+ for(const mode of ['digest','size','uploaded','published','immutable','published-at','marker','tag','unrelated','owner-id'] as const){
+  const {dir,artifact}=await local(t),c=new InterruptedUpload('part','declared'),options={canonical:c.canonical,fork:c.fork,run_id:RUN_ID,artifacts:[artifact],journal_path:join(dir,'journal.json')};
+  await assert.rejects(stageArtifacts(c,options));const asset=c.assets.get(800)!.metadata,release=[...c.releases.values()][0]!;
+  if(mode==='digest')asset.digest=`sha256:${artifact.parts[0]!.sha256}`;
+  if(mode==='size')asset.size++;
+  if(mode==='uploaded')asset.state='uploaded';
+  if(mode==='published')release.draft=false;
+  if(mode==='immutable')release.immutable=true;
+  if(mode==='published-at')release.published_at='2026-12-07T00:00:00.000Z';
+  if(mode==='marker')release.body='other package';
+  if(mode==='owner-id')c.fork.owner.id++;
+  if(mode==='tag'){const original=release.tag_name;release.tag_name='other-tag';c.releaseByTag=async()=>({...release,tag_name:'other-tag'});assert.notEqual(original,release.tag_name);}
+  if(mode==='unrelated')c.assets.set(801,{metadata:{...asset,id:801,name:'unrelated.bin'},bytes:Buffer.alloc(0),release:release.id});
+  await assert.rejects(stageArtifacts(c,options),()=>true,mode);assert.deepEqual(c.deletions,[],mode);assert(c.assets.has(800),mode);
+ }
+});
+test('cleanup requires a writable package-bound journal before any deletion',async t=>{
+ for(const mode of ['missing','directory','identity','history'] as const){
+  const {dir,artifact}=await local(t),c=new InterruptedUpload('part','declared'),options={canonical:c.canonical,fork:c.fork,run_id:RUN_ID,artifacts:[artifact]};
+  await assert.rejects(stageArtifacts(c,options));
+  const journal=join(dir,'journal.json');
+  if(mode==='identity')await writeFile(journal,JSON.stringify({schema_version:1,run_id:'unrelated'}));
+  if(mode==='history'){
+   // Failed cleanup keeps its pre-delete journal, allowing a malformed retained-history control.
+   c.deleteAsset=async()=>{throw new Error('delete failed');};
+   await assert.rejects(stageArtifacts(c,{...options,journal_path:journal}));const value=JSON.parse(await readFile(journal,'utf8'));value.cleanup_events[0].asset.digest='not-null';await writeFile(journal,JSON.stringify(value));
+  }
+  await assert.rejects(stageArtifacts(c,{...options,...(mode==='missing'?{}:{journal_path:mode==='directory'?dir:journal})}),()=>true,mode);assert.deepEqual(c.deletions,[]);assert(c.assets.has(800));
+ }
+});
+test('cleanup journal write failure after fresh provider inspection prevents deletion',async t=>{
+ const {dir,artifact}=await local(t),c=new InterruptedUpload('part','declared'),journal=join(dir,'journal.json'),options={canonical:c.canonical,fork:c.fork,run_id:RUN_ID,artifacts:[artifact],journal_path:journal};
+ await assert.rejects(stageArtifacts(c,options));const list=c.listAssets.bind(c);let calls=0;
+ c.listAssets=async(repo,id,anonymous)=>{const values=await list(repo,id,anonymous);if(++calls===2)await mkdir(journal);return values;};
+ await assert.rejects(stageArtifacts(c,options),{code:'JOURNAL_PATH'});assert.deepEqual(c.deletions,[]);assert(c.assets.has(800));
+});
+test('fresh identity, membership and metadata changes cause zero cleanup deletions',async t=>{
+ for(const mode of ['user','owner','parent','private','release-marker','release-tag','published','immutable','asset-id','asset-name','asset-size','asset-digest','uploaded','duplicate','unrelated'] as const){
+  const {dir,artifact}=await local(t),c=new InterruptedUpload('part','declared'),options={canonical:c.canonical,fork:c.fork,run_id:RUN_ID,artifacts:[artifact],journal_path:join(dir,'journal.json')};
+  await assert.rejects(stageArtifacts(c,options));
+  const originalUser=c.user.bind(c),originalRepository=c.repository.bind(c),originalRelease=c.release.bind(c),originalList=c.listAssets.bind(c);let users=0,repos=0,lists=0;
+  c.user=async()=>{const user=await originalUser();if(++users===2&&mode==='user')user.id++;return user;};
+  c.repository=async value=>{const repo=await originalRepository(value);if(++repos===2){if(mode==='owner')repo.owner.id++;if(mode==='parent')repo.parent_id=(repo.parent_id??0)+1;if(mode==='private')repo.private=true;}return repo;};
+  c.release=async(repo,id,anonymous)=>{const release=await originalRelease(repo,id,anonymous);if(mode==='release-marker')release.body='foreign';if(mode==='release-tag')release.tag_name='foreign';if(mode==='published')release.draft=false;if(mode==='immutable')release.immutable=true;return release;};
+  c.listAssets=async(repo,id,anonymous)=>{const assets=await originalList(repo,id,anonymous);if(++lists===2){const asset=assets.find(a=>a.id===800)!;if(mode==='asset-id')asset.id++;if(mode==='asset-name')asset.name='changed';if(mode==='asset-size')asset.size++;if(mode==='asset-digest')asset.digest='sha256:'+'a'.repeat(64);if(mode==='uploaded')asset.state='uploaded';if(mode==='duplicate')assets.push({...asset,id:801});if(mode==='unrelated')assets.push({...asset,id:801,name:'foreign'});}return assets;};
+  await assert.rejects(stageArtifacts(c,options),()=>true,mode);assert.deepEqual(c.deletions,[],mode);assert(c.assets.has(800),mode);
+ }
+});
+test('lost delete response preserves intent and retry uploads the absent part without another deletion',async t=>{
+ const {dir,artifact}=await local(t),c=new InterruptedUpload('part','declared'),options={canonical:c.canonical,fork:c.fork,run_id:RUN_ID,artifacts:[artifact],journal_path:join(dir,'journal.json')};
+ await assert.rejects(stageArtifacts(c,options));const remove=c.deleteAsset.bind(c);c.deleteAsset=async(repo,id)=>{const before=JSON.parse(await readFile(options.journal_path,'utf8'));assert.equal(before.cleanup_events.at(-1).result,'delete_requested');assert.equal(before.cleanup_events.at(-1).asset.id,id);await remove(repo,id);throw new Error('delete response lost');};
+ await assert.rejects(stageArtifacts(c,options),/delete response lost/);assert.equal(c.assets.has(800),false);const pending=JSON.parse(await readFile(options.journal_path,'utf8')).cleanup_events;
+ c.deleteAsset=remove;const resumed=await stageArtifacts(c,options);assert.equal(resumed.release.draft,false);assert.deepEqual(c.deletions,[800]);assert.deepEqual(JSON.parse(await readFile(options.journal_path,'utf8')).cleanup_events,pending);assert.equal(pending[0].result,'delete_requested');
+});
+test('a completed replacement after a lost delete response is verified without deleting it',async t=>{
+ const {dir,artifact}=await local(t),c=new InterruptedUpload('part','declared'),options={canonical:c.canonical,fork:c.fork,run_id:RUN_ID,artifacts:[artifact],journal_path:join(dir,'journal.json')};
+ await assert.rejects(stageArtifacts(c,options));const old=structuredClone(c.assets.get(800)!),remove=c.deleteAsset.bind(c);
+ c.deleteAsset=async(repo,id)=>{await remove(repo,id);c.assets.set(801,{metadata:{...old.metadata,id:801,state:'uploaded',size:artifact.parts[0]!.size_bytes,digest:`sha256:${artifact.parts[0]!.sha256}`},bytes:await readFile(artifact.parts[0]!.path),release:old.release});throw new Error('delete response lost');};
+ await assert.rejects(stageArtifacts(c,options));c.deleteAsset=remove;const result=await stageArtifacts(c,options);assert.equal(result.artifacts[0]!.parts[0]!.asset_id,801);assert.deepEqual(c.deletions,[800]);assert(c.assets.has(801));assert.equal(JSON.parse(await readFile(options.journal_path,'utf8')).cleanup_events[0].result,'delete_requested');
 });
 
 test('resubmission incorporates a newer base without dropping an omitted existing note',async()=>{

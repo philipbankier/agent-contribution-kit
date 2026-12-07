@@ -1,4 +1,4 @@
-import { mkdtemp,readFile,writeFile,rename,mkdir,rm,lstat,open } from 'node:fs/promises';
+import { mkdtemp,writeFile,rename,mkdir,rm,lstat,open } from 'node:fs/promises';
 import { dirname,join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID,createHash } from 'node:crypto';
@@ -6,6 +6,7 @@ import { canonicalJson,parseJsonStrict,assertRecord,type ArtifactV1,type JsonVal
 import { assertArtifactBudget,hashFile,verifyParts,type FileDigest } from '../artifacts/index.js';
 import { GitHubClient,parseRepository } from './client.js';
 import { GitHubError,object,reject,route,sameLogin,sha } from './errors.js';
+import { readBounded } from '../shared/io.js';
 import type { LocalArtifactInput,Repository,StageResult,ReleaseAsset,PullRequest } from './types.js';
 const uuid=(value:string)=>{if(!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value))reject('INVALID_RUN_ID','The run ID is invalid.',2);return value;};
 const digest=(value:Uint8Array|string)=>createHash('sha256').update(value).digest('hex');
@@ -35,6 +36,16 @@ function packageIdentity(runId:string,artifacts:LocalArtifactInput[]):string{
  return digest(canonicalJson({schema_version:1,run_id:runId,artifacts:artifacts.map(a=>({id:a.id,role:a.role,name:a.name,media_type:a.media_type,size_bytes:a.size_bytes,sha256:a.sha256,parts:a.parts.map(p=>({index:p.index,size_bytes:p.size_bytes,sha256:p.sha256}))}))}));
 }
 function remotePartName(id:string,index:number,sha256:string):string{return `${id}.part-${String(index).padStart(6,'0')}.${sha256}.bin`;}
+interface StarterCleanup {asset:ReleaseAsset;expected:{size_bytes:number;sha256:string};requested_at:string;result:'delete_requested'|'delete_confirmed'}
+function cleanupHistory(value:unknown):StarterCleanup[]{
+ if(value===undefined)return[];
+ if(!Array.isArray(value)||value.length>1024)reject('JOURNAL_HISTORY','The interrupted-upload cleanup history is invalid or full.');
+ for(const raw of value){
+  const entry=object(raw),asset=object(entry.asset),expected=object(entry.expected);
+  if(Object.keys(entry).sort().join(',')!=='asset,expected,requested_at,result'||Object.keys(asset).sort().join(',')!=='content_type,digest,id,name,size,state'||Object.keys(expected).sort().join(',')!=='sha256,size_bytes'||!Number.isSafeInteger(asset.id)||(asset.id as number)<1||typeof asset.name!=='string'||asset.name.length>1024||typeof asset.content_type!=='string'||asset.content_type.length>1024||asset.state!=='starter'||asset.digest!==null||!Number.isSafeInteger(expected.size_bytes)||(expected.size_bytes as number)<0||!Number.isSafeInteger(asset.size)||(asset.size!==0&&asset.size!==expected.size_bytes)||typeof expected.sha256!=='string'||!/^[a-f0-9]{64}$/.test(expected.sha256)||typeof entry.requested_at!=='string'||!Number.isFinite(Date.parse(entry.requested_at))||!['delete_requested','delete_confirmed'].includes(String(entry.result)))reject('JOURNAL_HISTORY','The interrupted-upload cleanup history has unsupported metadata.');
+ }
+ return value as StarterCleanup[];
+}
 async function verifyRemote(client:GitHubClient,repo:Repository,asset:ReleaseAsset,file:Pick<FileDigest,'size_bytes'|'sha256'>,temporary:string,anonymous=false):Promise<void>{
  if(asset.size!==file.size_bytes||asset.state!=='uploaded'||(asset.digest!==null&&asset.digest!==`sha256:${file.sha256}`))reject('ASSET_INTEGRITY','A GitHub asset differs from its expected size or digest.');
  const path=join(temporary,`${asset.id}-${randomUUID()}`);try{await client.downloadAsset(repo.full_name,asset.id,path,file,{anonymous});}finally{await rm(path,{force:true});}
@@ -49,28 +60,51 @@ export async function stageArtifacts(client:GitHubClient,options:{canonical:Repo
  let release=await client.releaseByTag(fork.full_name,tag);
  if(!release){try{release=await client.createRelease(fork.full_name,tag,marker);}catch(error){release=await client.releaseByTag(fork.full_name,tag);if(!release)throw error;}}
  if(release.tag_name!==tag||release.body!==marker)reject('RELEASE_COLLISION','The run release tag already belongs to different content.');
+ let cleanupEvents:StarterCleanup[]=[];
+ if(options.journal_path){
+  try{const previous=object(parseJsonStrict(await readBounded(options.journal_path,1024*1024)));if(previous.schema_version!==1||previous.run_id!==runId||previous.package_sha256!==packageSha||previous.repository_id!==fork.id||previous.release_id!==release.id)reject('JOURNAL_IDENTITY','The provider journal belongs to another run or package.');cleanupEvents=cleanupHistory(previous.cleanup_events);}
+  catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
+ }
+ const journal=async(extra:Record<string,JsonValue>)=>{if(options.journal_path)await saveProviderJournal(options.journal_path,{schema_version:1,run_id:runId,package_sha256:packageSha,repository_id:fork.id,release_id:release!.id,...extra,cleanup_events:cleanupEvents as unknown as JsonValue});};
  const temp=await mkdtemp(join(tmpdir(),'contribute-stage-'));const result:ArtifactV1[]=[];
  try{
   const assets=await client.listAssets(fork.full_name,release.id);const byName=new Map<string,ReleaseAsset>();for(const asset of assets){if(byName.has(asset.name))reject('ASSET_COLLISION','The release has duplicate asset names.');byName.set(asset.name,asset);}
   const expectedNames=new Set(['artifact-index.json']);for(const a of options.artifacts)for(const p of a.parts)expectedNames.add(remotePartName(a.id,p.index,p.sha256));
   for(const asset of assets)if(!expectedNames.has(asset.name))reject('ASSET_COLLISION','The staging release contains an unrelated asset.');
+  const removeStarter=async(asset:ReleaseAsset|undefined,name:string,expected:Pick<FileDigest,'size_bytes'|'sha256'>,completed:ArtifactV1['parts']):Promise<ReleaseAsset|undefined>=>{
+   if(!asset||asset.state!=='starter'||asset.digest!==null||(asset.size!==0&&asset.size!==expected.size_bytes)||!release!.draft||release!.immutable||release!.published_at!==null)return asset;
+   if(!options.journal_path)reject('STARTER_JOURNAL_REQUIRED','An interrupted upload requires journal_path before cleanup; retry the same package with a private provider journal.',7);
+   const freshUser=await client.user(),freshFork=await client.repository(fork.id);
+   if(freshUser.id!==user.id||!sameLogin(freshUser.login,user.login)||freshFork.id!==fork.id||freshFork.full_name!==fork.full_name||freshFork.owner.id!==fork.owner.id||freshFork.owner.id!==freshUser.id||!sameLogin(freshFork.owner.login,freshUser.login)||freshFork.parent_id!==options.canonical.id||!freshFork.fork||freshFork.private)reject('FORK_IDENTITY','The authenticated staging fork changed before interrupted-upload cleanup.');
+   const freshRelease=await client.release(fork.full_name,release!.id);
+   if(freshRelease.id!==release!.id||freshRelease.tag_name!==tag||freshRelease.body!==marker||!freshRelease.draft||freshRelease.immutable||freshRelease.published_at!==null)reject('STARTER_CHANGED','The package release changed before interrupted-upload cleanup.',7);
+   const freshAssets=await client.listAssets(fork.full_name,release!.id),matches=freshAssets.filter(a=>a.id===asset.id||a.name===name);
+   if(new Set(freshAssets.map(a=>a.name)).size!==freshAssets.length||freshAssets.some(a=>!expectedNames.has(a.name))||matches.length!==1||matches[0]!.id!==asset.id||matches[0]!.name!==name||canonicalJson(matches[0])!==canonicalJson(asset))reject('STARTER_CHANGED','The unfinished asset or package inventory changed before cleanup.',7);
+   if(cleanupEvents.length>=1024)reject('JOURNAL_HISTORY','The interrupted-upload cleanup history is full; retain it for review.');
+   const event:StarterCleanup={asset:{...matches[0]!},expected:{size_bytes:expected.size_bytes,sha256:expected.sha256},requested_at:new Date().toISOString(),result:'delete_requested'};
+   cleanupEvents.push(event);await journal({completed_parts:completed as unknown as JsonValue});
+   // GitHub offers no conditional DELETE for this metadata. These fresh reads
+   // narrow but cannot eliminate the final read-to-delete concurrent-writer race.
+   await client.deleteAsset(fork.full_name,asset.id);
+   event.result='delete_confirmed';await journal({completed_parts:completed as unknown as JsonValue});
+   byName.delete(name);return undefined;
+  };
   for(const local of options.artifacts){const artifact:ArtifactV1={schema_version:1,id:local.id,role:local.role,name:local.name,media_type:local.media_type,size_bytes:local.size_bytes,sha256:local.sha256,parts:[]};
    for(const part of local.parts){const name=remotePartName(local.id,part.index,part.sha256);let asset=byName.get(name);
-    // GitHub can leave an empty starter asset after an interrupted upload. Only our
-    // marker-bound draft package may remove that unfinished asset before retrying.
-    if(asset&&asset.state==='starter'&&asset.size===0&&release.draft){await client.deleteAsset(fork.full_name,asset.id);byName.delete(name);asset=undefined;}
+    // Interrupted GitHub uploads can report either zero or the declared full size.
+    asset=await removeStarter(asset,name,part,[...result.flatMap(a=>a.parts),...artifact.parts]);
     if(!asset){if(!release.draft)reject('PUBLISHED_PACKAGE_INCOMPLETE','A published package is missing a part; create a new export revision.',7);
      try{asset=await client.uploadAsset(fork.full_name,release.id,name,part);}catch(error){const matches=(await client.listAssets(fork.full_name,release.id)).filter(a=>a.name===name);if(matches.length!==1)throw error;asset=matches[0]!;}
      if(asset.name!==name)reject('ASSET_IDENTITY','GitHub returned an unexpected upload name.');byName.set(name,asset);
     }
     await verifyRemote(client,fork,asset,part,temp);artifact.parts.push({index:part.index,size_bytes:part.size_bytes,sha256:part.sha256,repository_id:fork.id,release_id:release.id,asset_id:asset.id});
-    if(options.journal_path)await saveProviderJournal(options.journal_path,{schema_version:1,run_id:runId,package_sha256:packageSha,repository_id:fork.id,release_id:release.id,completed_parts:[...result.flatMap(a=>a.parts),...artifact.parts] as unknown as JsonValue});
+    await journal({completed_parts:[...result.flatMap(a=>a.parts),...artifact.parts] as unknown as JsonValue});
    }
    assertRecord('artifact',artifact);result.push(artifact);
   }
   const indexBytes=Buffer.from(canonicalJson({schema_version:1,run_id:runId,package_sha256:packageSha,artifacts:result}));const indexFile=join(temp,'artifact-index.json');await writeFile(indexFile,indexBytes,{flag:'wx',mode:0o600});const indexDigest={path:indexFile,size_bytes:indexBytes.length,sha256:digest(indexBytes)};
   let indexAsset=byName.get('artifact-index.json');
-  if(indexAsset&&indexAsset.state==='starter'&&indexAsset.size===0&&release.draft){await client.deleteAsset(fork.full_name,indexAsset.id);indexAsset=undefined;}
+  indexAsset=await removeStarter(indexAsset,'artifact-index.json',indexDigest,result.flatMap(a=>a.parts));
   if(!indexAsset){if(!release.draft)reject('PUBLISHED_PACKAGE_INCOMPLETE','A published package is missing its index.',7);try{indexAsset=await client.uploadAsset(fork.full_name,release.id,'artifact-index.json',indexDigest,'application/json');}catch(error){const matches=(await client.listAssets(fork.full_name,release.id)).filter(a=>a.name==='artifact-index.json');if(matches.length!==1)throw error;indexAsset=matches[0]!;}}
   await verifyRemote(client,fork,indexAsset,indexDigest,temp);
   if(release.draft)release=await client.publishRelease(fork.full_name,release.id);
@@ -78,7 +112,7 @@ export async function stageArtifacts(client:GitHubClient,options:{canonical:Repo
   const published=await client.listAssets(fork.full_name,release.id,true);if(published.length!==expectedNames.size||new Set(published.map(a=>a.name)).size!==published.length||published.some(a=>!expectedNames.has(a.name)))reject('ASSET_COLLISION','Published asset inventory differs from the package.');
   for(const artifact of result)for(const part of artifact.parts){const asset=published.find(a=>a.id===part.asset_id);if(!asset)reject('ASSET_IDENTITY','A staged asset disappeared during publication.');await verifyRemote(client,fork,asset,part,temp,true);}
   const publishedIndex=published.find(a=>a.id===indexAsset.id);if(!publishedIndex)reject('ASSET_IDENTITY','The published artifact index changed.');await verifyRemote(client,fork,publishedIndex,indexDigest,temp,true);
-  if(options.journal_path)await saveProviderJournal(options.journal_path,{schema_version:1,run_id:runId,package_sha256:packageSha,repository_id:fork.id,release_id:release.id,published:true,artifacts:result as unknown as JsonValue,index_asset_id:indexAsset.id});
+  await journal({published:true,artifacts:result as unknown as JsonValue,index_asset_id:indexAsset.id});
   return{repository:fork,release,package_sha256:packageSha,artifacts:result,index_asset_id:indexAsset.id};
  }finally{await rm(temp,{recursive:true,force:true});}
 }
