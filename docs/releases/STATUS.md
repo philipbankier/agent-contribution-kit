@@ -2,6 +2,8 @@
 
 **Not certified for public V1 launch.** The current release workflow prepares a review artifact or an explicitly uncertified draft prerelease. It cannot publish a certified release automatically.
 
+The [completion plan](../completion-plan.md) maps these requirements to observable pass/fail criteria, separates the portable handoff from final independent acceptance, and links the [other-machine runbook](../battle-testing.md).
+
 | Gate | Current evidence | Still required |
 | --- | --- | --- |
 | D1 — another creator | Configuration-only second-project fixture and guided setup implemented | Independent creator publishes and accepts a real donor result using their own account, without shared-code edits or rescue. |
