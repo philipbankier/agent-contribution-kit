@@ -24,6 +24,7 @@
   "repository": "example/starter-benchmark",
   "schema_version": 1,
   "tasks": [
+    "tasks/impossible-sculpture/desktop-v2/task.json",
     "tasks/impossible-sculpture/v1/task.json"
   ],
   "title": "Impossible desk sculpture contributions"

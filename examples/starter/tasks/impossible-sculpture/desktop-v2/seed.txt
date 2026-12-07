@@ -1,0 +1,7 @@
+Design an original impossible-looking desk sculpture as one self-contained SVG image.
+
+Make the shape readable at 800 by 600 pixels. Use geometry, light and shadow to suggest an object that could not quite exist. Choose your own design and colors. Use only vector shapes: no scripts, external resources, embedded raster images or downloaded assets.
+
+Save the editable image as sculpture.svg. Also write SCORECARD.md with a short description of your idea, how to view and edit the SVG, the checks you actually performed, and any limitations or failed attempts. Do not claim you rendered or visually inspected it unless you did.
+
+Keep the result small and self-contained. One complete attempt is enough; an honestly recorded poor result is useful.

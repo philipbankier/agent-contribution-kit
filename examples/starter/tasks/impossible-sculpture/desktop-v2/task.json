@@ -1,0 +1,151 @@
+{
+  "checks": [
+    {
+      "id": "native-trial",
+      "implementation_id": "native-evidence-v1",
+      "parameters": {},
+      "severity": "error",
+      "stage": "admission",
+      "timeout_seconds": 30
+    },
+    {
+      "id": "visual-review",
+      "implementation_id": "creator-sculpture-review-v1",
+      "parameters": {
+        "automatic_result": false,
+        "criteria": [
+          "self-contained-vector-output",
+          "readability",
+          "originality",
+          "scorecard-honesty"
+        ]
+      },
+      "severity": "info",
+      "stage": "human",
+      "timeout_seconds": 600
+    }
+  ],
+  "condition": {
+    "allowed_access": [
+      "acceptEdits",
+      "workspace-write",
+      "accept-edits"
+    ],
+    "allowed_surfaces": [
+      "cli"
+    ],
+    "allowed_tools": [
+      "native-agent-tools",
+      "filesystem"
+    ],
+    "boundaries": [
+      {
+        "assurance": "evidenced",
+        "description": "Fresh root session and separate workspace; preserve the exact seed and exclude prior submissions.",
+        "id": "fresh-trial"
+      }
+    ],
+    "hardware": [],
+    "id": "desktop-no-hardware-v1",
+    "required_capabilities": [
+      "fresh-session",
+      "native-evidence"
+    ],
+    "settings": "contributor_selected"
+  },
+  "deliverables": [
+    {
+      "allowed_absence_reasons": [
+        "failed",
+        "refused",
+        "limit_reached"
+      ],
+      "media_type": "image/svg+xml",
+      "path": "sculpture.svg",
+      "required_for_success": true,
+      "role": "artwork",
+      "size_ceiling_bytes": 1048576
+    },
+    {
+      "allowed_absence_reasons": [
+        "failed",
+        "refused",
+        "limit_reached"
+      ],
+      "media_type": "text/markdown",
+      "path": "SCORECARD.md",
+      "required_for_success": true,
+      "role": "scorecard",
+      "size_ceiling_bytes": 65536
+    }
+  ],
+  "execution": {
+    "allowed_human_assistance": [
+      "account/permission setup",
+      "disclosed technical recovery; no creative coaching"
+    ],
+    "allowed_terminal_reasons": [
+      "completed",
+      "failed",
+      "refused",
+      "wall_time_limit"
+    ],
+    "continuation_policy": "same_session",
+    "limit": {
+      "donor_selectable": true,
+      "max_seconds": null,
+      "min_seconds": 1
+    },
+    "model_switch_policy": "forbidden",
+    "subagents": true
+  },
+  "extensions": {
+    "example_status": "configured_not_live_verified",
+    "svg_policy": "Canonical download only. Never inline untrusted SVG in result pages.",
+    "condition_status": "Declared engineering condition; native macOS execution remains unverified until an actual other-machine run.",
+    "previous_revision": "v1"
+  },
+  "id": "impossible-sculpture",
+  "inputs": [],
+  "instructions": {
+    "allowed_stock_references": [],
+    "excluded_previous_submissions": [
+      "submissions/**"
+    ],
+    "harness_settings": [],
+    "scoped_files": [],
+    "skills": []
+  },
+  "kind": "benchmark",
+  "prerequisites": {
+    "commands": [],
+    "disk_measurement": "engineering_allowance",
+    "disk_reserve_bytes": 67108864,
+    "hardware_checks": [],
+    "human_steps": [
+      "Sign in with your own supported native agent subscription and review its access."
+    ],
+    "input_download_bytes": 0,
+    "platforms": [
+      {
+        "arch": "x64",
+        "os": "linux"
+      },
+      {
+        "arch": "x64",
+        "os": "darwin"
+      },
+      {
+        "arch": "arm64",
+        "os": "darwin"
+      }
+    ]
+  },
+  "revision": "desktop-v2",
+  "schema_version": 1,
+  "seed": {
+    "path": "seed.txt",
+    "sha256": "e2be291c837c6acb13896d84b4eb1c159bf7e25cc51e5b85825ab70f03793225"
+  },
+  "title": "Impossible desk sculpture"
+}

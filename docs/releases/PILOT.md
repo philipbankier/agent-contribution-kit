@@ -78,7 +78,7 @@ node "$ACK_KIT_DIR/dist/src/cli.js" init --config creator-config.json --apply "$
 node "$ACK_KIT_DIR/dist/src/cli.js" verify-setup --project "$ACK_PILOT_DIR"
 ```
 
-The exact starter is `impossible-sculpture@v1`, condition `local-no-hardware-v1`, seed SHA-256 `e2be291c837c6acb13896d84b4eb1c159bf7e25cc51e5b85825ab70f03793225`. The current condition declares Linux x64. It asks for `sculpture.svg` (at most 1 MiB) and `SCORECARD.md` (at most 64 KiB). Keep the task definition and seed unchanged. A changed execution condition requires a new revision; this pilot cannot stand in for either approved hand or OpenPop task.
+The selected starter revision is `impossible-sculpture@desktop-v2`, condition `desktop-no-hardware-v1`, seed SHA-256 `e2be291c837c6acb13896d84b4eb1c159bf7e25cc51e5b85825ab70f03793225`. This new condition declares Linux x64 and macOS x64/arm64; the original Linux-only v1 remains unchanged. macOS native execution is an explicit independent pilot requirement, not an inferred pass from CI. It asks for `sculpture.svg` (at most 1 MiB) and `SCORECARD.md` (at most 64 KiB). Keep the task definition and seed unchanged. A changed execution condition requires a new revision; this pilot cannot stand in for either approved hand or OpenPop task.
 
 ### Required GitHub settings
 
@@ -95,8 +95,8 @@ The exact starter is `impossible-sculpture@v1`, condition `local-no-hardware-v1`
 The donor starts from the generated joining prompt and their own supported native subscription. These commands show the Codex path; record exact client/model/effort before the run. Readiness is version-specific. `--included-plan` is an account declaration, and `--acknowledge-setup` may be added only after the displayed prerequisites are actually completed.
 
 ```sh
-node "$ACK_KIT_DIR/dist/src/cli.js" doctor --project "$ACK_PILOT_DIR" --task impossible-sculpture@v1 --agent codex --model "$ACK_MODEL" --included-plan
-node "$ACK_KIT_DIR/dist/src/cli.js" start --project "$ACK_PILOT_DIR" --task impossible-sculpture@v1 --agent codex --model "$ACK_MODEL" --included-plan --mode workspace-write --limit-seconds 180
+node "$ACK_KIT_DIR/dist/src/cli.js" doctor --project "$ACK_PILOT_DIR" --task impossible-sculpture@desktop-v2 --agent codex --model "$ACK_MODEL" --included-plan
+node "$ACK_KIT_DIR/dist/src/cli.js" start --project "$ACK_PILOT_DIR" --task impossible-sculpture@desktop-v2 --agent codex --model "$ACK_MODEL" --included-plan --mode workspace-write --limit-seconds 180
 ```
 
 The first `start` previews the run. Repeat the reviewed command with `--confirm-run` only when that particular bounded inference is authorized. For a planned interruption control, preserve the actual run directory and use `status`, `stop`, `recover` and, when supported, `resume --confirm-run`; unchanged same-session recovery is the only allowed continuation. Do not repair a failed trial by starting another model inside it. Native hook-review prompts must be reviewed truthfully.

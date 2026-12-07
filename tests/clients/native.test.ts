@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, readdir, symlink, chmod } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, symlink, chmod, rm, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -13,6 +13,7 @@ import { hashFile } from '../../src/artifacts/index.js';
 import { task } from '../../fixtures/contracts/builders.js';
 import type { ClientId } from '../../src/contracts/types.js';
 import type { CollectRequest } from '../../src/core/client.js';
+import { inheritedPipeFixture } from '../helpers/inherited-pipe.js';
 
 const time = '2026-12-05T00:00:00.000Z';
 const allFlags = '--include-hook-events --forward-subagent-text --session-id --effort --settings --resume --json --model --sandbox --output-format --conversation --input-format';
@@ -36,12 +37,18 @@ test('client home follows the actual launch environment and cannot change during
   const adapter = new NativeClientAdapter('antigravity-cli', { environment: {}, homeDirectory: home });
   assert.throws(() => adapter.probe({ homeDirectory: `${home}-other` }), { code: 'ENVIRONMENT_CHANGED' });
 });
-test('read-only probe bounds output and a descendant keeping its pipe open', { timeout: 20_000 }, async () => {
+test('read-only probe bounds output and a descendant keeping its pipe open', { timeout: 60_000 }, async t => {
   const flood = await probeCommand(process.execPath, ['-e', 'process.stdout.write(Buffer.alloc(3*1024*1024));setInterval(()=>{},1000)'], {});
   assert.equal(flood.complete, false); assert(Buffer.byteLength(flood.stdout) <= 2 * 1024 * 1024);
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'probe inherited pipe ')));
+  const fixture = await inheritedPipeFixture(root, 'hold');
+  t.after(async () => { await fixture.cleanup(); await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); });
   const started = performance.now();
-  const held = await probeCommand(process.execPath, ['-e', 'require("node:child_process").spawn(process.execPath,["-e","setTimeout(()=>{},17000)"],{stdio:["ignore",process.stdout,process.stderr]}).unref()'], { ...process.env });
-  assert.equal(held.complete, false); assert(performance.now() - started < 18_500);
+  const held = await probeCommand(fixture.executable, fixture.argv, { ...process.env }), elapsed = performance.now() - started;
+  const facts = await fixture.facts(), diagnostic = JSON.stringify({ facts, stderr: held.stderr, elapsed });
+  assert.equal(facts.pipe_valid, true, diagnostic); assert.equal(facts.parent_exited, true, diagnostic); assert.equal(facts.write_succeeded, true, diagnostic);
+  assert.equal(held.stdout, 'descendant-ready', diagnostic);
+  assert.equal(held.complete, false, diagnostic); assert(elapsed >= 14_000 && elapsed < 18_500, diagnostic);
 });
 test('Codex Git preparation cannot follow inherited repository redirects', async () => {
   const root = await mkdtemp(join(tmpdir(), 'client-git-')), workspace = join(root, 'workspace'); await mkdir(workspace);

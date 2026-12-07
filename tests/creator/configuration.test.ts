@@ -91,6 +91,10 @@ else { fs.writeFileSync(process.env.ACK_FIXTURE_FORBIDDEN, JSON.stringify(args))
   const configuration = JSON.parse(await readFile(configPath, 'utf8')) as InitOptions;
   assert.equal(configuration.readiness.redistribution_confirmed, false, 'The recipe must not manufacture a rights acknowledgement.');
   configuration.readiness.redistribution_confirmed = true; // Explicit fixture creator decision.
+  // The documentation preserves its published Linux condition. Only this synthetic
+  // probe-only fixture is configured for the host executing the portable tests.
+  assert(['linux', 'darwin', 'win32'].includes(process.platform)); assert(['x64', 'arm64'].includes(process.arch));
+  configuration.tasks[0]!.definition.prerequisites.platforms = [{ os: process.platform as 'linux'|'darwin'|'win32', arch: process.arch as 'x64'|'arm64' }];
   await writeFile(configPath, JSON.stringify(configuration));
   const initialize = async () => {
     const preview = cli<InitPlan>(['init', '--config', configPath]);

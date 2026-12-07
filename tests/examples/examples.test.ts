@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, realpath } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseRecord, canonicalJson, sha256Bytes, type EvaluationV1 } from '../../src/contracts/index.js';
 import { planProjectInitialization, applyProjectInitialization } from '../../src/creator/init.js';
@@ -31,6 +31,23 @@ async function example(name: 'starter' | 'hand') {
   const seed = await readFile(`${directory}/${taskPath.replace('task.json', 'seed.txt')}`, 'utf8');
   return { directory, project, taskPath, task, seed };
 }
+
+test('desktop starter keeps the original seed and evidence rules while declaring only Linux and Mac conditions', async () => {
+  const base = 'examples/starter/tasks/impossible-sculpture', originalBytes = await readFile(`${base}/v1/task.json`);
+  assert.equal(sha256Bytes(originalBytes), 'b236e1c03dfbe5f76e8b70943bea9b22cdf180c0dc926f6e8ebe7999f50aadfb', 'Original published task bytes must remain immutable.');
+  const original = parseRecord('task', originalBytes), desktop = parseRecord('task', await readFile(`${base}/desktop-v2/task.json`));
+  assert.deepEqual(await readFile(`${base}/desktop-v2/seed.txt`), await readFile(`${base}/v1/seed.txt`));
+  assert.equal(desktop.seed.sha256, 'e2be291c837c6acb13896d84b4eb1c159bf7e25cc51e5b85825ab70f03793225');
+  assert.equal(desktop.revision, 'desktop-v2'); assert.equal(desktop.condition.id, 'desktop-no-hardware-v1');
+  assert.equal(canonicalJson(desktop.prerequisites.platforms), canonicalJson([{ arch: 'x64', os: 'linux' }, { arch: 'x64', os: 'darwin' }, { arch: 'arm64', os: 'darwin' }]));
+  assert.equal(canonicalJson(original.prerequisites.platforms), canonicalJson([{ arch: 'x64', os: 'linux' }]));
+  assert.match(String(desktop.extensions!.condition_status), /native macOS execution remains unverified/);
+  const compared = structuredClone(desktop);
+  compared.revision = original.revision; compared.condition.id = original.condition.id; compared.prerequisites.platforms = original.prerequisites.platforms; compared.extensions = original.extensions!;
+  assert.equal(canonicalJson(compared), canonicalJson(original), 'Platform/revision metadata cannot alter instructions, access, limits or evidence rules.');
+  const project = parseRecord('project', await readFile('examples/starter/project.json'));
+  assert.deepEqual(project.tasks, ['tasks/impossible-sculpture/desktop-v2/task.json', 'tasks/impossible-sculpture/v1/task.json']);
+});
 
 test('hand exact seed and starter configure with no APK, OpenPop preparation or headset dependency', async () => {
   for (const name of ['starter', 'hand'] as const) {
@@ -104,12 +121,12 @@ async function setup(t: { after(fn: () => Promise<void>): void }, corrupt = fals
   // does not certify the shipped example's actual native-client OS support.
   assert(['linux','darwin','win32'].includes(process.platform)); assert(['x64','arm64'].includes(process.arch));
   e.task.prerequisites.platforms = [{ os:process.platform as 'linux'|'darwin'|'win32', arch:process.arch as 'x64'|'arm64' }];
-  e.project.repository = policy.repository; e.project.maintainers = ['creator'];
+  e.project.repository = policy.repository; e.project.maintainers = ['creator']; e.project.tasks = [e.taskPath];
   const local = join(root, 'project'), plan = await planProjectInitialization({ directory:local, project:e.project, tasks:[{ path:e.taskPath, definition:e.task, seed:e.seed }], toolchain:pin, policy, readiness:{redistribution_confirmed:true, evaluation_owner:'creator', storage_budget_bytes:e.project.limits.artifact_total_bytes, resource_readiness:'engineering_allowance', notes:'Synthetic example integration only.', baseline_custody:'full_source'} });
   await applyProjectInitialization(plan, { expected_plan_sha256:plan.plan_sha256 });
   const adapter = new ExampleClient(); adapter.corruptSeed = corrupt;
   adapter.outputFiles = { 'sculpture.svg':'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><rect x="300" y="200" width="200" height="200"/></svg>\n', 'SCORECARD.md':'# Synthetic test output\nA plain square. This misses the sculpture brief. No visual inspection was performed.\n' };
-  const run = await prepareRun({ projectDirectory:local, taskDirectory:join(local, 'tasks/impossible-sculpture/v1'), task:e.task, adapter, configuration:{model:'example-model', effort:null}, accessMode:'workspace-write', workspaceRoot:join(root,'workspaces'), acknowledgedHumanSteps:true });
+  const run = await prepareRun({ projectDirectory:local, taskDirectory:join(local, dirname(e.taskPath)), task:e.task, adapter, configuration:{model:'example-model', effort:null}, accessMode:'workspace-write', workspaceRoot:join(root,'workspaces'), acknowledgedHumanSteps:true });
   assert.equal(await readFile(join(run.workspace, 'seed.txt'), 'utf8'), e.seed);
   await startRun({ runDirectory:run.run_directory, adapter });
   await setRunOutcome(run.run_directory, { status:'produced', terminal_reason:'completed', missing_deliverables:[], observed_violations:[] });

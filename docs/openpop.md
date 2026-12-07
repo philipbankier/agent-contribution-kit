@@ -46,6 +46,8 @@ Command objects are argv arrays and carry `requires_disposable_worker: true`. `r
 
 The FORGE route is optional: the original seeds also permit custom game code. The original checker retains runtime-format requirements such as eight FFA spawn records; that does not change the benchmark into an eight-player trial. Desktop rig results do not prove Quest performance, worn-headset comfort, a finished stock-mode match or restart. Those remain explicit creator playtest findings against the exact APK hash.
 
+The v1 publisher FORGE checker imports POSIX `fcntl` locking. It runs on Linux/macOS; Windows receives the explicit `FORGE_PLATFORM_UNSUPPORTED` diagnostic after publisher hashes are checked, with no format report or success claim. Windows CI tests this refusal and tampered-tool rejection. Unix CI runs the actual positive and malformed-geometry checks. The OpenPop task still declares Linux; generic kit tests on Windows do not establish Windows support for Unity, the publisher installer or this checker.
+
 The supplied Quest build entry point requires the APK’s parent directory to be new, not just its filename. Quest build commands require a unique `org.alingold.openpop.trial.<run>` package ID and neutral app name. The prefix satisfies the supplied compression hook’s package guard while keeping the package distinct from stock. The command enables the kit’s lossless geometry compression and ZIP64 intermediate archives; it retains normal APK packaging and does not skip release lint. They contain no `adb`, device selection, uninstall or automatic install. The standard command retains all runtime assets; the focused command explicitly enables its separately versioned generated-asset filter.
 
 ## Focused APK preparation

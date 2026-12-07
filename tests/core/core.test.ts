@@ -13,6 +13,7 @@ import { task as makeTask, SEED } from '../../fixtures/contracts/builders.js';
 import type { PrepareRunOptions } from '../../src/core/types.js';
 import type { LaunchSpec } from '../../src/core/client.js';
 import type { JsonObject } from '../../src/contracts/types.js';
+import { inheritedPipeFixture } from '../helpers/inherited-pipe.js';
 
 async function setup(t: { after(fn: () => Promise<void>): void }, mode: ConstructorParameters<typeof FakeClient>[0] = 'normal') {
   const directory = await realpath(await mkdtemp(join(tmpdir(), 'contribute-core-'))); t.after(() => rm(directory, { recursive: true, force: true }));
@@ -190,14 +191,14 @@ test('native process invocation uses argument arrays and does not evaluate shell
   const session = await launchProcess(spec, { runDirectory: directory, segmentId: 'literal', recorder: { append: async type => { events.push(type); } }, maxCaptureBytes: 4096, remainingWallTimeMs: null }); const result = await session.finished; assert.equal(await readFile(result.stdout_path, 'utf8'), payload); assert.equal(result.termination_reason, 'unknown'); assert.equal((await readdir(directory)).includes('SHOULD_NOT_EXIST'), false);
 });
 test('late inherited stdout is collected after root exit within the bounded drain window', async t => {
-  const { directory } = await setup(t); const script = join(directory, 'parent.cjs');
-  // Complete the child's startup before exiting its parent. In particular, Windows
-  // must duplicate the inherited pipe handles before the parent closes them.
-  const childCode = "const timeout=setTimeout(()=>{process.stderr.write('Parent did not disconnect');process.exit(91)},3000);process.once('disconnect',()=>{clearTimeout(timeout);setTimeout(()=>process.stdout.write('late-child'),200)});process.send('ready');";
-  await writeFile(script, `const child=require('node:child_process').spawn(process.execPath,['-e',${JSON.stringify(childCode)}],{stdio:['ignore',1,2,'ipc']});child.once('error',error=>{console.error(error);process.exit(92)});child.once('message',message=>{if(message==='ready')process.exit(0)});setTimeout(()=>{child.kill();process.exit(93)},4000);`);
-  const spec: LaunchSpec = { executable: process.execPath, argv: [script], cwd: directory, stdin_path: null, set_environment: {}, unset_environment: [], selected_configuration: { model: 'fake', effort: null }, native_session_id: null, declaration_sha256: 'a'.repeat(64), metadata: {} };
-  const session = await launchProcess(spec, { runDirectory: directory, segmentId: 'late', recorder: { append: async () => undefined }, maxCaptureBytes: 4096, remainingWallTimeMs: null }); const result = await session.finished;
-  assert.equal(result.exit_code, 0, await readFile(result.stderr_path, 'utf8')); assert.equal(await readFile(result.stdout_path, 'utf8'), 'late-child', await readFile(result.stderr_path, 'utf8')); assert.equal(result.capture_complete, true);
+  const { directory } = await setup(t), fixture = await inheritedPipeFixture(directory, 'late');
+  const spec: LaunchSpec = { executable: fixture.executable, argv: fixture.argv, cwd: directory, stdin_path: null, set_environment: {}, unset_environment: [], selected_configuration: { model: 'fake', effort: null }, native_session_id: null, declaration_sha256: 'a'.repeat(64), metadata: {} };
+  try {
+    const session = await launchProcess(spec, { runDirectory: directory, segmentId: 'late', recorder: { append: async () => undefined }, maxCaptureBytes: 4096, remainingWallTimeMs: null }); const result = await session.finished;
+    const facts = await fixture.facts(), diagnostic = JSON.stringify({ facts, stderr: await readFile(result.stderr_path, 'utf8') });
+    assert.equal(facts.pipe_valid, true, diagnostic); assert.equal(facts.parent_exited, true, diagnostic); assert.equal(facts.write_succeeded, true, diagnostic);
+    assert.equal(result.exit_code, 0, diagnostic); assert.equal(await readFile(result.stdout_path, 'utf8'), 'late-child', diagnostic); assert.equal(result.capture_complete, true);
+  } finally { await fixture.cleanup(); }
 });
 test('partial sealing resumes verified snapshots and refuses changed original selections', async t => {
   const { options, adapter } = await setup(t); const prepared = await prepareRun(options); const run = await startRun({ runDirectory: prepared.run_directory, adapter }); await setRunOutcome(run.run_directory, { status: 'failed', terminal_reason: 'failed', missing_deliverables: [], observed_violations: [] }); await writeFile(join(run.workspace, 'output.txt'), 'original');

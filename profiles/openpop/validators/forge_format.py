@@ -28,6 +28,11 @@ def main():
         sources[name] = data
     if args.output.exists():
         raise ValueError("Format report output must be new")
+    # The pinned publisher module imports POSIX locking for its installer. Do not
+    # stub that dependency or imply Windows format validation succeeded.
+    if sys.platform == "win32":
+        sys.stderr.write("FORGE_PLATFORM_UNSUPPORTED: v1 publisher checker requires POSIX fcntl locking; run it in the task's declared Linux environment (the checker also runs on macOS). No format check was performed.\n")
+        return 2
     # Only the verified baseline tool directory is on the import path; no candidate Python is imported.
     with tempfile.TemporaryDirectory(prefix="openpop-format-") as scratch:
         for name, data in sources.items():
