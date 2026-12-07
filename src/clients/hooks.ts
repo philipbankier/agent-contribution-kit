@@ -18,6 +18,11 @@ const events: Record<ClientId, string[]> = {
 // disks must not turn a short healthy backlog into missing execution evidence.
 const LOCK_WAIT_MS = 20_000;
 const NATIVE_HOOK_TIMEOUT_SECONDS = 30;
+// Codex 0.164.0 enforces a 3-second cap on termination hooks. Leave
+// time for a durable failure marker instead of waiting until native kill.
+const TERMINAL_LOCK_WAIT_MS = 2_000;
+const TERMINAL_HOOK_TIMEOUT_SECONDS = 3;
+const isTerminalHook = (event: unknown): boolean => event === 'Interrupt' || event === 'SessionEnd';
 function shellWord(value: string): string {
   if (value.includes('\0') || /[\r\n]/.test(value)) throw new Error('Invalid hook argument');
   if (process.platform === 'win32') {
@@ -33,7 +38,7 @@ export function recorderHookCommand(): string {
 export function hookDefinition(client: ClientId): JsonObject {
   const command = recorderHookCommand(), hooks: JsonObject = {};
   for (const event of events[client]) {
-    const handler = { type: 'command', command, timeout: NATIVE_HOOK_TIMEOUT_SECONDS };
+    const handler = { type: 'command', command, timeout: client === 'codex' && isTerminalHook(event) ? TERMINAL_HOOK_TIMEOUT_SECONDS : NATIVE_HOOK_TIMEOUT_SECONDS };
     hooks[event] = client === 'antigravity-cli' && !['PreToolUse', 'PostToolUse'].includes(event) ? [handler] : [{ hooks: [handler] }];
   }
   return client === 'antigravity-cli' ? { 'contribute-recorder': hooks } : { hooks };
@@ -76,7 +81,8 @@ export async function captureHook(input: AsyncIterable<Buffer | string>, environ
   if (!output) return response;
   const directory = resolve(output), info = await lstat(directory);
   if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('Unsafe recorder directory');
-  const receivedAt = new Date().toISOString(), deadline = performance.now() + LOCK_WAIT_MS;
+  const waitMs = isTerminalHook(value.hook_event_name ?? value.hookEventName ?? value.event) ? TERMINAL_LOCK_WAIT_MS : LOCK_WAIT_MS;
+  const receivedAt = new Date().toISOString(), deadline = performance.now() + waitMs;
   while (true) {
     try {
       await withFileLock(join(directory, '.sequence.lock'), async () => {

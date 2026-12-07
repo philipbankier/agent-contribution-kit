@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,readdir,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {captureHook,hookDefinition} from '../../src/clients/hooks.js';
+import {captureHook,captureHookFailure,hookDefinition} from '../../src/clients/hooks.js';
 import {withFileLock} from '../../src/shared/io.js';
 
 test('recorder waits through a slow live writer without dropping the next native event', async t => {
@@ -25,7 +25,31 @@ test('recorder waits through a slow live writer without dropping the next native
   assert.equal(event.sequence,0);assert.equal(event.payload.toolCall.name,'read_file');
   // Native hook execution must allow the recorder's bounded backlog wait.
   for(const client of ['codex','claude-code','antigravity-cli'] as const){
-    const timeouts=[...JSON.stringify(hookDefinition(client)).matchAll(/"timeout":(\d+)/g)].map(match=>Number(match[1]));
-    assert(timeouts.length>0&&timeouts.every(seconds=>seconds>20&&seconds<=60));
+    const definition=hookDefinition(client), events=definition[client==='antigravity-cli'?'contribute-recorder':'hooks'] as Record<string,unknown>;
+    for(const [event,groups] of Object.entries(events)){
+      const timeouts=[...JSON.stringify(groups).matchAll(/"timeout":(\d+)/g)].map(match=>Number(match[1]));
+      const expected=client==='codex'&&['Interrupt','SessionEnd'].includes(event)?3:30;
+      assert(timeouts.length>0&&timeouts.every(seconds=>seconds===expected));
+    }
   }
+});
+
+
+test('terminal-hook contention records failure before the native three-second cap', async t => {
+  const directory=await mkdtemp(join(tmpdir(),'terminal-hook-backlog-'));
+  t.after(()=>rm(directory,{recursive:true,force:true}));
+  let acquired!:()=>void; const ready=new Promise<void>(resolve=>{acquired=resolve;});
+  let release!:()=>void; const held=new Promise<void>(resolve=>{release=resolve;});
+  const writer=withFileLock(join(directory,'.sequence.lock'),async()=>{acquired();await held;});
+  await ready;
+  try{
+    const started=performance.now();
+    await assert.rejects(captureHook((async function*(){yield '{"hook_event_name":"SessionEnd"}';})(),{CONTRIBUTE_HOOK_DIRECTORY:directory}),{code:'STATE_LOCKED'});
+    await captureHookFailure({CONTRIBUTE_HOOK_DIRECTORY:directory});
+    assert(performance.now()-started<3000,'Failure marker must precede the native shutdown timeout');
+    const files=await readdir(directory), markers=files.filter(name=>name.startsWith('failure-'));
+    assert.equal(markers.length,1);
+    assert.deepEqual(JSON.parse(await readFile(join(directory,markers[0]!),'utf8')),{capture_failed:true});
+    assert.equal(files.filter(name=>/^\d{12}-/.test(name)).length,0);
+  }finally{release();await writer;}
 });
