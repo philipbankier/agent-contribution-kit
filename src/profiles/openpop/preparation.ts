@@ -1,5 +1,5 @@
 import { cp, lstat, mkdir, mkdtemp, readFile, rm, statfs, writeFile } from 'node:fs/promises';
-import { join, relative, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createSocket } from 'node:dgram';
@@ -112,7 +112,9 @@ export async function prepareOriginalOpenPopWorkspace(options:{extractedBaseline
 /** Lower-level copier for independently audited inventories. It is not an OpenPop authenticity check. */
 export async function prepareAuditedInventory(options:{extractedBaseline:string;destination:string;initializeGit?:boolean;expectedInventorySha256:string;mode?:'community'|'original'}) {
   const source=resolve(options.extractedBaseline),dest=resolve(options.destination);
-  if(source===dest||relative(source,dest).split(/[\\/]/)[0]!=='..')profileError('WORKSPACE_LOCATION','Trial workspace must be outside the immutable baseline.',8);
+  const displacement=relative(source,dest);
+  // On Windows an absolute relative() result denotes a different drive, which is outside source.
+  if(source===dest||(!isAbsolute(displacement)&&displacement.split(/[\\/]/)[0]!=='..'))profileError('WORKSPACE_LOCATION','Trial workspace must be outside the immutable baseline.',8);
   try{await lstat(dest);profileError('WORKSPACE_EXISTS','Choose a new empty trial-workspace path.',7);}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e;}
   const definitionBytes=options.mode==='original'?Buffer.from(canonicalJson({revision:'original-baseline-v1',baseline_inventory_sha256:options.expectedInventorySha256,replacements:[],excluded_prefixes:[],additions:[]})):await readFile(profileAsset('preparation/manifest.json'));
   const definition=JSON.parse(definitionBytes.toString('utf8')) as PreparationDefinition;

@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, rm, realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 test('live audit binds the actual clean checkout and ignores inherited Git redirection', async t => {
-  const directory = await mkdtemp(join(tmpdir(), 'audit-checkout-')); t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await realpath(await mkdtemp(join(tmpdir(), 'audit checkout '))); t.after(() => rm(directory, { recursive: true, force: true }));
   const { assertCheckoutIdentity } = await import(pathToFileURL(resolve('scripts/checkout-identity.mjs')).href);
   const git = (...args: string[]) => {
     const r = spawnSync('git', args, { cwd: directory, encoding: 'utf8', env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))) });

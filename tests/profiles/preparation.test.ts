@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { prepareOpenPopWorkspace,prepareAuditedInventory,inventoryFingerprint,verifyOpenPopInputs,createOpenPopHardwareCheck } from '../../src/profiles/openpop/preparation.js';
 import { createOpenPopWorkspacePreparation } from '../../src/profiles/openpop/materializer.js';
 import { createMapTask } from '../../src/profiles/openpop/tasks.js';
+import {testPython} from './python.js';
 
 const fixtureFingerprint=inventoryFingerprint(JSON.parse(await readFile('fixtures/profiles/preparation-baseline/.openpop-baseline.json','utf8')));
 const prepareFixture=(o:{extractedBaseline:string;destination:string;initializeGit?:boolean})=>prepareAuditedInventory({...o,expectedInventorySha256:fixtureFingerprint});
@@ -30,7 +31,11 @@ test('private rig builder preserves source and old outputs and rejects exit-zero
     const source=join(dir,'source');for(const part of ['Assets','Packages','ProjectSettings'])await mkdir(join(source,part),{recursive:true});
     await writeFile(join(source,'Assets/stock.txt'),'preserved');
     const builder=resolve('profiles/openpop/preparation/contribution_build_player.py');
-    const run=(out:string)=>spawnSync('/usr/bin/python3',[builder,'--source',source,'--unity','/usr/bin/true','--out',out],{encoding:'utf8',timeout:30000});
+    const python=testPython();
+    // Stub the external editor only. Real Python runs every source/output safety check and writes its receipt.
+    const exitZeroEditor='import runpy,sys; from unittest.mock import patch; from types import SimpleNamespace; sys.argv=sys.argv[1:]; '+
+      'stub=patch("subprocess.run",return_value=SimpleNamespace(returncode=0)); stub.start(); runpy.run_path(sys.argv[0],run_name="__main__")';
+    const run=(out:string)=>spawnSync(python,['-c',exitZeroEditor,builder,'--source',source,'--unity',python,'--out',out],{encoding:'utf8',timeout:30000});
     const output=join(dir,'player'),result=run(output);assert.equal(result.status,2);assert.equal(await readFile(join(dir,'player.source/Assets/stock.txt'),'utf8'),'preserved');
     const receipt=JSON.parse(await readFile(join(dir,'player.source/contribution-build.json'),'utf8'));assert.equal(receipt.exit_code,0);assert.equal(receipt.player_present,false);assert.equal(receipt.installed,false);
     assert.match(run(output).stderr,/must all be new/);assert.equal(await readFile(join(source,'Assets/stock.txt'),'utf8'),'preserved');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, cp, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, cp, rm, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { canonicalJson } from '../../src/contracts/index.js';
@@ -11,10 +11,13 @@ import { prepareRun, startRun, setRunOutcome, sealRun } from '../../src/core/ind
 import { packageRun, readLocalPackage, submitPackage } from '../../src/shared/package.js';
 
 async function fixture(t: { after(fn: () => Promise<void>): void }) {
-  const root = await mkdtemp(join(tmpdir(), 'package-test-')); t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'package-test-'))); t.after(() => rm(root, { recursive: true, force: true }));
   const directory = join(root, 'project'), taskDirectory = join(directory, 'tasks/small-trial/v1'); await mkdir(taskDirectory, { recursive: true });
-  await writeFile(join(directory, 'project.json'), canonicalJson(project())); await writeFile(join(taskDirectory, 'task.json'), canonicalJson(task())); await writeFile(join(taskDirectory, 'seed.txt'), SEED);
-  const adapter = new FakeClient(), run = await prepareRun({ projectDirectory: directory, taskDirectory, task: task(), adapter, configuration: { model: 'example-model', effort: null }, accessMode: 'workspace', workspaceRoot: join(root, 'workspaces'), acknowledgedHumanSteps: true });
+  // This fixture executes Node on the current host; it does not expand a published task's support matrix.
+  assert(['linux', 'darwin', 'win32'].includes(process.platform)); assert(['x64', 'arm64'].includes(process.arch));
+  const syntheticTask = task(); syntheticTask.prerequisites.platforms = [{ os: process.platform as 'linux'|'darwin'|'win32', arch: process.arch as 'x64'|'arm64' }];
+  await writeFile(join(directory, 'project.json'), canonicalJson(project())); await writeFile(join(taskDirectory, 'task.json'), canonicalJson(syntheticTask)); await writeFile(join(taskDirectory, 'seed.txt'), SEED);
+  const adapter = new FakeClient(), run = await prepareRun({ projectDirectory: directory, taskDirectory, task: syntheticTask, adapter, configuration: { model: 'example-model', effort: null }, accessMode: 'workspace', workspaceRoot: join(root, 'workspaces'), acknowledgedHumanSteps: true });
   await startRun({ runDirectory: run.run_directory, adapter });
   await setRunOutcome(run.run_directory, { status: 'failed', terminal_reason: 'failed', missing_deliverables: [{ role: 'output', reason: 'failed' }], observed_violations: [] });
   await sealRun({ runDirectory: run.run_directory, artifactPaths: [] });

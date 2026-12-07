@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp,mkdir,readFile,writeFile,rm,symlink } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join,resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { canonicalJson,assertRecord } from '../../src/contracts/index.js';
 import { APPEARANCE_ROOT, COMMUNITY_HEADSET_PARAGRAPH, OPENPOP_INPUTS, ORIGINAL_CHARACTERS } from '../../src/profiles/openpop/constants.js';
@@ -125,8 +125,8 @@ test('portable commands require explicit paths, protected package identity and s
   const c=questBuildCommand({unity:'/test/Unity',project:'/workspace/unity',sdk:'/sdk',output:'/out/new/map.apk',packageId:'org.alingold.openpop.trial.r12345',appName:'OpenPop Trial',log:'/out/build.log'});
   assert.ok(c.argv.includes('Ashfall.Editor.Playable.R23PlayableBuild.BuildQuest'));assert.equal(c.argv[c.argv.indexOf('-ashfallCompressGeometry')+1],'true');assert.ok(!c.argv.includes('-ashfallSkipReleaseLint'));assert.ok(!c.argv.some(x=>x.includes('build_release.sh')||x.includes('adb')));assert.equal(c.requires_disposable_worker,true);
   assert.throws(()=>questBuildCommand({unity:'/test/Unity',project:'/workspace/unity',sdk:'/sdk',output:'/out/map.apk',packageId:'org.alingold.openpop',appName:'Map',log:'/out/log'}),/protected/);
-  const compile=compileCommand({python:'/bin/python3',kitRoot:'/new path/openpop',unity:'/new editor/Editor/Unity',cache:'/cache',output:'/compile'});assert.ok(compile.argv.includes('/new path/openpop/unity'));assert.ok(!compile.argv.join(' ').includes('/home/'));
-  const isolated=compileCommand({python:'/bin/python3',kitRoot:'/trusted/openpop',project:'/candidate/unity',unity:'/editor/Unity',cache:'/cache',output:'/compile'});assert.equal(isolated.argv[0],'/trusted/openpop/tools/compile_check.py');assert.equal(isolated.argv[1],'/candidate/unity');
+  const compile=compileCommand({python:'/bin/python3',kitRoot:'/new path/openpop',unity:'/new editor/Editor/Unity',cache:'/cache',output:'/compile'});assert.ok(compile.argv.includes(resolve('/new path/openpop/unity')));assert.ok(!compile.argv.join(' ').includes('/home/'));
+  const isolated=compileCommand({python:'/bin/python3',kitRoot:'/trusted/openpop',project:'/candidate/unity',unity:'/editor/Unity',cache:'/cache',output:'/compile'});assert.equal(isolated.argv[0],resolve('/trusted/openpop/tools/compile_check.py'));assert.equal(isolated.argv[1],resolve('/candidate/unity'));
   const rig=rigCommand({python:'/bin/python3',kitRoot:'/kit',build:'/build',mapId:'forge:test-map',output:'/run',minutes:1});assert.equal(rig.argv[rig.argv.indexOf('--joiners')+1],'1');
   assert.deepEqual(await runProfileCommand(c,{run:async spec=>({observed:spec.implementation_id})}),{observed:'openpop-quest-build-v1'});
 });

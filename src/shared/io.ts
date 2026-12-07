@@ -72,7 +72,11 @@ export async function resolveWithin(root: string, path: string, allowMissing = f
 export async function withFileLock<T>(path: string, operation: () => Promise<T>): Promise<T> {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const lock = await open(path, 'wx', 0o600).catch(error => {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new ContributeError('STATE_LOCKED', 'Another operation holds this state lock.', 5, 'Wait for the operation to finish; inspect a stale lock before recovering it.');
+    const code = (error as NodeJS.ErrnoException).code;
+    // Windows may report EPERM while a competing exclusive handle is closing
+    // or its deletion is pending. It still grants no lock: bounded callers may
+    // retry, but no caller may delete or take over the existing writer's state.
+    if (code === 'EEXIST' || (process.platform === 'win32' && code === 'EPERM')) throw new ContributeError('STATE_LOCKED', 'The state lock is occupied or temporarily unavailable.', 5, 'Wait for the operation to finish; inspect a stale lock before recovering it.');
     throw error;
   });
   const identity = await lock.stat();

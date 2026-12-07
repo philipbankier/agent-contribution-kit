@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm,readFile,readdir,stat,writeFile} from 'node:fs/promises';
+import {mkdtemp,rm,readFile,readdir,stat,writeFile,realpath} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {publishSite,writeRenderedSite} from '../../src/site/publish.js';
@@ -13,7 +13,7 @@ import {hash,M,H,B} from '../github/fixture.js';
 import {referenceEntry,evaluation} from '../../fixtures/contracts/builders.js';
 import {improvementFixture,SOURCE_MERGE} from '../acceptance/unit/improvement-fixture.js';
 import {GitHubError} from '../../src/github/errors.js';
-async function temporary(t:{after:(f:()=>Promise<void>)=>void}){const p=await mkdtemp(join(tmpdir(),'contribute-publish-test-'));t.after(()=>rm(p,{recursive:true,force:true}));return p;}
+async function temporary(t:{after:(f:()=>Promise<void>)=>void}){const p=await realpath(await mkdtemp(join(tmpdir(),'contribute-publish-test-')));t.after(()=>rm(p,{recursive:true,force:true}));return p;}
 const card:PlayerCard={app_name:'The Sea Above',install_steps:['Install the included APK on both headsets.'],map_steps:['Open the normal map menu and select The Sea Above.'],host_steps:['Choose Host from the normal multiplayer menu.'],join_steps:['Choose Join and select your friend’s room.'],reviewed_for_identity_leaks:true};
 test('publication uses real receipt/merge inspection, canonical links and honest reference status',async t=>{const dir=await temporary(t),client=new AcceptedFixture();client.references=[referenceEntry()];const inspected=await inspectRun(client,{repository:client.canonical.full_name,runId:client.run.submission.run_id});assert.equal(inspected.verified,true);const result=await publishSite(client,{repository:client.canonical.full_name,out_directory:join(dir,'site'),now:()=>new Date('2026-12-05T13:00:00Z')});assert.equal(result.accepted_runs,1);assert.equal(result.reference_entries,1);const data=JSON.parse(await readFile(result.results_path,'utf8'));assert.equal(data.runs[0].receipt.merge_commit,M);assert.ok(data.runs[0].downloads.every((d:{parts:{url:string}[]})=>d.parts.every(p=>p.url.includes('/creator/example/releases/download/canonical-fixture/'))));assert.equal(data.reference_downloads['reference-1'][0].availability,'unavailable');assert.match(await readFile(result.index_path,'utf8'),/Legacy reference · uncertified/);});
 test('public preview copies only explicitly selected canonical media with exact bytes',async t=>{const dir=await temporary(t),client=new AcceptedFixture({preview:true});const result=await publishSite(client,{repository:client.canonical.full_name,out_directory:join(dir,'site'),media:[{run_id:client.run.submission.run_id,artifact_id:'preview',kind:'image',placement:'after',caption:'Approved front view',approved_for_publication:true}]});assert.deepEqual(await readFile(join(result.directory,`media/${hash(PNG_BYTES)}.png`)),PNG_BYTES);const html=await readFile(join(result.directory,'runs',`${client.run.submission.run_id}.html`),'utf8');assert.match(html,/Approved front view/);assert.match(html,/<img src="\.\.\/media\//);});

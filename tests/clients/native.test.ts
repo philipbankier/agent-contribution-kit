@@ -40,7 +40,7 @@ test('read-only probe bounds output and a descendant keeping its pipe open', { t
   const flood = await probeCommand(process.execPath, ['-e', 'process.stdout.write(Buffer.alloc(3*1024*1024));setInterval(()=>{},1000)'], {});
   assert.equal(flood.complete, false); assert(Buffer.byteLength(flood.stdout) <= 2 * 1024 * 1024);
   const started = performance.now();
-  const held = await probeCommand(process.execPath, ['-e', 'require("node:child_process").spawn(process.execPath,["-e","setTimeout(()=>{},17000)"],{stdio:["ignore",1,2]}).unref()'], {});
+  const held = await probeCommand(process.execPath, ['-e', 'require("node:child_process").spawn(process.execPath,["-e","setTimeout(()=>{},17000)"],{stdio:["ignore",process.stdout,process.stderr]}).unref()'], { ...process.env });
   assert.equal(held.complete, false); assert(performance.now() - started < 18_500);
 });
 test('Codex Git preparation cannot follow inherited repository redirects', async () => {

@@ -1,7 +1,7 @@
 /** Synthetic checks of real example definitions. No model, Blender or public provider is called. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseRecord, canonicalJson, sha256Bytes, type EvaluationV1 } from '../../src/contracts/index.js';
@@ -99,7 +99,7 @@ class ExampleProvider extends IntegratedProvider {
 }
 
 async function setup(t: { after(fn: () => Promise<void>): void }, corrupt = false) {
-  const e = await example('starter'), root = await mkdtemp(join(tmpdir(), 'example-contribution-')); t.after(() => rm(root, { recursive:true, force:true }));
+  const e = await example('starter'), root = await realpath(await mkdtemp(join(tmpdir(), 'example-contribution-'))); t.after(() => rm(root, { recursive:true, force:true }));
   // The fake executable is Node on the current test host. This transport test
   // does not certify the shipped example's actual native-client OS support.
   assert(['linux','darwin','win32'].includes(process.platform)); assert(['x64','arm64'].includes(process.arch));

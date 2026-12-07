@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, rm, symlink, chmod, readdir } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm, symlink, chmod, readdir, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -15,9 +15,13 @@ import type { LaunchSpec } from '../../src/core/client.js';
 import type { JsonObject } from '../../src/contracts/types.js';
 
 async function setup(t: { after(fn: () => Promise<void>): void }, mode: ConstructorParameters<typeof FakeClient>[0] = 'normal') {
-  const directory = await mkdtemp(join(tmpdir(), 'contribute-core-')); t.after(() => rm(directory, { recursive: true, force: true }));
+  const directory = await realpath(await mkdtemp(join(tmpdir(), 'contribute-core-'))); t.after(() => rm(directory, { recursive: true, force: true }));
   const project = join(directory, 'project'), taskDir = join(project, 'tasks', 'small-trial'); await mkdir(taskDir, { recursive: true });
-  const task = makeTask(); await writeFile(join(taskDir, 'seed.txt'), SEED); await writeFile(join(taskDir, 'task.json'), canonicalJson(task));
+  const task = makeTask();
+  assert(process.platform === 'linux' || process.platform === 'darwin' || process.platform === 'win32');
+  assert(process.arch === 'x64' || process.arch === 'arm64');
+  task.prerequisites.platforms = [{ os: process.platform, arch: process.arch }];
+  await writeFile(join(taskDir, 'seed.txt'), SEED); await writeFile(join(taskDir, 'task.json'), canonicalJson(task));
   const adapter = new FakeClient(mode);
   const options: PrepareRunOptions = { projectDirectory: project, taskDirectory: taskDir, task, adapter, configuration: { model: 'example-model', effort: null }, accessMode: 'workspace', runRoot: join(directory, 'runs'), workspaceRoot: join(directory, 'workspaces'), acknowledgedHumanSteps: true };
   return { directory, options, adapter };
@@ -60,7 +64,7 @@ test('prepared workspace detects edits and injected prior-result files before th
 });
 test('prepared workspace refuses symlinks and preserves a readable failed setup record', async t => {
   const { options } = await setup(t);
-  options.workspacePreparation = { id: 'fixture-preparation-v1', materialize: async ({ destination }) => { await mkdir(destination); await symlink(options.taskDirectory, join(destination, 'escape')); } };
+  options.workspacePreparation = { id: 'fixture-preparation-v1', materialize: async ({ destination }) => { await mkdir(destination); await symlink(options.taskDirectory, join(destination, 'escape'), 'junction'); } };
   await assert.rejects(prepareRun(options));
   const ids = await readdir(options.runRoot!); assert.equal(ids.length, 1); assert.equal((await getRun(join(options.runRoot!, ids[0]!))).lifecycle, 'blocked');
 });
@@ -103,10 +107,15 @@ test('predeclared wall time stops a running process while a retrospective limit 
   const state = JSON.parse(await readFile(join(run.run_directory, 'run.json'), 'utf8')); state.execution_declaration.limit.seconds = 9999; await writeFile(join(run.run_directory, 'run.json'), JSON.stringify(state)); await assert.rejects(getRun(run.run_directory));
 });
 test('verified stop signals the tracked process, never a reused or forged PID', async t => {
-  const { options, adapter } = await setup(t, 'hang'); const prepared = await prepareRun(options);
-  const run = await startRun({ runDirectory: prepared.run_directory, adapter, onStarted: async state => { if (process.platform === 'linux') assert.equal((await stopRun(state.run_directory)).requested, true); } });
-  if (process.platform === 'linux') assert.equal(run.segments[0]!.terminal_reason, 'user_stopped');
-  const identity = await processIdentity(process.pid); if (identity) { assert.equal(await matchesProcess(identity), true); assert.equal(await matchesProcess({ ...identity, start_token: '0' }), false); }
+  const { options, adapter } = await setup(t, 'hang'); options.limit = { kind: 'elapsed_wall_time', seconds: 2 }; const prepared = await prepareRun(options);
+  const run = await startRun({ runDirectory: prepared.run_directory, adapter, onStarted: async state => {
+    if (process.platform === 'linux') assert.equal((await stopRun(state.run_directory)).requested, true);
+    else await assert.rejects(stopRun(state.run_directory), { code: 'PROCESS_IDENTITY_UNVERIFIED' });
+  } });
+  assert.equal(run.segments[0]!.terminal_reason, process.platform === 'linux' ? 'user_stopped' : 'wall_time_limit');
+  const identity = await processIdentity(process.pid);
+  if (process.platform === 'linux') { assert(identity); assert.equal(await matchesProcess(identity), true); assert.equal(await matchesProcess({ ...identity, start_token: '0' }), false); }
+  else { assert.equal(identity, null); assert.equal(await matchesProcess({ pid: process.pid, platform: process.platform, start_token: 'forged' }), false); }
 });
 test('bounded NDJSON preserves invalid, oversized and unterminated raw lines as explicit gaps', async t => {
   const { directory } = await setup(t); const path = join(directory, 'native.ndjson'); const bytes = Buffer.from('{"ok":1}\n' + 'x'.repeat(10000) + '\n{"ok":2}\n{"partial":'); await writeFile(path, bytes);
@@ -151,7 +160,7 @@ test('stderr is inspected as explicit text and cannot export bearer tokens blind
 });
 
 test('a symlinked workspace ancestor cannot redirect preparation into the contribution repository', async t => {
-  const { options, directory } = await setup(t); const alias = join(directory, 'alias'); await symlink(options.projectDirectory, alias, 'dir'); options.workspaceRoot = join(alias, 'future'); assert.equal((await doctor(options)).ready, false);
+  const { options, directory } = await setup(t); const alias = join(directory, 'alias'); await symlink(options.projectDirectory, alias, 'junction'); options.workspaceRoot = join(alias, 'future'); assert.equal((await doctor(options)).ready, false);
 });
 test('published exclusions reject an otherwise pinned prior-result file', async t => {
   const { options } = await setup(t); await mkdir(join(options.taskDirectory, 'submissions')); await writeFile(join(options.taskDirectory, 'submissions', 'old.md'), 'old'); options.task.instructions.skills.push({ path: 'submissions/old.md', sha256: sha256Bytes('old') }); assert.equal((await doctor(options)).ready, false);
@@ -181,9 +190,14 @@ test('native process invocation uses argument arrays and does not evaluate shell
   const session = await launchProcess(spec, { runDirectory: directory, segmentId: 'literal', recorder: { append: async type => { events.push(type); } }, maxCaptureBytes: 4096, remainingWallTimeMs: null }); const result = await session.finished; assert.equal(await readFile(result.stdout_path, 'utf8'), payload); assert.equal(result.termination_reason, 'unknown'); assert.equal((await readdir(directory)).includes('SHOULD_NOT_EXIST'), false);
 });
 test('late inherited stdout is collected after root exit within the bounded drain window', async t => {
-  const { directory } = await setup(t); const script = join(directory, 'parent.cjs'); await writeFile(script, "require('node:child_process').spawn(process.execPath,['-e',\"setTimeout(()=>process.stdout.write('late-child'),200)\"],{stdio:['ignore',1,2]}).unref();process.exit(0);");
+  const { directory } = await setup(t); const script = join(directory, 'parent.cjs');
+  // Complete the child's startup before exiting its parent. In particular, Windows
+  // must duplicate the inherited pipe handles before the parent closes them.
+  const childCode = "const timeout=setTimeout(()=>{process.stderr.write('Parent did not disconnect');process.exit(91)},3000);process.once('disconnect',()=>{clearTimeout(timeout);setTimeout(()=>process.stdout.write('late-child'),200)});process.send('ready');";
+  await writeFile(script, `const child=require('node:child_process').spawn(process.execPath,['-e',${JSON.stringify(childCode)}],{stdio:['ignore',1,2,'ipc']});child.once('error',error=>{console.error(error);process.exit(92)});child.once('message',message=>{if(message==='ready')process.exit(0)});setTimeout(()=>{child.kill();process.exit(93)},4000);`);
   const spec: LaunchSpec = { executable: process.execPath, argv: [script], cwd: directory, stdin_path: null, set_environment: {}, unset_environment: [], selected_configuration: { model: 'fake', effort: null }, native_session_id: null, declaration_sha256: 'a'.repeat(64), metadata: {} };
-  const session = await launchProcess(spec, { runDirectory: directory, segmentId: 'late', recorder: { append: async () => undefined }, maxCaptureBytes: 4096, remainingWallTimeMs: null }); const result = await session.finished; assert.equal(await readFile(result.stdout_path, 'utf8'), 'late-child'); assert.equal(result.capture_complete, true);
+  const session = await launchProcess(spec, { runDirectory: directory, segmentId: 'late', recorder: { append: async () => undefined }, maxCaptureBytes: 4096, remainingWallTimeMs: null }); const result = await session.finished;
+  assert.equal(result.exit_code, 0, await readFile(result.stderr_path, 'utf8')); assert.equal(await readFile(result.stdout_path, 'utf8'), 'late-child', await readFile(result.stderr_path, 'utf8')); assert.equal(result.capture_complete, true);
 });
 test('partial sealing resumes verified snapshots and refuses changed original selections', async t => {
   const { options, adapter } = await setup(t); const prepared = await prepareRun(options); const run = await startRun({ runDirectory: prepared.run_directory, adapter }); await setRunOutcome(run.run_directory, { status: 'failed', terminal_reason: 'failed', missing_deliverables: [], observed_violations: [] }); await writeFile(join(run.workspace, 'output.txt'), 'original');

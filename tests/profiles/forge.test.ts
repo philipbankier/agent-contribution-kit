@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { inspectForgeRegistration,forgeFormatCommand,interpretForgeFormatReport } from '../../src/profiles/openpop/forge.js';
 import { bytesHash } from '../../src/profiles/openpop/files.js';
+import {testPython} from './python.js';
 
 test('FORGE seal and registration require matching index, geometry, environment and gameplay bytes',async()=>{
   const dir=await mkdtemp(join(tmpdir(),'forge-seal-'));try{
@@ -20,7 +21,8 @@ test('FORGE seal and registration require matching index, geometry, environment 
 test('trusted format worker checks geometry/material/index rules and rejects modified checker code',async()=>{
   const dir=await mkdtemp(join(tmpdir(),'forge-format-'));try{
     const tools=join(dir,'tools'),map=join(dir,'map');await cp('fixtures/profiles/trusted-format-tools',tools,{recursive:true});await cp('fixtures/profiles/forge-maps/forge-fixture-floor',map,{recursive:true});
-    const run=async(name:string)=>{const command=forgeFormatCommand({python:'/usr/bin/python3',trustedTools:tools,mapDirectory:map,output:join(dir,`${name}.json`)});return spawnSync(command.executable,command.argv,{cwd:command.cwd,encoding:'utf8',timeout:30000});};
+    const python=testPython();
+    const run=async(name:string)=>{const command=forgeFormatCommand({python,trustedTools:tools,mapDirectory:map,output:join(dir,`${name}.json`)});return spawnSync(command.executable,command.argv,{cwd:command.cwd,encoding:'utf8',timeout:30000});};
     const clean=await run('clean');assert.equal(clean.status,0,clean.stderr);assert.equal(interpretForgeFormatReport(clean.status,JSON.parse(await readFile(join(dir,'clean.json'),'utf8'))).status,'pass');
     const geometry=await readFile(join(map,'geometry.bytes'));geometry.writeInt32LE(99,8);await writeFile(join(map,'geometry.bytes'),geometry);
     const bad=await run('bad');assert.equal(bad.status,1);const report=JSON.parse(await readFile(join(dir,'bad.json'),'utf8'));assert.match(report.errors.join(' '),/material index/);assert.equal(interpretForgeFormatReport(0,report).status,'fail');

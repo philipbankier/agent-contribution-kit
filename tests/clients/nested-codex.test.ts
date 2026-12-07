@@ -119,7 +119,7 @@ test('same-root resume resolves a grandchild-only hook through retained same-run
     assert.deepEqual(current.gaps, []);
     assert.equal(current.sessions.find(session => session.id === f.grandchild)!.parent_id, f.child);
     assert.equal(current.sessions.length, 3);
-    assert(current.sources.filter(source => source.format === 'codex:transcript').every(source => source.path.includes(`/${segment}/`)), 'Each selected transcript is freshly captured for this segment.');
+    assert(current.sources.filter(source => source.format === 'codex:transcript').every(source => source.path.split('\\').join('/').includes(`/${segment}/`)), 'Each selected transcript is freshly captured for this segment.');
     const evidence = await normalizeEvidence('codex', current);
     assert(evidence.events.some(event => event.actor_id === f.child && event.related_session_id === f.grandchild && event.native_type === 'SubagentStart'));
   }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readdir, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, rm, readFile, realpath } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -10,7 +10,7 @@ import yauzl from 'yauzl';
 import { createHash } from 'node:crypto';
 
 test('missing mandatory release payload refuses publication before writing an archive', async t => {
-  const temp = await mkdtemp(join(tmpdir(), 'kit-missing-release-')); t.after(() => rm(temp, { recursive: true, force: true }));
+  const temp = await realpath(await mkdtemp(join(tmpdir(), 'kit missing release '))); t.after(() => rm(temp, { recursive: true, force: true }));
   await import('node:fs/promises').then(fs => fs.copyFile('package.json', join(temp, 'package.json')));
   const script = join(process.cwd(), 'scripts/release.mjs');
   const result = spawnSync(process.execPath, [script, '--skip-build', '--out', join(temp, 'release')], { cwd: temp, encoding: 'utf8' });
@@ -19,7 +19,7 @@ test('missing mandatory release payload refuses publication before writing an ar
 });
 
 test('release archive runs offline outside the source checkout with bundled runtime dependencies', async () => {
-  const temp=await mkdtemp(join(tmpdir(),'kit-offline-'));
+  const temp=await realpath(await mkdtemp(join(tmpdir(),'kit offline ')));
   try {
     const r=spawnSync(process.execPath,['scripts/release.mjs','--skip-build','--out',join(temp,'release')],{encoding:'utf8'});
     assert.equal(r.status,0,r.stderr);

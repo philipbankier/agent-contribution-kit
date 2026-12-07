@@ -1,7 +1,7 @@
 /** Local A01 controls. The client and release pin are synthetic; no model or provider is contacted. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile, rm, access, readdir } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm, access, readdir, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -16,16 +16,43 @@ import { policy } from '../github/fixture.js';
 
 const kit = resolve('.');
 interface Envelope<T> { ok: boolean; code: string; message: string; next_action: string | null; data: T }
+async function windowsProbeFixture(root: string): Promise<string> {
+  // Windows spawn(shell:false) needs a native executable, not a Unix shebang or .cmd shim.
+  const source = join(root, 'native probe fixture.cs'), executable = join(root, 'native probe fixture.exe');
+  await writeFile(source, String.raw`using System;
+using System.IO;
+class NativeProbeFixture {
+  static string Quote(string value) {
+    return "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t") + "\"";
+  }
+  static int Main(string[] args) {
+    string encoded = "[" + String.Join(",", Array.ConvertAll(args, Quote)) + "]";
+    File.AppendAllText(Environment.GetEnvironmentVariable("ACK_FIXTURE_CALLS"), encoded + "\n");
+    if (args.Length == 1 && args[0] == "--version") Console.WriteLine(Environment.GetEnvironmentVariable("ACK_FIXTURE_VERSION"));
+    else if (args.Length == 2 && args[0] == "exec" && args[1] == "--help") Console.WriteLine("--json --model --sandbox");
+    else if (args.Length == 2 && args[0] == "login" && args[1] == "status") Console.WriteLine("Logged in using ChatGPT");
+    else { File.WriteAllText(Environment.GetEnvironmentVariable("ACK_FIXTURE_FORBIDDEN"), encoded); return 90; }
+    return 0;
+  }
+}
+`);
+  const compiler = join(root, 'compile probe fixture.ps1');
+  await writeFile(compiler, 'param([string]$SourcePath, [string]$OutputPath)\n$ErrorActionPreference = "Stop"\nAdd-Type -TypeDefinition ([System.IO.File]::ReadAllText($SourcePath)) -Language CSharp -OutputAssembly $OutputPath -OutputType ConsoleApplication\n');
+  const compiled = spawnSync('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', compiler, source, executable], { encoding: 'utf8', timeout: 30_000, maxBuffer: 1024 * 1024, windowsHide: true });
+  assert.equal(compiled.error, undefined); assert.equal(compiled.status, 0, compiled.stderr);
+  await access(executable);
+  return executable;
+}
 async function setup(t: { after(fn: () => Promise<void>): void }) {
-  const root = await mkdtemp(join(tmpdir(), 'creator configuration with spaces '));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'creator configuration with spaces ')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const home = join(root, 'isolated home'), workspaceRoot = join(root, 'fresh workspaces'), runRoot = join(root, 'private runs');
   await mkdir(home);
   const calls = join(root, 'native probe calls.ndjson'), forbidden = join(root, 'forbidden inference attempt');
-  const executable = join(root, 'native probe fixture.cjs');
+  const executable = process.platform === 'win32' ? await windowsProbeFixture(root) : join(root, 'native probe fixture.cjs');
   // Log every invocation, accept only read-only probes, and refuse any attempt
   // to cross the inference boundary. This is not a native-client certification.
-  await writeFile(executable, `#!/usr/bin/env node
+  if (process.platform !== 'win32') await writeFile(executable, `#!/usr/bin/env node
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 fs.appendFileSync(process.env.ACK_FIXTURE_CALLS, JSON.stringify(args) + '\\n');
@@ -36,6 +63,7 @@ else { fs.writeFileSync(process.env.ACK_FIXTURE_FORBIDDEN, JSON.stringify(args))
 `, { mode: 0o700 });
   const environment: NodeJS.ProcessEnv = {
     PATH: process.env.PATH, HOME: home, USERPROFILE: home, CODEX_HOME: join(home, '.codex'),
+    ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR, TEMP: root, TMP: root } : {}),
     ACK_FIXTURE_CALLS: calls, ACK_FIXTURE_FORBIDDEN: forbidden, ACK_FIXTURE_VERSION: PINNED_CLIENTS.codex,
   };
   const invoke = (script: string, args: string[], env = environment) => {

@@ -14,6 +14,10 @@ const events: Record<ClientId, string[]> = {
   codex: ['SessionStart', 'UserPromptSubmit', 'PreModelRequest', 'PostModelRequest', 'SubagentStart', 'SubagentStop', 'Stop', 'Interrupt', 'SessionEnd'],
   'antigravity-cli': ['SessionStart', 'PreInvocation', 'PostInvocation', 'PreToolUse', 'PostToolUse', 'Stop'],
 };
+// Concurrent native descendants serialize durable sequence allocation. Slow
+// disks must not turn a short healthy backlog into missing execution evidence.
+const LOCK_WAIT_MS = 20_000;
+const NATIVE_HOOK_TIMEOUT_SECONDS = 30;
 function shellWord(value: string): string {
   if (value.includes('\0') || /[\r\n]/.test(value)) throw new Error('Invalid hook argument');
   if (process.platform === 'win32') {
@@ -29,7 +33,7 @@ export function recorderHookCommand(): string {
 export function hookDefinition(client: ClientId): JsonObject {
   const command = recorderHookCommand(), hooks: JsonObject = {};
   for (const event of events[client]) {
-    const handler = { type: 'command', command, timeout: 3 };
+    const handler = { type: 'command', command, timeout: NATIVE_HOOK_TIMEOUT_SECONDS };
     hooks[event] = client === 'antigravity-cli' && !['PreToolUse', 'PostToolUse'].includes(event) ? [handler] : [{ hooks: [handler] }];
   }
   return client === 'antigravity-cli' ? { 'contribute-recorder': hooks } : { hooks };
@@ -72,7 +76,7 @@ export async function captureHook(input: AsyncIterable<Buffer | string>, environ
   if (!output) return response;
   const directory = resolve(output), info = await lstat(directory);
   if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('Unsafe recorder directory');
-  const receivedAt = new Date().toISOString(), deadline = performance.now() + 2000;
+  const receivedAt = new Date().toISOString(), deadline = performance.now() + LOCK_WAIT_MS;
   while (true) {
     try {
       await withFileLock(join(directory, '.sequence.lock'), async () => {

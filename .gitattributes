@@ -1,0 +1,2 @@
+# Exact seed, schema, fixture and source hashes must survive every checkout.
+* text=auto eol=lf
