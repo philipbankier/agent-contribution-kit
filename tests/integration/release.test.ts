@@ -10,7 +10,7 @@ test('two offline release builds reproduce exact ZIP bytes and run from their bu
  const root=await mkdtemp(join(tmpdir(),'ack-release-integration-'));t.after(()=>rm(root,{recursive:true,force:true}));
  // Freeze inputs once: concurrent development must not masquerade as nondeterministic ZIP output.
  const source=join(root,'source');await mkdir(source);
- const verificationFiles=['fixtures/clients/live-verification.json','fixtures/profiles/native-verification.json','fixtures/profiles/original-character-measurements.json'];
+ const verificationFiles=['fixtures/clients/live-verification.json','fixtures/profiles/native-verification.json','fixtures/profiles/original-character-measurements.json','fixtures/profiles/selected-character-pilot.json'];
  for(const path of ['dist/src','schemas','templates','profiles','skills','examples','docs','README.md','HANDOFF.md','THIRD_PARTY_NOTICES.md','package.json','package-lock.json','scripts/release.mjs',...verificationFiles])await cp(path,join(source,path),{recursive:true});
  try { await cp('LICENSE',join(source,'LICENSE')); } catch(error) { if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error; }
  const inventory=spawnSync(process.platform==='win32'?'npm.cmd':'npm',['ls','--omit=dev','--all','--parseable'],{encoding:'utf8',shell:process.platform==='win32'});assert.equal(inventory.status,0,inventory.stderr);
