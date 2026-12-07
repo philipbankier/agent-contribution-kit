@@ -1,6 +1,6 @@
 # Public pilot review package
 
-**The MIT license and the two named public repositories are approved.** Publication/setup is in progress; this document itself performs no operation or model call and does not certify V1. The first public kit candidate is `0.1.0-dev.3`; its final release manifest must supply the actual clean source commit, archive filename, SHA-256 and release tag after verification. Earlier dev.2 was a private `local_review` candidate, not a published pilot.
+**The MIT license and the two named public repositories are approved.** The `0.1.0-dev.3` download and protected starter-project setup are verified; the distinct-account contribution is pending. See [dated pilot observations](PILOT-RESULTS.md) for exact identities and limitations. This document describes the authorized procedure and does not certify V1. Earlier dev.2 was a private `local_review` candidate, not a published pilot.
 
 The pilot proves the small contribution path before expensive domain runs. It contributes evidence to A06–A09 in the [completion plan](../completion-plan.md); it does not by itself finish those criteria or milestone A. The real hand, OpenPop map, selected skin, external Claude and independent human requirements remain open.
 
@@ -8,8 +8,8 @@ The pilot proves the small contribution path before expensive domain runs. It co
 
 | Destination | Proposed contents | State |
 | --- | --- | --- |
-| `philipbankier/agent-contribution-kit` | Reviewed kit source; exact development prerelease ZIP, checksum, candidate manifest and release notes | Public repository created; final downloadable release verification pending |
-| `philipbankier/agent-contribution-pilot` | One starter benchmark; trusted workflows; reviewed run manifests; creator-owned accepted artifacts/receipts | Public repository created; bootstrap installed, final setup pending |
+| `philipbankier/agent-contribution-kit` | Reviewed kit source; exact development prerelease ZIP, checksum, candidate manifest and release notes | Public dev.3 download verified; uncertified |
+| `philipbankier/agent-contribution-pilot` | One starter benchmark; trusted workflows; reviewed run manifests; creator-owned accepted artifacts/receipts | Protected setup verified; no accepted contribution yet |
 | `https://philipbankier.github.io/agent-contribution-pilot/` | Optional reviewed static task/results page, deployed from a dedicated `gh-pages` branch | Proposed only; `publish-site` generates local files |
 | A distinct donor's fork of the pilot | One-run branches/PRs and reviewed staging assets | Requires a real participant with their own GitHub and native-agent access |
 
@@ -25,7 +25,7 @@ Review the final file inventory and reachable Git history before pushing. Publis
 | --- | --- |
 | Kit source | Reviewed `src/**`, `schemas/**`, `templates/**`, `profiles/**`, `skills/**`, `examples/**`, `docs/**`, `scripts/**`, `tests/**`, `.github/**`; reviewed synthetic/metadata `fixtures/**`; root `README.md`, `HANDOFF.md`, package/lock/TypeScript/config files and chosen license/notices. Final manifest inventories the actual paths and bytes. |
 | Runtime ZIP | `dist/src/**`, `schemas/**`, `templates/**`, `profiles/**`, `skills/**`, `examples/**`, `docs/**`, `README.md`, `HANDOFF.md`, `package.json`, `package-lock.json`; `fixtures/clients/live-verification.json`, `fixtures/profiles/native-verification.json`, `fixtures/profiles/original-character-measurements.json`; locked production dependency trees with their license files; chosen project license/notices. Verify the built archive contains the selected license before publishing. |
-| Initial pilot | Generated `project.json`, `creator-setup.json`, `AGENTS.md`, `JOIN.md`; exact `tasks/impossible-sculpture/v1/task.json` and `seed.txt`; generated `.github/contribute/{policy.json,toolchain.json,bootstrap.mjs,common.mjs,validate.mjs,status.mjs}`; `.github/workflows/{contribution-notification.yml,contribution-validation.yml}`; a real ordinary maintenance-check workflow, README and applicable license. No prior submissions enter scored workspaces. |
+| Initial pilot | Generated `project.json`, `creator-setup.json`, `AGENTS.md`, `JOIN.md`; exact `tasks/impossible-sculpture/desktop-v2/task.json` and `seed.txt`; generated `.github/contribute/{policy.json,toolchain.json,bootstrap.mjs,common.mjs,validate.mjs,status.mjs}`; `.github/workflows/{contribution-notification.yml,contribution-validation.yml}`; a real ordinary maintenance-check workflow, README and applicable license. No prior submissions enter scored workspaces. |
 | Later accepted records | Reviewed submission manifests, original selected outputs, required per-run evidence exports with recorded redactions, receipt/report assets and separately reviewed evaluations. Credit uses the actual participant identity. Failed and repeat attempts retain separate run IDs. |
 | Static page | Generated task/result pages, `results.json` and their local assets. Default publication selects no preview media. The starter SVG is a canonical download, never inlined as HTML/SVG. |
 

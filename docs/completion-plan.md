@@ -21,7 +21,7 @@ The implementation ledger currently records 24 met, 9 open and 0 abandoned gates
 
 The shared task records, native adapters, fresh-run recording, evidence review, sealing, chunked transport, GitHub acceptance/custody code, isolated Linux worker, creator setup, result pages and offline archive are implemented. Local automated checks pass. The examples include a small SVG task, both hand prompt revisions and OpenPop. Several real local Codex/Antigravity runs have been recorded; the starter's missing scorecard was correctly preserved as failure.
 
-There is not yet a real hosted public contribution/acceptance demonstration, a real hand run, a complete OpenPop APK/playtest/adoption demonstration, or independent creator/donor evidence. The current release audit also predates the added hand requirement. These are remaining work, not documentation-only signoffs.
+At the planning baseline there was no real hosted contribution, hand run, complete OpenPop demonstration or independent participant evidence. Since then the public dev.3 download and protected starter setup have passed, a partial hand attempt and separate Cinder candidate have been preserved, and the audit has been extended for the hand. [Dated pilot observations](releases/PILOT-RESULTS.md) distinguish these advances from the still-open public acceptance, custody, device, adoption and independent participant criteria below.
 
 ## Work sequence and pass/fail criteria
 
@@ -117,7 +117,7 @@ Test the delivered candidate before repairing it. Preserve the initial failure. 
 
 Only the defined task, access, storage, model budget and public destination are authorized for a test. Use each tester's own native sign-in. Do not copy this machine's credentials, grant bypass modes, purchase credits or increase budgets implicitly. Ordinary portable tests make no model calls/public writes; live operations remain explicit. All user-owned and stock files stay outside destructive controls.
 
-The current public audit must be extended as A04 specifies. Until then, even its strongest result cannot establish the added hand requirement. No numeric gate count, generated page, screenshot, test fixture or self-authored scorecard is a substitute for the specified evidence.
+The schema-version 2 audit implements A04's hand/map requirements, but a passing schema test supplies no real hand or device observation. No numeric gate count, generated page, screenshot, test fixture or self-authored scorecard is a substitute for the specified evidence.
 
 ## Traceability to the existing definition of done
 
