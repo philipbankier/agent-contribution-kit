@@ -1,6 +1,6 @@
 {
   "name": "agent-contribution-kit",
-  "version": "0.1.0-dev.2",
+  "version": "0.1.0-dev.3",
   "private": true,
   "description": "Contribute whole agent trials and reviewed project improvements using your own subscription.",
   "type": "module",
@@ -34,5 +34,6 @@
     "@types/yauzl": "2.10.3",
     "@types/yazl": "3.3.0",
     "typescript": "5.9.3"
-  }
+  },
+  "license": "MIT"
 }

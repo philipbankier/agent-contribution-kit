@@ -1,6 +1,6 @@
 # Third-party notices and publisher-source inventory
 
-Inventory for Agent Contribution Kit 0.1.0-dev.2. Package names, versions and license identifiers below were read from the installed production dependency tree and its package metadata. Full notice texts are reproduced from the named local files. This document does not select or change the license for Agent Contribution Kit itself.
+Inventory for Agent Contribution Kit 0.1.0-dev.3. Package names, versions and license identifiers below were read from the installed production dependency tree and its package metadata. Full notice texts are reproduced from the named local files. The authored kit code uses the root MIT LICENSE. This inventory does not relicense the listed third-party or publisher-supplied material.
 
 The production ZIP includes the selected production package directories, including their license files, and `profiles/openpop/`. OpenPop source-test fixtures are identified separately below; they are repository files and are not part of the current production ZIP payload. The small published verification JSON files are measurements/receipts, not copies of the full game or its asset packs.
 
