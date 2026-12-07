@@ -19,6 +19,8 @@ For character work, use the actual original character catalog and previews. Ask 
 
 Generate a local initialization preview first. Show the files to be created and any conflicts. Apply only that unchanged preview; preserve existing files. Local scaffolding is `configured_not_verified`, not a live compatibility or publication claim.
 
+For a concrete non-game configuration recipe and an offline task-page preview, use `docs/creator.md` under “Rehearse a different task locally.” It prepares without inference and keeps an unverified public release pin separate from actual `verify-setup` success. Do not replace the creator's intended task with the writing example; use it only to test the shared flow.
+
 Verify the pinned release bytes, public repository permissions, active trusted workflows and strict protected branch. Never bypass protection to make acceptance appear to work. Explain that public Actions and release storage still have practical limits and costs; the kit does not require a paid object store.
 
 Test a tiny task before opening a long benchmark. Use a separate donor account for the real acceptance demonstration. Keep native traces as evidence rather than provider attestation. Publish only inspected accepted records plus explicitly selected media. Import older work as uncertified reference entries with clear evidence limits.

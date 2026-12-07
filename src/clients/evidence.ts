@@ -90,7 +90,9 @@ export async function collectEvidence(client: ClientId, request: CollectRequest,
     for await (const line of readNdjson(source.path, { maxLineBytes: request.maxLineBytes, maxTotalBytes: request.maxExportBytes })) {
       if (line.kind === 'gap') { source.complete = false; gap('NATIVE_PARSE_GAP', `Native records include ${line.reason}.`, activeSession, source.id); continue; }
       const fact = nativeFact(client, line.value, source.format);
-      if (fact.beginsOwnContext && expectedSession) { activeSession = expectedSession; inherited = false; }
+      const codexHook = client === 'codex' && source.format.endsWith(':hooks');
+      if (codexHook && string(object(object(line.value).payload).session_id) !== result.rootSessionId) { gap('HOOK_ROOT_MISMATCH', 'A Codex hook belongs to another native root.', fact.child ?? fact.session, source.id); continue; }
+      if (fact.beginsOwnContext && expectedSession && fact.session === expectedSession) { activeSession = expectedSession; inherited = false; }
       if (fact.kind === 'session_start' && fact.session) {
         if (!result.rootSessionId && !fact.parent) result.rootSessionId = fact.session;
         if (expectedSession && fact.session !== expectedSession && source.format.endsWith(':transcript')) {
@@ -101,11 +103,11 @@ export async function collectEvidence(client: ClientId, request: CollectRequest,
         if (fact.alias) aliases.set(fact.alias, fact.session);
         activeSession = fact.session;
         const knownParent = sessions.get(fact.session)?.parent_id;
-        if (client === 'antigravity-cli' && source.format.endsWith(':hooks') && fact.session !== result.rootSessionId && knownParent === undefined && !fact.parent) { gap('UNLINKED_HOOK_SESSION', 'A hook session has no observed spawn relationship.', fact.session, source.id); continue; }
+        if ((client === 'antigravity-cli' || client === 'codex') && source.format.endsWith(':hooks') && fact.session !== result.rootSessionId && knownParent === undefined && !fact.parent) { gap('UNLINKED_HOOK_SESSION', 'A hook session has no observed spawn relationship.', fact.session, source.id); continue; }
         session(fact.session, fact.parent ?? knownParent ?? (fact.session === result.rootSessionId ? null : result.rootSessionId || null));
       }
       if (inherited) continue; // Fork prefix is retained as context; it is not a second execution of the parent's tools.
-      const actor = fact.session ?? activeSession ?? result.rootSessionId;
+      const actor = codexHook && fact.child ? sessions.get(fact.child)?.parent_id ?? fact.session : fact.session ?? activeSession ?? result.rootSessionId;
       if (actor) {
         const item = sessions.get(actor) ?? (source.format.endsWith(':hooks') && actor !== result.rootSessionId ? null : session(actor, actor === result.rootSessionId ? null : result.rootSessionId || null));
         if (!item) { gap('UNLINKED_HOOK_SESSION', 'A hook refers to a session outside the observed child graph.', actor, source.id); continue; }
@@ -123,8 +125,10 @@ export async function collectEvidence(client: ClientId, request: CollectRequest,
       const links = [...fact.children, ...(fact.child ? [{ id: fact.child, transcript: fact.childTranscript }] : [])];
       const parent = fact.resultCall ? pendingSpawns.get(fact.resultCall) : actor;
       for (const link of links) {
-        if (parent && link.id !== parent) {
-          const child = session(link.id, parent);
+        const immediateParent = codexHook ? sessions.get(link.id)?.parent_id : parent;
+        if (codexHook && !immediateParent) { gap('UNLINKED_HOOK_SESSION', 'A hook child lacks root-reachable owning metadata.', link.id, source.id); continue; }
+        if (immediateParent && link.id !== immediateParent) {
+          const child = session(link.id, immediateParent);
           if (child && fact.type === 'SubagentStart') child.terminal_observed = false;
           if (child && fact.idle === true) child.terminal_observed = true;
           if (link.transcript) candidate(link.id, link.transcript);
@@ -149,52 +153,9 @@ export async function collectEvidence(client: ClientId, request: CollectRequest,
   }
   await add(request.process.stdout_path, `${client}:stream`, result.rootSessionId || null, false);
   await add(request.process.stderr_path, `${client}:stderr`, result.rootSessionId || null, false);
-  const hooksDirectory = join(request.runDirectory, 'private', 'hooks', request.segmentId);
-  const hookFiles: string[] = await readdir(hooksDirectory).catch((): string[] => []);
-  if (hookFiles.some(n => /^failure-[a-f0-9-]+\.json$/.test(n))) gap('HOOK_CAPTURE_FAILED', 'At least one recorder hook reported an I/O or capture failure.');
-  const hookNames = hookFiles.filter(n => /^[0-9]+-[a-f0-9-]+\.json$/.test(n)).sort();
-  if (hookNames.length) {
-    const combinedPath = join(directory, 'hook-snapshot.ndjson'), combined = await open(combinedPath, 'wx', 0o600); let bytes = 0;
-    try {
-      let expectedSequence = 0;
-      for (const name of hookNames) {
-        const data = await readBounded(await resolveWithin(hooksDirectory, name), Math.min(2 * 1024 * 1024 + 1024, request.maxLineBytes));
-        const envelope = object(parseJsonStrict(data));
-        if (envelope.sequence !== undefined && envelope.sequence !== expectedSequence) gap('HOOK_SEQUENCE_GAP', 'Hook records have a missing or duplicate allocated sequence.');
-        expectedSequence++; bytes += data.length;
-        if (bytes + total > request.maxExportBytes) { gap('HOOK_SIZE_LIMIT', 'Hook capture exceeds the selected export ceiling.'); break; }
-        await combined.writeFile(data);
-      }
-      if (hookFiles.includes('.sequence.json')) {
-        const state = object(parseJsonStrict(await readBounded(join(hooksDirectory, '.sequence.json'), 4096)));
-        if (state.next !== expectedSequence) gap('HOOK_SEQUENCE_GAP', 'Hook sequence state includes records that were not captured.');
-      }
-      await combined.sync();
-    } finally { await combined.close(); }
-    if (client === 'antigravity-cli') {
-      // Child SessionStart can precede its parent's tool result. Establish only
-      // observed, root-reachable edges before assigning hook ownership; do not
-      // turn every child/grandchild into a direct child of the root.
-      const calls = new Map<string, string>(), edges: { parent: string; child: string; transcript: string | null }[] = [];
-      for await (const line of readNdjson(combinedPath, { maxLineBytes: request.maxLineBytes, maxTotalBytes: request.maxExportBytes })) {
-        if (line.kind !== 'record') continue;
-        const fact = nativeFact(client, line.value, `${client}:hooks`), actor = fact.session;
-        if (fact.spawnCall && actor) calls.set(fact.spawnCall, actor);
-        const parent = fact.resultCall ? calls.get(fact.resultCall) : actor;
-        if (parent) for (const link of [...fact.children, ...(fact.child ? [{ id: fact.child, transcript: fact.childTranscript }] : [])]) if (link.id !== parent) edges.push({ parent, child: link.id, transcript: link.transcript });
-      }
-      for (let depth = 0; depth < 32; depth++) {
-        let added = false;
-        for (const edge of edges) if (sessions.has(edge.parent)) { const existed = sessions.has(edge.child); session(edge.child, edge.parent); if (edge.transcript) candidate(edge.child, edge.transcript); if (!existed) added = true; }
-        if (!added) break;
-      }
-    }
-    await add(combinedPath, `${client}:hooks`, result.rootSessionId || null, false);
-  } else gap('HOOKS_NOT_OBSERVED', 'No recorder hooks were observed; hook trust or native lifecycle coverage is missing.', result.rootSessionId || null);
-  if (!result.rootSessionId) { result.rootSessionId = `unresolved-${request.runId}`; session(result.rootSessionId, null); gap('ROOT_SESSION_UNAVAILABLE', 'The native root session ID was not observed.'); }
   // A resumed Codex root retains historical task-name spawn results, while its
-  // new hooks need not repeat the old child UUID. Use earlier captured metadata
-  // only to find exact child files, then collect and verify their current bytes.
+  // new hooks need not repeat the old child UUID. Establish same-run ancestor
+  // hints before inspecting current hooks; no historical ending is imported.
   if (client === 'codex' && request.nativeSessionId && request.priorCaptures?.length) {
     const links: { id: string; parent: string }[] = []; let inspectedBytes = 0;
     for (const capture of request.priorCaptures) {
@@ -222,6 +183,93 @@ export async function collectEvidence(client: ClientId, request: CollectRequest,
       if (!added) break;
     }
   }
+  const hooksDirectory = join(request.runDirectory, 'private', 'hooks', request.segmentId);
+  const hookFiles: string[] = await readdir(hooksDirectory).catch((): string[] => []);
+  if (hookFiles.some(n => /^failure-[a-f0-9-]+\.json$/.test(n))) gap('HOOK_CAPTURE_FAILED', 'At least one recorder hook reported an I/O or capture failure.');
+  const hookNames = hookFiles.filter(n => /^[0-9]+-[a-f0-9-]+\.json$/.test(n)).sort();
+  if (hookNames.length) {
+    const combinedPath = join(directory, 'hook-snapshot.ndjson'), combined = await open(combinedPath, 'wx', 0o600); let bytes = 0;
+    try {
+      let expectedSequence = 0;
+      for (const name of hookNames) {
+        const data = await readBounded(await resolveWithin(hooksDirectory, name), Math.min(2 * 1024 * 1024 + 1024, request.maxLineBytes));
+        const envelope = object(parseJsonStrict(data));
+        if (envelope.sequence !== undefined && envelope.sequence !== expectedSequence) gap('HOOK_SEQUENCE_GAP', 'Hook records have a missing or duplicate allocated sequence.');
+        expectedSequence++; bytes += data.length;
+        if (bytes + total > request.maxExportBytes) { gap('HOOK_SIZE_LIMIT', 'Hook capture exceeds the selected export ceiling.'); break; }
+        await combined.writeFile(data);
+      }
+      if (hookFiles.includes('.sequence.json')) {
+        const state = object(parseJsonStrict(await readBounded(join(hooksDirectory, '.sequence.json'), 4096)));
+        if (state.next !== expectedSequence) gap('HOOK_SEQUENCE_GAP', 'Hook sequence state includes records that were not captured.');
+      }
+      await combined.sync();
+    } finally { await combined.close(); }
+    if (client === 'codex') {
+      // Hooks associate UUIDs with this root but flatten nested ancestry. Read
+      // only owning metadata for those exact UUIDs before copying any history.
+      const hints = new Map<string, Set<string>>();
+      for await (const line of readNdjson(combinedPath, { maxLineBytes: request.maxLineBytes, maxTotalBytes: request.maxExportBytes })) {
+        if (line.kind !== 'record') continue;
+        const payload = object(object(line.value).payload), fact = nativeFact(client, line.value, 'codex:hooks');
+        if (!result.rootSessionId && fact.kind === 'session_start' && !payload.agent_id && fact.session) { result.rootSessionId = fact.session; session(fact.session, null); }
+        if (payload.session_id !== result.rootSessionId) { gap('HOOK_ROOT_MISMATCH', 'A Codex hook belongs to another native root.', fact.child ?? fact.session); continue; }
+        const id = string(payload.agent_id); if (!id || id === result.rootSessionId) continue;
+        if (!/^[a-f0-9-]{16,64}$/i.test(id)) { gap('INVALID_SESSION_ID', 'A Codex hook child identifier is malformed.', id); continue; }
+        if (hints.size >= 100_000 && !hints.has(id)) { gap('DESCENDANT_COUNT_LIMIT', 'The selected hook graph exceeds its bounded session count.'); break; }
+        const paths = hints.get(id) ?? new Set<string>();
+        const path = fact.childTranscript ?? (fact.session === id ? fact.transcript : null);
+        if (path) paths.add(path); hints.set(id, paths);
+      }
+      const edges = new Map<string, string>(), rejected = new Set<string>(); let metadataBytes = 0;
+      for (const [id, paths] of hints) {
+        if (!paths.size) { const found = await exactFile(join(clientHome(client, options), 'sessions'), `-${id}.jsonl`, 3); if (found) paths.add(found); }
+        if (!paths.size) gap('TRANSCRIPT_UNREADABLE', 'The selected child has no readable owning metadata.', id);
+        for (const path of paths) {
+          if (metadataBytes >= request.maxExportBytes) { gap('METADATA_SIZE_LIMIT', 'Selected owning metadata exceeds the bounded export allowance.', id); break; }
+          candidate(id, path);
+          try {
+            const safe = await approvedNativePath(client, path, options); let found = false;
+            for await (const line of readNdjson(safe, { maxLineBytes: request.maxLineBytes, maxTotalBytes: request.maxExportBytes })) {
+              metadataBytes += line.length;
+              if (metadataBytes > request.maxExportBytes || line.kind !== 'record') throw new Error('Metadata capture bound');
+              const value = object(line.value), payload = object(value.payload), fact = nativeFact(client, line.value, 'codex:transcript');
+              if (value.type !== 'session_meta' || fact.session !== id || !fact.parent || fact.parent === id || !/^[a-f0-9-]{16,64}$/i.test(fact.parent) || (typeof payload.parent_thread_id === 'string' && payload.parent_thread_id !== fact.parent)) throw new Error('Owning metadata mismatch');
+              if (edges.has(id) && edges.get(id) !== fact.parent) { rejected.add(id); gap('SESSION_PARENT_CONFLICT', 'A child has inconsistent owning metadata.', id); }
+              edges.set(id, fact.parent); found = true; break;
+            }
+            if (!found) throw new Error('Owning metadata absent');
+          } catch { gap('TRANSCRIPT_UNREADABLE', 'A selected child owning record is unavailable or mismatched.', id); }
+        }
+      }
+      for (let depth = 0; depth < 32; depth++) {
+        let added = false;
+        for (const [id, parent] of edges) if (!rejected.has(id) && sessions.has(parent)) { const existed = sessions.has(id); session(id, parent); if (!existed) added = true; }
+        if (!added) break;
+      }
+      for (const id of hints.keys()) if (!sessions.has(id)) { gap('UNLINKED_HOOK_SESSION', 'A hook child lacks root-reachable owning metadata.', id); gap('TRANSCRIPT_MISSING', 'The selected session has no safely linked native transcript.', id); }
+    }
+    if (client === 'antigravity-cli') {
+      // Child SessionStart can precede its parent's tool result. Establish only
+      // observed, root-reachable edges before assigning hook ownership; do not
+      // turn every child/grandchild into a direct child of the root.
+      const calls = new Map<string, string>(), edges: { parent: string; child: string; transcript: string | null }[] = [];
+      for await (const line of readNdjson(combinedPath, { maxLineBytes: request.maxLineBytes, maxTotalBytes: request.maxExportBytes })) {
+        if (line.kind !== 'record') continue;
+        const fact = nativeFact(client, line.value, `${client}:hooks`), actor = fact.session;
+        if (fact.spawnCall && actor) calls.set(fact.spawnCall, actor);
+        const parent = fact.resultCall ? calls.get(fact.resultCall) : actor;
+        if (parent) for (const link of [...fact.children, ...(fact.child ? [{ id: fact.child, transcript: fact.childTranscript }] : [])]) if (link.id !== parent) edges.push({ parent, child: link.id, transcript: link.transcript });
+      }
+      for (let depth = 0; depth < 32; depth++) {
+        let added = false;
+        for (const edge of edges) if (sessions.has(edge.parent)) { const existed = sessions.has(edge.child); session(edge.child, edge.parent); if (edge.transcript) candidate(edge.child, edge.transcript); if (!existed) added = true; }
+        if (!added) break;
+      }
+    }
+    await add(combinedPath, `${client}:hooks`, result.rootSessionId || null, false);
+  } else gap('HOOKS_NOT_OBSERVED', 'No recorder hooks were observed; hook trust or native lifecycle coverage is missing.', result.rootSessionId || null);
+  if (!result.rootSessionId) { result.rootSessionId = `unresolved-${request.runId}`; session(result.rootSessionId, null); gap('ROOT_SESSION_UNAVAILABLE', 'The native root session ID was not observed.'); }
   const storage = clientHome(client, options);
   // Enumerate names only. Read a file only after exact current-root/observed-child matching.
   for (let pass = 0; pass < 32; pass++) {
@@ -286,10 +334,13 @@ export async function normalizeEvidence(client: ClientId, inventory: EvidenceInv
       if (line.kind === 'gap') { complete = false; output.gaps.push({ code: 'normalization-gap', description: `Native source contains ${line.reason}.`, session_id: actor, source_id: source.id, required: true }); continue; }
       if (output.events.length >= 100_000) { complete = false; output.gaps.push({ code: 'normalization-limit', description: 'The event index exceeds its bounded record ceiling.', session_id: actor, source_id: source.id, required: true }); break; }
       const fact = nativeFact(client, line.value, source.format);
-      if (fact.forkedFrom) forkedFrom = fact.forkedFrom;
-      if (fact.alias && fact.session) aliases.set(fact.alias, fact.session);
-      if (fact.session) { actor = fact.session; if (source.format.endsWith(':transcript') && fact.kind === 'session_start' && actor === forkedFrom) inherited = true; }
-      if (fact.beginsOwnContext) { actor = owner; inherited = false; }
+      if (source.format.endsWith(':transcript') && line.ordinal === 0 && fact.session === owner) forkedFrom = fact.forkedFrom;
+      if (fact.alias && fact.session === owner) aliases.set(fact.alias, fact.session);
+      if (fact.session) {
+        actor = client === 'codex' && source.format.endsWith(':hooks') && fact.child ? inventory.sessions.find(s => s.id === fact.child)?.parent_id ?? fact.session : fact.session;
+        if (source.format.endsWith(':transcript') && fact.kind === 'session_start' && actor === forkedFrom) inherited = true;
+      }
+      if (fact.beginsOwnContext && fact.session === owner) { actor = owner; inherited = false; }
       const reference = (pointer: string): SourceReference => ({ artifact_sha256: source.sha256, record_ordinal: line.ordinal, json_pointer: pointer });
       output.events.push({ run_id: inventory.runId, segment_id: inventory.segmentId, source_id: source.id, ordinal: line.ordinal, received_at: source.format.endsWith(':hooks') ? timestamp(string(object(line.value).received_at)) ?? normalizedAt : normalizedAt, native_at: timestamp(fact.at), actor_id: actor, parent_id: inventory.sessions.find(s => s.id === actor)?.parent_id ?? null, native_type: inherited ? `inherited:${fact.type}` : fact.type, kind: inherited ? 'context_change' : fact.kind, reference: reference(''), model: inherited ? null : fact.model, effort: inherited ? null : fact.effort, related_session_id: inherited ? null : fact.child });
       if (inherited) continue;

@@ -2,6 +2,8 @@
 
 Plan date: 2026-12-07. Planning baseline: source commit `983320202fb69d45392fe436340fc6d1de8dd1ff`. This document plans the remaining work; it does not claim that the acceptance criteria below have passed.
 
+Execution update: configuration-only setup tests, hand readiness/provenance helpers, the hand-aware audit, nested Codex evidence fixes and portable handoff documents are implemented. Real local rendering, native image generation, nested/reawakened execution, interrupted recovery, Linux isolation and large-file controls have evidence. See [local verification](releases/local-verification.json), [current release readiness](releases/STATUS.md) and the supplied candidate manifest for exact scope. The baseline counts and “already built” section below describe the planning snapshot; neither milestone is complete while its public/participant/creator decisions remain open.
+
 The product is a reusable contribution kit: a creator defines a benchmark or improvement task, a contributor spends their own agent allowance on one whole attempt, and the project receives preserved outputs, execution evidence and credit through a reviewed PR. Evidence eligibility, output quality and adoption are separate. Poor results must remain useful.
 
 ## Two finish lines

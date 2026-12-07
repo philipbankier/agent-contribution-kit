@@ -47,6 +47,96 @@ contribute validate --project ./my-project --pr PR_NUMBER --head HEAD_SHA
 
 `creator-config.json` contains `directory`, a complete `project`, `tasks` (each with `path`, `definition`, exact `seed` text and any approved text `files`), `toolchain`, `policy` and `readiness`. Readiness includes `redistribution_confirmed`, `evaluation_owner`, `storage_budget_bytes`, `resource_readiness`, `notes` and `baseline_custody`. The setup skill can gather these inputs and write the file. `verify-setup` checks the released ZIP's checksum, required contents and exact kit version as well as GitHub controls; it does not certify Unity, hardware or donor usability.
 
+## Rehearse a different task locally
+
+This example creates a museum-label writing benchmark from configuration. It needs no Blender, game assets or hardware. Run it with the checksum-verified kit, or a built source checkout for development. The paths below may contain spaces; keep the quotes. No command in this rehearsal starts inference or contacts GitHub.
+
+First prepare two JSON files using your reviewed values:
+
+- `release-pin.json`: `repository`, `tag`, `asset` and the archive's 64-character `sha256`. These identify the eventual public kit release. A syntactically valid URL or local archive hash does not establish that the release is publicly available.
+- `workflow-policy.json`: your `repository`, `advisory_workflow_path`, `validator_workflow_path`, `required_status_context`, numeric `required_status_app_id` and `maintenance_checks` (each with `name`, numeric `app_id` and numeric `workflow_id`). Use the installed trusted workflow paths and actual check identities; do not guess numbers. Public `verify-setup` remains required later.
+
+Save the following as `configure-project.mjs`. It builds complete records from the supplied starter, replaces the creative task, and hashes the exact new seed and instruction bytes. The destination's parent must already exist; choose a new destination outside the kit.
+
+<!-- configuration-recipe:start -->
+```js
+import { readFile, writeFile } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
+import { createHash } from 'node:crypto';
+const [kit, destination, repository, maintainer, pinPath, policyPath, output] = process.argv.slice(2);
+if (!output) throw new Error('Expected kit, destination, repository, maintainer, release pin, workflow policy, output.');
+const json = async path => JSON.parse(await readFile(path, 'utf8'));
+const hash = value => createHash('sha256').update(value).digest('hex');
+const project = await json(join(kit, 'examples/starter/project.json'));
+const definition = await json(join(kit, 'examples/starter/tasks/impossible-sculpture/v1/task.json'));
+const seed = 'Read style.md. Write three museum labels for an imaginary everyday object, each for a different audience. Save labels.md and SCORECARD.md. State any missed requirements honestly.\n';
+const style = 'Use concrete language. Label the three audiences. Do not invent claims about a real collection.\n';
+Object.assign(definition, {
+  id: 'museum-labels', revision: 'v1', title: 'One object, three audiences',
+  seed: { path: 'seed.txt', sha256: hash(seed) },
+  deliverables: ['labels', 'scorecard'].map(role => ({ role, path: role === 'labels' ? 'labels.md' : 'SCORECARD.md', media_type: 'text/markdown', size_ceiling_bytes: 65536, required_for_success: true, allowed_absence_reasons: ['failed', 'refused', 'limit_reached'] })),
+  checks: [
+    { id: 'native-trial', implementation_id: 'native-evidence-v1', stage: 'admission', severity: 'error', parameters: {}, timeout_seconds: 30 },
+    { id: 'writing-review', implementation_id: 'creator-writing-review-v1', stage: 'human', severity: 'info', parameters: { criteria: ['three-audiences', 'clarity', 'honest-scorecard'] }, timeout_seconds: 600 }
+  ],
+  extensions: { example_status: 'configured_not_live_verified' }
+});
+definition.condition.id = 'museum-writing-local-v1';
+definition.instructions.scoped_files = [{ path: 'style.md', sha256: hash(style) }];
+definition.prerequisites.commands = [{ id: 'node', executable: 'node', version_range: '>=22.19.0' }];
+const path = `tasks/${definition.id}/${definition.revision}/task.json`;
+Object.assign(project, { id: 'museum-label-lab', title: 'Museum label lab', description: 'Compare complete writing attempts; preserve poor results.', repository, maintainers: [maintainer], tasks: [path], publication: { site_title: 'Museum label lab', blinding_policy: 'unblinded' } });
+const policy = await json(policyPath);
+if (policy.repository !== repository) throw new Error('Workflow policy must name this same repository.');
+await writeFile(output, JSON.stringify({
+  directory: resolve(destination), project,
+  tasks: [{ path, definition, seed, files: { 'style.md': style } }],
+  toolchain: await json(pinPath), policy,
+  readiness: { redistribution_confirmed: false, evaluation_owner: maintainer, storage_budget_bytes: project.limits.artifact_total_bytes, resource_readiness: 'engineering_allowance', notes: 'Local configuration proposal; public readiness and actual trial remain unverified.', baseline_custody: 'full_source' }
+}, null, 2) + '\n', { flag: 'wx' });
+```
+<!-- configuration-recipe:end -->
+
+```sh
+node configure-project.mjs "/absolute/kit" "/absolute/my museum project" "OWNER/PROJECT" "OWNER" release-pin.json workflow-policy.json creator-config.json
+```
+
+Review the generated file, including the Linux x64 condition, permissions, instruction text, resource allowance and workflow identities. Set `readiness.redistribution_confirmed` to `true` only after confirming the rights for the seed, instructions and inputs. Use a new task revision for later condition changes. `creator-writing-review-v1` describes a separate human evaluation; it is not executable admission code and remains `not_run` during admission.
+
+```sh
+node "/absolute/kit/dist/src/cli.js" init --config creator-config.json
+node "/absolute/kit/dist/src/cli.js" init --config creator-config.json --apply REVIEWED_PREVIEW_SHA256
+node "/absolute/kit/dist/src/cli.js" doctor --project "/absolute/my museum project" --task museum-labels@v1 --agent codex --model MODEL_ID --included-plan --acknowledge-setup
+node "/absolute/kit/dist/src/cli.js" start --project "/absolute/my museum project" --task museum-labels@v1 --agent codex --model MODEL_ID --included-plan --acknowledge-setup --prepare-only
+```
+
+`--included-plan` is your explicit account declaration, not proof of billing entitlement. `--acknowledge-setup` confirms the displayed human prerequisites. A missing command or unsupported native-client version must fail readiness before a model starts. Inspect the failed check and its next action, fix that prerequisite, then retry. A successful prepare creates only the fresh workspace and sealed initial condition. Stop there for this rehearsal: the separate `contribute launch --run "RUN_DIRECTORY" --confirm-run` command starts inference.
+
+To inspect the generated task page offline, save this as `preview-task.mjs`. This uses the public renderer API with **zero runs and zero receipts**; it cannot create an accepted result or certify your release pin. The destination's parent must exist and its output directory must be new.
+
+<!-- preview-recipe:start -->
+```js
+import { readFile } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const [kit, configPath, output] = process.argv.slice(2);
+const { writeRenderedSite } = await import(pathToFileURL(join(resolve(kit), 'dist/src/site/index.js')).href);
+const config = JSON.parse(await readFile(configPath, 'utf8'));
+const page = await writeRenderedSite({
+  project: config.project, toolchain: config.toolchain,
+  tasks: config.tasks.map(bundle => ({ definition: bundle.definition, seed: bundle.seed })),
+  runs: [], references: [], generated_at: new Date().toISOString()
+}, output);
+console.log(JSON.stringify({ status: 'local_configuration_preview', ...page }));
+```
+<!-- preview-recipe:end -->
+
+```sh
+node preview-task.mjs "/absolute/kit" creator-config.json "/absolute/task page preview"
+```
+
+Open the resulting `index.html` in a browser and inspect the task, exact seed and joining prompt. This checks local configuration and presentation only. Before inviting donors, complete public setup and a real tiny contribution. This rehearsal is not the independent creator test or a successful hand/OpenPop trial.
+
 After reviewing the exact head and the concrete public acceptance action:
 
 ```sh

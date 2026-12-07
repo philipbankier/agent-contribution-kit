@@ -60,6 +60,34 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
     };
     session(root, null);
     const ordered = [...selected].sort((a, b) => { const rank = (value: Source) => value.format.endsWith(':stream') ? 0 : value.format.endsWith(':hooks') ? 1 : value.owner === root ? 2 : 3; return rank(a) - rank(b); });
+    if (submission.harness.client === 'codex') {
+      // Nested hooks carry the root's session_id. Owning metadata, not that
+      // root association or the donor's normalized index, supplies ancestry.
+      const edges: { child: string; parent: string; alias: string | null }[] = [];
+      for (const source of ordered.filter(source => source.format.endsWith(':transcript'))) {
+        for await (const line of readNdjson(source.path, { maxLineBytes: DEFAULT_LIMITS.ndjson_line_bytes, maxTotalBytes: 1024 * 1024 * 1024 })) {
+          if (line.kind !== 'record') break;
+          const value = object(line.value), payload = object(value?.payload), fact = nativeFact('codex', line.value, source.format);
+          if (value?.type !== 'session_meta' || fact.session !== source.owner || (typeof payload?.parent_thread_id === 'string' && payload.parent_thread_id !== fact.parent)) {
+            gap('transcript-owning-metadata-mismatch', source.owner, source.id); break;
+          }
+          if (fact.session === root) { if (fact.parent) gap('root-parent-conflict', root, source.id); }
+          else if (fact.session && fact.parent && fact.parent !== fact.session && /^[a-f0-9-]{16,64}$/i.test(fact.session) && /^[a-f0-9-]{16,64}$/i.test(fact.parent)) edges.push({ child: fact.session, parent: fact.parent, alias: fact.alias });
+          else gap('child-parent-unavailable', source.owner, source.id);
+          break; // Never derive ownership from inherited metadata later in a fork.
+        }
+      }
+      for (let pass = 0; pass < edges.length + 1; pass++) {
+        let changed = false;
+        for (const edge of edges) if (sessions.has(edge.parent)) {
+          if (!sessions.has(edge.child)) changed = true;
+          session(edge.child, edge.parent);
+          if (edge.alias) { const previous = aliases.get(edge.alias); if (previous && previous !== edge.child) gap('session-alias-conflict', edge.child); else aliases.set(edge.alias, edge.child); }
+        }
+        if (!changed) break;
+      }
+      for (const edge of edges) if (!sessions.has(edge.child)) gap('unreachable-child-parent', edge.child);
+    }
     if (submission.harness.client === 'antigravity-cli') {
       // Native child SessionStart can precede its parent's completed invoke_subagent result.
       // Derive edges from paired raw hook calls first; never guess that every session is a root child.
@@ -94,6 +122,9 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
         const value = object(line.value), fact = nativeFact(submission.harness.client, line.value, source.format);
         if (source.format.endsWith(':hooks')) { hookCount++; if (!value || value.sequence !== line.ordinal || !object(value.payload) || typeof value.received_at !== 'string' || !Number.isFinite(Date.parse(value.received_at))) gap('hook-sequence-gap', null, source.id); }
         if (source.format.endsWith(':hooks')) {
+          // agent_id names a descendant; session_id must still identify this
+          // selected native root, before ancestry can assign the hook actor.
+          if (submission.harness.client === 'codex' && object(value?.payload)?.session_id !== root) { gap('hook-root-mismatch', fact.child ?? fact.session, source.id); continue; }
           if (fact.child && fact.type === 'SubagentStart') lastChildHook.set(fact.child, false);
           if (fact.child && fact.type === 'SubagentStop') lastChildHook.set(fact.child, true);
           if (submission.harness.client === 'antigravity-cli' && fact.session && fact.session !== root) { if (['SessionStart', 'PreInvocation'].includes(fact.type)) lastChildHook.set(fact.session, false); if (fact.type === 'Stop') lastChildHook.set(fact.session, fact.terminal === 'completed'); }
@@ -104,8 +135,8 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
           if (observed !== null && observed === source.owner) identity = true;
           if (submission.harness.client === 'antigravity-cli' && value?.step_index === 0 && (value.type === 'USER_INPUT' || source.owner && sessions.get(source.owner)?.parent_id && value.type === 'SYSTEM_MESSAGE' && typeof value.content === 'string' && value.content.includes(` sender=${sessions.get(source.owner)!.parent_id} priority=`))) transcriptSeedIdentity = true;
         }
-        if (fact.forkedFrom) fork = fact.forkedFrom;
-        if (fact.beginsOwnContext && source.owner) { inherited = false; active = source.owner; }
+        if (fact.forkedFrom && (!source.owner || fact.session === source.owner)) fork = fact.forkedFrom;
+        if (fact.beginsOwnContext && source.owner && fact.session === source.owner) { inherited = false; active = source.owner; }
         if (fact.kind === 'session_start' && fact.session) {
           if (source.owner && fact.session !== source.owner) { if (fact.session === fork) { inherited = true; active = fact.session; continue; } gap('transcript-identity-mismatch', source.owner, source.id); continue; }
           active = fact.session;
@@ -114,7 +145,8 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
           session(active, fact.parent ?? sessions.get(active)?.parent_id ?? (active === root ? null : root));
         }
         if (inherited) continue;
-        const actor = fact.session ?? active;
+        const codexChildHook = submission.harness.client === 'codex' && source.format.endsWith(':hooks') && fact.child && ['SubagentStart', 'SubagentStop'].includes(fact.type);
+        const actor = (codexChildHook ? sessions.get(fact.child!)?.parent_id : null) ?? fact.session ?? active;
         if (!sessions.has(actor) && actor !== root && source.format.endsWith(':hooks')) { gap('unlinked-hook-session', actor, source.id); continue; }
         const owner = session(actor, actor === root ? null : sessions.get(actor)?.parent_id ?? fact.parent ?? root); if (!owner) continue;
         if (!owner.source_ids.includes(source.id)) owner.source_ids.push(source.id);
@@ -126,7 +158,7 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
         if (actor !== root) { if (newWork || codexChildWork) owner.terminal_observed = false; if (fact.terminal) owner.terminal_observed = true; }
         if (fact.spawnCall) pending.set(fact.spawnCall, actor); for (const call of fact.spawnCalls) pending.set(call, actor);
         const links = [...fact.children, ...(fact.child ? [{ id: fact.child, transcript: fact.childTranscript }] : [])];
-        const parent = fact.resultCall ? pending.get(fact.resultCall) : actor;
+        const parent = codexChildHook ? sessions.get(fact.child!)?.parent_id : fact.resultCall ? pending.get(fact.resultCall) : actor;
         for (const link of links) {
           if (!parent || parent === link.id) { gap('unresolved-spawn', actor); continue; }
           const child = session(link.id, parent); if (child && fact.type === 'SubagentStart') child.terminal_observed = false; if (child && fact.idle) child.terminal_observed = true;

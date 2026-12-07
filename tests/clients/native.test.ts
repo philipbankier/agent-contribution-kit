@@ -178,7 +178,7 @@ test('Codex inherited child history is context, and native agent-path aliases re
     { type: 'session_meta', payload: { id: f.rootId } },
     { type: 'response_item', payload: { type: 'function_call', name: 'spawn_agent', call_id: 'spawn-1' } },
     { type: 'event_msg', payload: { type: 'agent_message', message: 'inherited parent message' } },
-    { type: 'event_msg', payload: { type: 'thread_settings_applied' } },
+    { type: 'event_msg', payload: { type: 'thread_settings_applied', thread_id: f.childId } },
     { type: 'event_msg', payload: { type: 'agent_message', message: 'child final' } },
     { type: 'event_msg', payload: { type: 'task_complete' } },
   ]);

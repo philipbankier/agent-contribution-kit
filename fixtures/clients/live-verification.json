@@ -786,11 +786,905 @@
           "terminal_observed": true
         }
       ]
+    },
+    {
+      "adapter_version": "1.0.0",
+      "arch": "x64",
+      "artifacts": [
+        {
+          "id": "segment-1-segment-1-source-1",
+          "role": "native-evidence",
+          "sha256": "4e56c118a0f3890ba29eff0202af7f85d79afc39f010c6c3bd462745d565da75",
+          "size_bytes": 2150
+        },
+        {
+          "id": "segment-1-segment-1-source-2",
+          "role": "native-evidence",
+          "sha256": "3543ff11bd00fe0d8c05593cbbf7e2783b6d66f9e4987a2bb9fcc7569aa65611",
+          "size_bytes": 3280
+        },
+        {
+          "id": "segment-1-segment-1-source-3",
+          "role": "native-evidence",
+          "sha256": "7741693e0c23f6a010f429310309fbf7be9d74168d1d07c45b79c871472cc903",
+          "size_bytes": 22240
+        },
+        {
+          "id": "segment-1-segment-1-source-4",
+          "role": "native-evidence",
+          "sha256": "8cd5b9be0131e410b7d26460c3cff7cf8eac026eb9b716b529e097b4f18cd47a",
+          "size_bytes": 187467
+        },
+        {
+          "id": "segment-1-segment-1-source-5",
+          "role": "native-evidence",
+          "sha256": "247384b6ed24fdccd1c73f836d49631d79808550bb9172c74f661023ebf1482e",
+          "size_bytes": 256358
+        },
+        {
+          "id": "segment-1-segment-1-source-6",
+          "role": "native-evidence",
+          "sha256": "fd7efca503754dd285580afac74be7c3fffa46612e24e70c1bfb660c04cf650b",
+          "size_bytes": 250367
+        },
+        {
+          "id": "output",
+          "role": "output",
+          "sha256": "aa67a169b0bba217aa0aa88a65346920c84c42447c36ba5f7ea65f422c1fe5d8",
+          "size_bytes": 2
+        },
+        {
+          "id": "recorder",
+          "role": "recorder",
+          "sha256": "771d6545420e7cc133db76ed9f02d7dfb4e5517f26923c8df30fca638ffcc63b",
+          "size_bytes": 12979
+        },
+        {
+          "id": "normalized",
+          "role": "normalized-evidence",
+          "sha256": "935ce733292a49839df19030aac493ae61714d2c1a6501bca71fa4014dafa8ea",
+          "size_bytes": 150682
+        },
+        {
+          "id": "redactions",
+          "role": "redaction-manifest",
+          "sha256": "d6a51aca784b31faa1222b157b35d9f321539ae4330801cad0fbe36637fdb13e",
+          "size_bytes": 1665
+        }
+      ],
+      "authentication_source": "declared",
+      "checks": [
+        {
+          "id": "initial-conditions",
+          "status": "pass",
+          "actor": "trusted-validator",
+          "revision": "1.0.0",
+          "evidence": [],
+          "artifact_sha256": null,
+          "message": "Published task, input identities, configuration and declarations match."
+        },
+        {
+          "id": "delivery-output",
+          "status": "pass",
+          "actor": "trusted-validator",
+          "revision": "1.0.0",
+          "evidence": [],
+          "artifact_sha256": null,
+          "message": "1 artifact(s) declared for this role; quality and task-specific behavior remain separate checks."
+        },
+        {
+          "id": "native-evidence",
+          "status": "pass",
+          "actor": "trusted-validator",
+          "revision": "1.0.0",
+          "evidence": [],
+          "artifact_sha256": null,
+          "message": "Exact seed, native model/response, final ending and complete descendant evidence were independently rederived."
+        }
+      ],
+      "client": "codex",
+      "client_version": "0.164.0",
+      "gaps": [],
+      "id": "codex-nested-reawakened",
+      "ineligible": [],
+      "local_admission": "eligible",
+      "notes": "New local trial after the nested-hook ancestry fix; root, child and grandchild were captured, with the child reawakened. This is not the earlier incomplete trial repaired.",
+      "observed_model_values": [
+        {
+          "source": "native",
+          "value": "gpt-6-astra"
+        }
+      ],
+      "outcome": {
+        "missing_deliverables": [],
+        "observed_violations": [],
+        "status": "produced",
+        "terminal_reason": "completed"
+      },
+      "platform": "linux",
+      "public_acceptance": false,
+      "requested_subscription_use": true,
+      "run_id": "fca62baa-e657-4cde-a594-56099dbd36ab",
+      "seal_sha256": "6603875a79fb0a68309f2ae05dbb74a46f5591686cb088b2ac026ac3df5b5ec6",
+      "seed_sha256": "d9e6b2a6b540d7f10b7ff87c97b3252fc1b44c88a212de92a7a4b84bdfb2c452",
+      "segments": [
+        {
+          "ended_at": "2026-12-07T21:37:18.404Z",
+          "evidence_complete": true,
+          "id": "segment-1",
+          "native_session_id": "01a2526f-fd7e-7d93-ab67-25ecc86e0286",
+          "started_at": "2026-12-07T21:36:40.687Z",
+          "terminal_reason": "completed"
+        }
+      ],
+      "selected_configuration": {
+        "effort": "low",
+        "model": "gpt-6-astra"
+      },
+      "session_graph": [
+        {
+          "id": "01a2526f-fd7e-7d93-ab67-25ecc86e0286",
+          "parent_id": null,
+          "terminal_observed": true
+        },
+        {
+          "id": "01a25270-1631-79e3-b074-0728f57ab2a0",
+          "parent_id": "01a2526f-fd7e-7d93-ab67-25ecc86e0286",
+          "terminal_observed": true
+        },
+        {
+          "id": "01a25270-3164-74d3-8037-fda702dad940",
+          "parent_id": "01a25270-1631-79e3-b074-0728f57ab2a0",
+          "terminal_observed": true
+        }
+      ],
+      "verified_at": "2026-12-07T21:40:27.956Z"
+    },
+    {
+      "adapter_version": "1.0.0",
+      "arch": "x64",
+      "artifacts": [
+        {
+          "id": "segment-1-segment-1-source-1",
+          "role": "native-evidence",
+          "sha256": "edc99389ba33a911663b15528ad2bb89bc584fd9e6f6bcca3fe9a1ba55149db9",
+          "size_bytes": 1237
+        },
+        {
+          "id": "segment-1-segment-1-source-2",
+          "role": "native-evidence",
+          "sha256": "a0686572a64e182873d56c262f13f9c4759032165a9b7bff8a52c50619a3f336",
+          "size_bytes": 1342
+        },
+        {
+          "id": "segment-1-segment-1-source-3",
+          "role": "native-evidence",
+          "sha256": "b41e7d724817f3d8ff2355947bc3d2a5e57dca7377820a0ec3648021e87fc1dd",
+          "size_bytes": 4670
+        },
+        {
+          "id": "segment-1-segment-1-source-4",
+          "role": "native-evidence",
+          "sha256": "c2804fd60b405dc7148cce31e16d8fce2e353a10118a9216b58ac2fa8399c1d5",
+          "size_bytes": 164350
+        },
+        {
+          "id": "segment-2-segment-2-source-1",
+          "role": "native-evidence",
+          "sha256": "fa6fa124bf117f24772cf6eca095a1ffaa89f9fe5cb09784e63faf6dff5d6549",
+          "size_bytes": 1041
+        },
+        {
+          "id": "segment-2-segment-2-source-2",
+          "role": "native-evidence",
+          "sha256": "f54885ecee3354ba6f88f85bfafa5a6a95fa00ac9db4d4281d99544928e257c7",
+          "size_bytes": 1532
+        },
+        {
+          "id": "segment-2-segment-2-source-3",
+          "role": "native-evidence",
+          "sha256": "7c8b341f7773b30a4f718c811e5f38ba1e88ca58502370d694bb9b96eacb6eb5",
+          "size_bytes": 4925
+        },
+        {
+          "id": "segment-2-segment-2-source-4",
+          "role": "native-evidence",
+          "sha256": "99226ed1a139d4a97a93b0a098be41a2f12b6cb2b4bde82ddba4066e4b438a16",
+          "size_bytes": 227352
+        },
+        {
+          "id": "output",
+          "role": "output",
+          "sha256": "e209f13d112294680541219a291f2607710e7a2f61768cca9496b23a17e2201e",
+          "size_bytes": 10
+        },
+        {
+          "id": "recorder",
+          "role": "recorder",
+          "sha256": "85ea7afd335909d58d7cf0fed269182c5cd73be8693614a12fbfcc635e0d581e",
+          "size_bytes": 17357
+        },
+        {
+          "id": "normalized",
+          "role": "normalized-evidence",
+          "sha256": "bc0eb5b814944e1746158fb87696d24700d942ad42c7cb80dc7099b467d13736",
+          "size_bytes": 76105
+        },
+        {
+          "id": "redactions",
+          "role": "redaction-manifest",
+          "sha256": "1df11055fa17a4c511996a6a4dfb5b6119b2aacfad9c6cff30bc8fd1997ee741",
+          "size_bytes": 2055
+        }
+      ],
+      "authentication_source": "declared",
+      "checks": [
+        {
+          "id": "initial-conditions",
+          "status": "pass",
+          "actor": "trusted-validator",
+          "revision": "1.0.0",
+          "evidence": [],
+          "artifact_sha256": null,
+          "message": "Published task, input identities, configuration and declarations match."
+        },
+        {
+          "id": "delivery-output",
+          "status": "pass",
+          "actor": "trusted-validator",
+          "revision": "1.0.0",
+          "evidence": [],
+          "artifact_sha256": null,
+          "message": "1 artifact(s) declared for this role; quality and task-specific behavior remain separate checks."
+        },
+        {
+          "id": "native-evidence",
+          "status": "pass",
+          "actor": "trusted-validator",
+          "revision": "1.0.0",
+          "evidence": [],
+          "artifact_sha256": null,
+          "message": "Exact seed, native model/response, final ending and complete descendant evidence were independently rederived."
+        }
+      ],
+      "client": "codex",
+      "client_version": "0.164.0",
+      "gaps": [],
+      "id": "codex-interruption-exact-session-recovery",
+      "ineligible": [],
+      "local_admission": "eligible",
+      "notes": "The first segment was deliberately interrupted. The second used the same native root and independently verified continuation coverage; both original segments remain retained.",
+      "observed_model_values": [
+        {
+          "source": "native",
+          "value": "gpt-6-astra"
+        }
+      ],
+      "outcome": {
+        "missing_deliverables": [],
+        "observed_violations": [],
+        "status": "produced",
+        "terminal_reason": "completed"
+      },
+      "platform": "linux",
+      "public_acceptance": false,
+      "requested_subscription_use": true,
+      "run_id": "b946cc91-058c-4225-8109-5caacadd1fb5",
+      "seal_sha256": "8d1be681f977e3b9aeb793f89539900911d2a5f77591cb17f382bcdb34378ae0",
+      "seed_sha256": "277ee80ca3ae0fe8e87291e29c5f7a091ad36418a92380a8ed7f72e459a971bc",
+      "segments": [
+        {
+          "ended_at": "2026-12-07T21:37:35.229Z",
+          "evidence_complete": false,
+          "id": "segment-1",
+          "native_session_id": "01a25270-ae6b-7062-9ff6-e466a3c63851",
+          "started_at": "2026-12-07T21:37:25.981Z",
+          "terminal_reason": "user_stopped"
+        },
+        {
+          "ended_at": "2026-12-07T21:37:44.512Z",
+          "evidence_complete": true,
+          "id": "segment-2",
+          "native_session_id": "01a25270-ae6b-7062-9ff6-e466a3c63851",
+          "started_at": "2026-12-07T21:37:36.048Z",
+          "terminal_reason": "completed"
+        }
+      ],
+      "selected_configuration": {
+        "effort": "low",
+        "model": "gpt-6-astra"
+      },
+      "session_graph": [
+        {
+          "id": "01a25270-ae6b-7062-9ff6-e466a3c63851",
+          "parent_id": null,
+          "terminal_observed": true
+        }
+      ],
+      "verified_at": "2026-12-07T21:40:27.956Z"
+    },
+    {
+      "adapter_version": "1.0.0",
+      "arch": "x64",
+      "artifacts": [
+        {
+          "id": "segment-1-segment-1-source-1",
+          "role": "native-evidence",
+          "sha256": "c702baff8b82b5faa2e84e29a044d43504c91c5da74860716add4f5c63e36cd3",
+          "size_bytes": 27002
+        },
+        {
+          "id": "segment-1-segment-1-source-2",
+          "role": "native-evidence",
+          "sha256": "7c576cbdd31ecf03f8a3c25eb6f2768d666d20a828080890f94aca89a71deb8f",
+          "size_bytes": 1342
+        },
+        {
+          "id": "segment-1-segment-1-source-3",
+          "role": "native-evidence",
+          "sha256": "6a6ae1a253d80931aa814be5d699c42fbb4278258af6830cefdb5322e35e3f91",
+          "size_bytes": 7718
+        },
+        {
+          "id": "segment-1-segment-1-source-4",
+          "role": "native-evidence",
+          "sha256": "a93b62eca3378bcd03d30e21610a171723f34fda2f05b86434771d191e3377fa",
+          "size_bytes": 3512599
+        },
+        {
+          "id": "output",
+          "role": "output",
+          "sha256": "8af74570287e299fa69220e962008904953a308faf7094fafd0b2ed6c30b27ca",
+          "size_bytes": 164
+        },
+        {
+          "id": "recorder",
+          "role": "recorder",
+          "sha256": "209fdfe96157b12fbfa186238b9a8cdd8109fd92877bf4abd3f1f7d7fff92557",
+          "size_bytes": 10501
+        },
+        {
+          "id": "normalized",
+          "role": "normalized-evidence",
+          "sha256": "2d4b1a3432231508c4050002a506fa39bbfd6f05d78f8089c5f3c99e88c3d0bc",
+          "size_bytes": 46168
+        },
+        {
+          "id": "redactions",
+          "role": "redaction-manifest",
+          "sha256": "c4258bcf1211a7ec541ab34cd7024e61a6bd0863c9e9f875adddba094112648d",
+          "size_bytes": 1272
+        }
+      ],
+      "authentication_source": "declared",
+      "checks": [
+        {
+          "id": "initial-conditions",
+          "status": "pass",
+          "actor": "trusted-validator",
+          "revision": "1.0.0",
+          "evidence": [],
+          "artifact_sha256": null,
+          "message": "Published task, input identities, configuration and declarations match."
+        },
+        {
+          "id": "delivery-output",
+          "status": "pass",
+          "actor": "trusted-validator",
+          "revision": "1.0.0",
+          "evidence": [],
+          "artifact_sha256": null,
+          "message": "1 artifact(s) declared for this role; quality and task-specific behavior remain separate checks."
+        },
+        {
+          "id": "native-evidence",
+          "status": "pass",
+          "actor": "trusted-validator",
+          "revision": "1.0.0",
+          "evidence": [],
+          "artifact_sha256": null,
+          "message": "Exact seed, native model/response, final ending and complete descendant evidence were independently rederived."
+        }
+      ],
+      "client": "codex",
+      "client_version": "0.164.0",
+      "gaps": [],
+      "id": "codex-image-reference-tool-control",
+      "ineligible": [],
+      "local_admission": "eligible",
+      "notes": "Small reference-tool control only, not a hand benchmark trial. The sealed output is a text report; the generated PNG was separately hashed and visually inspected, not submitted as a canonical accepted image artifact.",
+      "observed_model_values": [
+        {
+          "source": "native",
+          "value": "gpt-6-astra"
+        }
+      ],
+      "outcome": {
+        "missing_deliverables": [],
+        "observed_violations": [],
+        "status": "produced",
+        "terminal_reason": "completed"
+      },
+      "platform": "linux",
+      "public_acceptance": false,
+      "requested_subscription_use": true,
+      "run_id": "e69ca85b-0361-4d10-89b7-c7b04481e14b",
+      "seal_sha256": "1ec3b3f241402d5cf6abb55c87f4fb15f3b03096a02d9ad57d5e81d61b9a23ec",
+      "seed_sha256": "54e68aa681066853c8b169739e9008eab925664ee3b15d1193d9140820ea9f50",
+      "segments": [
+        {
+          "ended_at": "2026-12-07T21:34:33.629Z",
+          "evidence_complete": true,
+          "id": "segment-1",
+          "native_session_id": "01a2526d-a14f-7b43-9aad-be0b5a7866af",
+          "started_at": "2026-12-07T21:34:06.023Z",
+          "terminal_reason": "completed"
+        }
+      ],
+      "selected_configuration": {
+        "effort": "low",
+        "model": "gpt-6-astra"
+      },
+      "session_graph": [
+        {
+          "id": "01a2526d-a14f-7b43-9aad-be0b5a7866af",
+          "parent_id": null,
+          "terminal_observed": true
+        }
+      ],
+      "verified_at": "2026-12-07T21:40:27.956Z",
+      "reference_tool_control": {
+        "hand_trial": false,
+        "reference_generation_verified": true,
+        "native_call": {
+          "artifact_id": "segment-1-segment-1-source-4",
+          "artifact_sha256": "a93b62eca3378bcd03d30e21610a171723f34fda2f05b86434771d191e3377fa",
+          "record_ordinal": 22,
+          "json_pointer": "/payload/input",
+          "observed_tool": "tools.image_gen__imagegen"
+        },
+        "generated_file": {
+          "sha256": "7cb778891d2ba18fa3e591f721440371281a39c2be53c8bf5b9ef3d126ef6bcc",
+          "size_bytes": 1233048,
+          "width": 1536,
+          "height": 1024,
+          "media_type": "image/png",
+          "included_in_sealed_artifacts": false
+        },
+        "visual_review": "A gray shaded sphere on a white background."
+      }
+    },
+    {
+      "adapter_version": "1.0.0",
+      "arch": "x64",
+      "artifacts": [
+        {
+          "id": "segment-1-segment-1-source-1",
+          "role": "native-evidence",
+          "sha256": "e2785406aa59e3d2aaa14816fab529e05c5d1243c744539ad2892df1417dd01f",
+          "size_bytes": 2224
+        },
+        {
+          "id": "segment-1-segment-1-source-2",
+          "role": "native-evidence",
+          "sha256": "acd1b57c0550647584acca6ca5dd80ff66223799d41c0fe6479b7499e4673951",
+          "size_bytes": 3280
+        },
+        {
+          "id": "segment-1-segment-1-source-3",
+          "role": "native-evidence",
+          "sha256": "7c98a55ae9cfb35ebc479cdfaf2c8be226536512bafbeebb9e0ee7892614254e",
+          "size_bytes": 21011
+        },
+        {
+          "id": "segment-1-segment-1-source-4",
+          "role": "native-evidence",
+          "sha256": "950648a1f355d6ef21de38f45b96cb275c3947d8a8e2e4f367a01e9a46bdb947",
+          "size_bytes": 180640
+        },
+        {
+          "id": "segment-1-segment-1-source-5",
+          "role": "native-evidence",
+          "sha256": "3b08557073666972c8d49399566f9c42c009991b12c1c193198207a6b5536975",
+          "size_bytes": 211425
+        },
+        {
+          "id": "output",
+          "role": "output",
+          "sha256": "aa67a169b0bba217aa0aa88a65346920c84c42447c36ba5f7ea65f422c1fe5d8",
+          "size_bytes": 2
+        },
+        {
+          "id": "recorder",
+          "role": "recorder",
+          "sha256": "3a1b0d14779288bbcda063fac4b5fd9ce33af81941a1a291f10126b126042c08",
+          "size_bytes": 12987
+        },
+        {
+          "id": "normalized",
+          "role": "normalized-evidence",
+          "sha256": "e4a651545c677f27c77d119cb6e1bdcfd39a860a584f8e8f65a56da930756586",
+          "size_bytes": 117350
+        },
+        {
+          "id": "redactions",
+          "role": "redaction-manifest",
+          "sha256": "502f4821370d50ed89b9b27438f052d61ba50be0fa01bc44d84616f22f6aa1b3",
+          "size_bytes": 1467
+        }
+      ],
+      "authentication_source": "declared",
+      "checks": [
+        {
+          "id": "initial-conditions",
+          "status": "pass",
+          "actor": "trusted-validator",
+          "revision": "1.0.0",
+          "evidence": [],
+          "artifact_sha256": null,
+          "message": "Published task, input identities, configuration and declarations match."
+        },
+        {
+          "id": "delivery-output",
+          "status": "pass",
+          "actor": "trusted-validator",
+          "revision": "1.0.0",
+          "evidence": [],
+          "artifact_sha256": null,
+          "message": "1 artifact(s) declared for this role; quality and task-specific behavior remain separate checks."
+        },
+        {
+          "id": "native-evidence",
+          "status": "inconclusive",
+          "actor": "trusted-validator",
+          "revision": "1.0.0",
+          "evidence": [],
+          "artifact_sha256": null,
+          "message": "The recorder reports additional native coverage loss not recoverable from the exported sources in segment-1. unresolved-spawn (01a2525d-c3e4-7052-84c0-7f5e0a361298). unlinked-hook-session (01a2525d-f752-7b00-8c2b-7f35c9aeb1e5). transcript-missing (/root/calculate/sum). session-not-settled (/root/calculate/sum). Exported required evidence gap: transcript-unreadable (01a2525d-c3e4-7052-84c0-7f5e0a361298). Exported required evidence gap: transcript-unreadable (01a2525d-f752-7b00-8c2b-7f35c9aeb1e5). Exported required evidence gap: transcript-missing (01a2525d-f752-7b00-8c2b-7f35c9aeb1e5). Exported required evidence gap: transcript-missing (/root/calculate/sum). Exported required evidence gap: session-not-settled (/root/calculate/sum)."
+        }
+      ],
+      "client": "codex",
+      "client_version": "0.164.0",
+      "gaps": [
+        "The recorder reports additional native coverage loss not recoverable from the exported sources in segment-1.",
+        "unresolved-spawn (01a2525d-c3e4-7052-84c0-7f5e0a361298).",
+        "unlinked-hook-session (01a2525d-f752-7b00-8c2b-7f35c9aeb1e5).",
+        "transcript-missing (/root/calculate/sum).",
+        "session-not-settled (/root/calculate/sum).",
+        "Exported required evidence gap: transcript-unreadable (01a2525d-c3e4-7052-84c0-7f5e0a361298).",
+        "Exported required evidence gap: transcript-unreadable (01a2525d-f752-7b00-8c2b-7f35c9aeb1e5).",
+        "Exported required evidence gap: transcript-missing (01a2525d-f752-7b00-8c2b-7f35c9aeb1e5).",
+        "Exported required evidence gap: transcript-missing (/root/calculate/sum).",
+        "Exported required evidence gap: session-not-settled (/root/calculate/sum)."
+      ],
+      "id": "codex-nested-first-incomplete",
+      "ineligible": [],
+      "local_admission": "needs_evidence",
+      "notes": "The first nested trial produced its arithmetic output but failed native descendant capture. Its original seal and required coverage gaps remain intact; the later successful trial is a separate run.",
+      "observed_model_values": [
+        {
+          "source": "native",
+          "value": "gpt-6-astra"
+        }
+      ],
+      "outcome": {
+        "missing_deliverables": [],
+        "observed_violations": [],
+        "status": "produced",
+        "terminal_reason": "completed"
+      },
+      "platform": "linux",
+      "public_acceptance": false,
+      "requested_subscription_use": true,
+      "run_id": "0be89c7b-e2bc-4204-9598-dd78a7a98111",
+      "seal_sha256": "adb493529c961a2f195b8ddf1d41012377a6fd10f5fee7b63ced55e1bf18492d",
+      "seed_sha256": "d9e6b2a6b540d7f10b7ff87c97b3252fc1b44c88a212de92a7a4b84bdfb2c452",
+      "segments": [
+        {
+          "ended_at": "2026-12-07T21:17:16.479Z",
+          "evidence_complete": false,
+          "id": "segment-1",
+          "native_session_id": "01a2525d-c3e4-7052-84c0-7f5e0a361298",
+          "started_at": "2026-12-07T21:16:46.298Z",
+          "terminal_reason": "completed"
+        }
+      ],
+      "selected_configuration": {
+        "effort": "low",
+        "model": "gpt-6-astra"
+      },
+      "session_graph": [
+        {
+          "id": "01a2525d-c3e4-7052-84c0-7f5e0a361298",
+          "parent_id": null,
+          "terminal_observed": true
+        },
+        {
+          "id": "01a2525d-e12d-7fc2-9835-84b017b57406",
+          "parent_id": "01a2525d-c3e4-7052-84c0-7f5e0a361298",
+          "terminal_observed": true
+        },
+        {
+          "id": "/root/calculate/sum",
+          "parent_id": "01a2525d-e12d-7fc2-9835-84b017b57406",
+          "terminal_observed": false
+        }
+      ],
+      "verified_at": "2026-12-07T21:40:27.956Z"
+    },
+    {
+      "adapter_version": "1.0.0",
+      "arch": "x64",
+      "artifacts": [
+        {
+          "id": "segment-1-segment-1-source-1",
+          "role": "native-evidence",
+          "sha256": "4f01f4283500b45dafc56863978630c09364deeb31adbf236a24a1ac4d7e884f",
+          "size_bytes": 2954
+        },
+        {
+          "id": "segment-1-segment-1-source-2",
+          "role": "native-evidence",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size_bytes": 0
+        },
+        {
+          "id": "segment-1-segment-1-source-3",
+          "role": "native-evidence",
+          "sha256": "df4e53b06e7c0237364edecab55719f3e88c269a1833fce31805137ec5c01191",
+          "size_bytes": 5862
+        },
+        {
+          "id": "segment-1-segment-1-source-4",
+          "role": "native-evidence",
+          "sha256": "055ede7138505bfde7d9d740e50deda57d77fd7fa00172d5582d284e66d46c7c",
+          "size_bytes": 1521
+        },
+        {
+          "id": "recorder",
+          "role": "recorder",
+          "sha256": "328132c56f3f653ba94e87916852cbd03cfa1daf3c807cef38937bb38506c7b8",
+          "size_bytes": 7015
+        },
+        {
+          "id": "normalized",
+          "role": "normalized-evidence",
+          "sha256": "c599eced86a24069f93b296bc932f84239362ee576c2426c99599ba7bb541869",
+          "size_bytes": 12167
+        },
+        {
+          "id": "redactions",
+          "role": "redaction-manifest",
+          "sha256": "8a17fab5e660f3734919540ed00e93e4735d23efc963caa47b7eff4f96a6ab44",
+          "size_bytes": 1091
+        }
+      ],
+      "authentication_source": "declared",
+      "checks": [
+        {
+          "id": "initial-conditions",
+          "status": "pass",
+          "actor": "trusted-validator",
+          "revision": "1.0.0",
+          "evidence": [],
+          "artifact_sha256": null,
+          "message": "Published task, input identities, configuration and declarations match."
+        },
+        {
+          "id": "delivery-output",
+          "status": "pass",
+          "actor": "trusted-validator",
+          "revision": "1.0.0",
+          "evidence": [],
+          "artifact_sha256": null,
+          "message": "Observed absence: failed."
+        },
+        {
+          "id": "native-evidence",
+          "status": "pass",
+          "actor": "trusted-validator",
+          "revision": "1.0.0",
+          "evidence": [],
+          "artifact_sha256": null,
+          "message": "Exact seed, native model/response, final ending and complete descendant evidence were independently rederived."
+        }
+      ],
+      "client": "antigravity-cli",
+      "client_version": "1.5.25",
+      "gaps": [],
+      "id": "antigravity-image-reference-low-failed",
+      "ineligible": [],
+      "local_admission": "eligible",
+      "notes": "Reference-tool probe completed with a failed task outcome and no required output. Native evidence eligibility does not establish successful image generation, hand readiness or provider entitlement.",
+      "observed_model_values": [
+        {
+          "source": "native",
+          "value": "gemini-4-hydrogen-low"
+        }
+      ],
+      "outcome": {
+        "missing_deliverables": [
+          {
+            "reason": "failed",
+            "role": "output"
+          }
+        ],
+        "observed_violations": [],
+        "status": "failed",
+        "terminal_reason": "completed"
+      },
+      "platform": "linux",
+      "public_acceptance": false,
+      "requested_subscription_use": true,
+      "run_id": "24cfbf02-a954-4c78-b544-3d1051db3441",
+      "seal_sha256": "18c448dfae62b715f6ca2d1ff4011cf9f2c413b35698485b38aebfb8730eaf2c",
+      "seed_sha256": "44fa94795677916ea42142c7306dcb167333af25f81d1202d03516804432cd0b",
+      "segments": [
+        {
+          "ended_at": "2026-12-07T21:15:36.923Z",
+          "evidence_complete": true,
+          "id": "segment-1",
+          "native_session_id": "0bec47af-d3f2-4a9a-b1ab-2c96d3f7d5cf",
+          "started_at": "2026-12-07T21:15:31.363Z",
+          "terminal_reason": "completed"
+        }
+      ],
+      "selected_configuration": {
+        "effort": "low",
+        "model": "gemini-4-hydrogen-low"
+      },
+      "session_graph": [
+        {
+          "id": "0bec47af-d3f2-4a9a-b1ab-2c96d3f7d5cf",
+          "parent_id": null,
+          "terminal_observed": true
+        }
+      ],
+      "verified_at": "2026-12-07T21:40:27.956Z",
+      "reference_tool_control": {
+        "hand_trial": false,
+        "reference_generation_verified": false
+      }
+    },
+    {
+      "adapter_version": "1.0.0",
+      "arch": "x64",
+      "artifacts": [
+        {
+          "id": "segment-1-segment-1-source-1",
+          "role": "native-evidence",
+          "sha256": "a8c91494d5c2ecd027c0c3c4c6c94a605041f5087367e5e4f5974d2ddf690cdc",
+          "size_bytes": 8394
+        },
+        {
+          "id": "segment-1-segment-1-source-2",
+          "role": "native-evidence",
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size_bytes": 0
+        },
+        {
+          "id": "segment-1-segment-1-source-3",
+          "role": "native-evidence",
+          "sha256": "87ab564f085bea81f848a44ae3594845146f2cab840614cca4a546d1aaf33f89",
+          "size_bytes": 5310
+        },
+        {
+          "id": "segment-1-segment-1-source-4",
+          "role": "native-evidence",
+          "sha256": "d94dc5c6308d8e9127533a4060ebe57690a6e0be37ec8e1ce5fcc0ef138f9c60",
+          "size_bytes": 3757
+        },
+        {
+          "id": "recorder",
+          "role": "recorder",
+          "sha256": "c7574d6203feba0eb092919ba73a337b15fc39019660d8f08fd1c9c62077fe48",
+          "size_bytes": 20037
+        },
+        {
+          "id": "normalized",
+          "role": "normalized-evidence",
+          "sha256": "07985501bd785612359958fd0b7b87758c060cb2ff8b2165bdb61348babee4a5",
+          "size_bytes": 29307
+        },
+        {
+          "id": "redactions",
+          "role": "redaction-manifest",
+          "sha256": "0843391ca6f84d28dd68ba7abac1b8f4ad821a5d4b2d3aa7eb95c12d0c554699",
+          "size_bytes": 1092
+        }
+      ],
+      "authentication_source": "declared",
+      "checks": [
+        {
+          "id": "initial-conditions",
+          "status": "pass",
+          "actor": "trusted-validator",
+          "revision": "1.0.0",
+          "evidence": [],
+          "artifact_sha256": null,
+          "message": "Published task, input identities, configuration and declarations match."
+        },
+        {
+          "id": "delivery-output",
+          "status": "pass",
+          "actor": "trusted-validator",
+          "revision": "1.0.0",
+          "evidence": [],
+          "artifact_sha256": null,
+          "message": "Observed absence: failed."
+        },
+        {
+          "id": "native-evidence",
+          "status": "pass",
+          "actor": "trusted-validator",
+          "revision": "1.0.0",
+          "evidence": [],
+          "artifact_sha256": null,
+          "message": "Exact seed, native model/response, final ending and complete descendant evidence were independently rederived."
+        }
+      ],
+      "client": "antigravity-cli",
+      "client_version": "1.5.25",
+      "gaps": [],
+      "id": "antigravity-image-reference-high-failed",
+      "ineligible": [],
+      "local_admission": "eligible",
+      "notes": "Reference-tool probe completed with a failed task outcome and no required output. Native evidence eligibility does not establish successful image generation, hand readiness or provider entitlement.",
+      "observed_model_values": [
+        {
+          "source": "native",
+          "value": "gemini-4-hydrogen-high"
+        }
+      ],
+      "outcome": {
+        "missing_deliverables": [
+          {
+            "reason": "failed",
+            "role": "output"
+          }
+        ],
+        "observed_violations": [],
+        "status": "failed",
+        "terminal_reason": "completed"
+      },
+      "platform": "linux",
+      "public_acceptance": false,
+      "requested_subscription_use": true,
+      "run_id": "d9caefd1-4db4-41be-9bde-18214bce619b",
+      "seal_sha256": "287e1c07f1b95ea6255ecb061ee9fab8c080c42018108bdedf0fdda5ca31280e",
+      "seed_sha256": "64be4ab9b9ec963e191e428fca3c630940b6a7beccbb3b29c187500c43d7f0ba",
+      "segments": [
+        {
+          "ended_at": "2026-12-07T21:19:16.520Z",
+          "evidence_complete": true,
+          "id": "segment-1",
+          "native_session_id": "a794bf23-c38d-4a2f-9624-07acc959acb5",
+          "started_at": "2026-12-07T21:19:04.166Z",
+          "terminal_reason": "completed"
+        }
+      ],
+      "selected_configuration": {
+        "effort": "high",
+        "model": "gemini-4-hydrogen-high"
+      },
+      "session_graph": [
+        {
+          "id": "a794bf23-c38d-4a2f-9624-07acc959acb5",
+          "parent_id": null,
+          "terminal_observed": true
+        }
+      ],
+      "verified_at": "2026-12-07T21:40:27.956Z",
+      "reference_tool_control": {
+        "hand_trial": false,
+        "reference_generation_verified": false
+      }
     }
   ],
   "evidence_limit": "Hashes identify retained private evidence. Native records and local clocks are editable consistency evidence, not provider attestation; subscription use is declared. No public benchmark acceptance or human usability certification is claimed.",
   "release_certified": false,
   "schema_version": 1,
   "status": "development integration evidence only",
-  "verified_at": "2026-12-05T23:20:09.128Z"
+  "verified_at": "2026-12-05T23:20:09.128Z",
+  "updated_at": "2026-12-07T21:40:27.956Z"
 }

@@ -13,7 +13,7 @@ Run the extracted CLI with `node <absolute-kit-directory>/dist/src/cli.js`. The 
 
 Read the creator-controlled project and task definitions. Show the person the available task, its hardware condition, supported local environment, approximate downloads/disk needs and human sign-in/license steps. Help them choose one task, supported client, model and effort. Explain the published continuation and wall-time policies. Do not invent a supported client version or a successful device check.
 
-Use `contribute doctor --project <project> --task <id@revision> --agent <client>` before inference. Sign-in stays in the native Claude Code, Codex or Antigravity CLI and GitHub CLI. Never ask the person to paste tokens into chat. Do not copy credential folders, switch to an API key, enable paid overflow or purchase credits. Where subscription mode is declared rather than independently observed, say so.
+Use `contribute doctor --project "<project>" --task <id@revision> --agent <client> --model <model>` before inference. Add `--included-plan` only for the person's declared eligible included-plan use and `--acknowledge-setup` after completing the displayed human prerequisites; readiness deliberately blocks missing declarations. Sign-in stays in the native Claude Code, Codex or Antigravity CLI and GitHub CLI. Never ask the person to paste tokens into chat. Do not copy credential folders, switch to an API key, enable paid overflow or purchase credits. Where subscription mode is declared rather than independently observed, say so.
 
 Explain the concrete execution access and get the person's authorization before starting the model or granting access. Do not select a permission-bypass flag. Preserve existing files and personal data.
 

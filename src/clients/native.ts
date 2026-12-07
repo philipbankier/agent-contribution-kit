@@ -40,9 +40,11 @@ export function nativeFact(client: ClientId, raw: JsonValue, format: string): Na
     if (fact.type === 'UserPromptSubmit' && typeof item.prompt === 'string') fact.seedPointer = `${base}/prompt`;
     if (client === 'antigravity-cli' && fact.type === 'PreInvocation' && typeof item.lastUserInput === 'string') fact.seedPointer = `${base}/lastUserInput`;
     if (client === 'codex' && typeof item.agent_id === 'string') {
-      fact.parent = fact.session;
+      // Codex session_id identifies the root even for nested descendants. It
+      // does not prove the immediate parent; owning session_meta does that.
       if (fact.type === 'SubagentStart') { fact.childTranscript = fact.transcript; fact.transcript = null; }
-      else if (fact.type !== 'SubagentStop') fact.session = item.agent_id;
+      else if (fact.type === 'SubagentStop') fact.transcript = null;
+      else fact.session = item.agent_id;
     }
     if (fact.type === 'SubagentStart' || fact.type === 'SubagentStop') {
       fact.child = string(item.agent_id); fact.childTranscript = string(item.agent_transcript_path) ?? fact.childTranscript;
@@ -83,7 +85,7 @@ export function nativeFact(client: ClientId, raw: JsonValue, format: string): Na
       if (payloadType === 'agent_message') { fact.kind = 'assistant_output'; if (typeof payload.message === 'string') fact.responsePointer = '/payload/message'; }
       if (payloadType === 'task_complete') { fact.kind = 'terminal_observation'; fact.terminal = 'completed'; }
       if (payloadType === 'turn_aborted') { fact.kind = 'context_change'; }
-      if (payloadType === 'thread_settings_applied') { fact.kind = 'context_change'; fact.beginsOwnContext = true; }
+      if (payloadType === 'thread_settings_applied') { fact.kind = 'context_change'; fact.session = string(payload.thread_id); fact.beginsOwnContext = fact.session !== null; }
     }
     if (type === 'response_item') {
       fact.type = `response_item:${payloadType ?? 'unknown'}`;

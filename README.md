@@ -10,7 +10,7 @@ The kit includes native Claude Code, Codex and Antigravity CLI adapters; resumab
 
 Start with the [creator guide](docs/creator.md) or [contributor guide](docs/donor.md). [OpenPop requirements](docs/openpop.md) explain the original and community conditions. [Release readiness](docs/releases/STATUS.md) lists the required live demonstrations still outstanding.
 
-The [completion plan](docs/completion-plan.md) gives verifiable criteria for the portable testing handoff and full V1 acceptance. The [Codex battle-testing runbook](docs/battle-testing.md) defines what other machines should test and report.
+The [Codex handoff](HANDOFF.md) and supplied candidate manifest identify what to test. The [completion plan](docs/completion-plan.md) gives verifiable criteria for the portable testing handoff and full V1 acceptance. The [Codex battle-testing runbook](docs/battle-testing.md) defines what other machines should test and report.
 
 Try the [three examples](examples/README.md): a tiny SVG sculpture, the exact Cagematch hand benchmark, and OpenPop. The hand and starter templates use the same contribution flow without game or VR requirements. [Cross-project validation](docs/examples.md) distinguishes configuration tests from the real demonstrations still required.
 
@@ -30,3 +30,5 @@ npm run test:integration
 Portable tests make no model requests or public writes. Real Linux worker canaries run separately with `node scripts/run-tests.mjs worker` on the [documented execution host](docs/worker.md). `npm run test:acceptance -- --help` explains the read-only live-evidence audit; it cannot certify the product from fixtures.
 
 `npm run release:build -- --out releases` creates the offline ZIP and SHA-256. It includes three reviewed verification/measurement JSON records, not private native traces, build logs, credentials, or synthetic fixture programs. Local paths in verification metadata identify retained developer evidence; they are not public downloads. The GitHub release workflow prepares artifacts and optionally a development draft. Publication remains a separate action.
+
+[Local verification](docs/releases/local-verification.json) records the newer hand format and transfer controls. [Third-party notices](THIRD_PARTY_NOTICES.md) inventory bundled dependencies and publisher-supplied OpenPop material. The manifest records the project's license and publication status separately.

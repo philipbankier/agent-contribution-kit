@@ -23,11 +23,13 @@ For someone comfortable with commands, the flow is `doctor`, `start`, `status`, 
 For `doctor` and `start`, `--project` accepts a public repository URL or a local project directory. These examples use a reviewed local checkout:
 
 ```sh
-contribute doctor --project ./project --task TASK_ID@REVISION --agent codex
-contribute start --project ./project --task TASK_ID@REVISION --agent codex --model MODEL_ID
+contribute doctor --project ./project --task TASK_ID@REVISION --agent codex --model MODEL_ID --included-plan --acknowledge-setup
+contribute start --project ./project --task TASK_ID@REVISION --agent codex --model MODEL_ID --included-plan --acknowledge-setup
 ```
 
 The first `start` displays a preview; after you review it, the helper repeats it with `--confirm-run`. `--prepare-only` sets up the workspace without inference. Claude Code uses `--agent claude-code`; Antigravity CLI uses `--agent antigravity-cli`. Readiness still determines which exact installed version/condition is supported.
+
+Only use `--included-plan` when you are using your own eligible included-plan access, and `--acknowledge-setup` after completing the task's displayed human prerequisites. These flags record declarations; they do not create access or prove that a functional tool/device check passed. Quote paths containing spaces, for example `--project "/absolute/my contribution project"`.
 
 For OpenPop, `prepare-openpop --cache ./verified-downloads --out ./baseline` verifies and extracts the pinned input archives. `doctor` and `start` then receive `--openpop-baseline ./baseline`. This preparation does not run a model or certify the game build. See `docs/openpop.md` for the actual tested prerequisites and preparation limits.
 

@@ -20,6 +20,12 @@ Resolve the reviewed build/content condition, target/reference character, asset 
 
 Use the offline randomized player packet before viewing provenance. Disclose prior knowledge of model identity and any identity visible inside the unmodified APK. A known identity makes that reviewer unblinded. Keep the private mapping separate; do not redact the APK into a different trial.
 
+## Hand benchmark and video reviewer
+
+Use the exact reviewed required-video hand revision and its published live-upstream condition. Verify Blender save/render/GLB and video controls before the long run, and confirm that the scored client has authorized reference-generation access. Preserve upstream commit/tree observations before studying the method and again at delivery, working-tree changes, exact tool/reference provenance and the original outputs. A final checkout observation cannot replace missing initial evidence.
+
+An honestly failed whole attempt is valuable and can satisfy the execution-evidence requirement with its permitted absence reasons. It cannot claim a video was delivered when one is missing. For a scored video, review the exact accepted MP4, retain real probe/decode logs and a playback review through the end, and record whether each of the seven demonstrations shows success or failure. A separately produced functional delivery control must be labeled as a control, with no claim that it depicts the scored hand. Use the schema-version 2 audit and H1 instructions in [the evidence guide](EVIDENCE.md); a filename, MIME type or invented playback assertion is insufficient.
+
 ## Evidence handoff
 
 Retain dated participant attestations and command/playtest logs, with exact run, task, receipt, artifact and source commit identities. Redact secrets before the evidence review. The auditor verifies local file hashes and read-only canonical bindings; it cannot verify that a person actually performed a playtest from a checked box. The final independent reviewer must inspect the underlying observations. Record any unfinished or failed step plainly; no required step is silently skipped.

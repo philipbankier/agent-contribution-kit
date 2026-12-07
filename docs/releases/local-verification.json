@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "recorded_on": "2026-12-07",
+  "scope": "local development controls; not public or independent acceptance",
+  "release_certified": false,
+  "platform": "linux",
+  "arch": "x64",
+  "candidate_binding": "The enclosing release manifest binds this record and exact source snapshot. Controls were run during development; their original run IDs and bytes remain unchanged.",
+  "hand": {
+    "kind": "hand-functional-readiness",
+    "status": "pass",
+    "tools": [
+      {
+        "id": "blender",
+        "version": "5.3.0"
+      },
+      {
+        "id": "ffmpeg",
+        "version": "N-119550-gfe97bf8752"
+      },
+      {
+        "id": "ffprobe",
+        "version": "N-119550-gfe97bf8752"
+      }
+    ],
+    "checks": [
+      {
+        "detail": "Bounded version response observed.",
+        "id": "blender-version",
+        "status": "pass"
+      },
+      {
+        "detail": "Bounded version response observed.",
+        "id": "ffmpeg-version",
+        "status": "pass"
+      },
+      {
+        "detail": "Bounded version response observed.",
+        "id": "ffprobe-version",
+        "status": "pass"
+      },
+      {
+        "detail": "Blender saved/reopened its scene, rendered 128\u00d7128 PNG and exported/reopened a GLB with mesh geometry.",
+        "id": "save-render-export-reopen",
+        "status": "pass"
+      },
+      {
+        "detail": "Local PNG encoded as a one-second MP4 control.",
+        "id": "encode-mp4",
+        "status": "pass"
+      },
+      {
+        "detail": "ffprobe decoded/counts the expected video stream, dimensions, duration and frames.",
+        "id": "probe-mp4",
+        "status": "pass"
+      }
+    ],
+    "outputs": [
+      {
+        "path": "control.py",
+        "sha256": "039cb282805564605441e3f73ebe7dcb51280036438d77a659b6f517faef5473",
+        "size_bytes": 2257
+      },
+      {
+        "path": "control.blend",
+        "sha256": "ee1617fb437e10141a2aa8afb73ff6749a13eb22b7c566357c8edcdf4a3c502d",
+        "size_bytes": 533729
+      },
+      {
+        "path": "control.png",
+        "sha256": "fb0eda8c0d1a23cc8c3633b14035c1bf8fad1b2cb14d324d61a97f4edffd0b76",
+        "size_bytes": 9673
+      },
+      {
+        "path": "control.glb",
+        "sha256": "574c04a53976892fc78f83ced581444f348947979f9dea7b71c894f528e84a54",
+        "size_bytes": 1976
+      },
+      {
+        "path": "blender-control.json",
+        "sha256": "fd838c44eed29101d16708c53f68f386361da0096585d7ddb49b7aa58da05e8c",
+        "size_bytes": 212
+      },
+      {
+        "path": "control.mp4",
+        "sha256": "13ac40cd411993c42df41f20035d14ee3b127d3e9edd15016b1defc0ad23e366",
+        "size_bytes": 1762
+      }
+    ],
+    "original_report_sha256": "eacfc85d23c1001a1240797d558137ea8c1cc05d4e4f39dd5031cb819237d06a",
+    "reference_tool_case": "codex-native-image-readiness",
+    "source_control": {
+      "upstream_commit": "d7b9bbdba880cad7ea654f561956b08ac1252d23",
+      "upstream_tree": "d435ecbdb87dcb2c49df0f52345af56609d39036",
+      "initial_sha256": "54ee2ebaa26f6918fd33ad34b428fb83fe8044f80a1b285b114de03777459fc9",
+      "final_sha256": "dc39e8ad3490b516b684fe3f6c879c5c6820d8fa069bf7244036f2250c1ae37c",
+      "matching_status": "consistent-observations",
+      "changed_checkout_expected_exit": 3,
+      "final_only_expected_exit": 3,
+      "before_method_study_proven": false,
+      "identical_inputs_proven": false,
+      "scored_trial": false
+    },
+    "limitations": [
+      "Authored CPU control only; not a scored hand, GPU performance test or anatomy check.",
+      "Reference generation must be separately verified in the scored client under its authorized access.",
+      "Local editable report and tool outputs are not provider attestation.",
+      "Tools are trusted local executables; this helper is not a sandbox for candidate scripts.",
+      "This control generated a cube, not an anatomical hand. No seven-task success or human playback attestation.",
+      "The upstream observations used a separate research clone, not a scored workspace."
+    ]
+  },
+  "worker": {
+    "command": "node scripts/run-tests.mjs worker",
+    "result": "pass",
+    "tests_passed": 21,
+    "tests_skipped": 0,
+    "log_sha256": "044d5343d918803805e6fda03ddc3d95a22958f3756ba249fbbbeabd2d1c2993"
+  },
+  "large_transfer": {
+    "command": "node dist/tests/artifacts/large-transfer.js",
+    "result": "pass",
+    "bytes": 4311744512,
+    "parts": 17,
+    "sha256": "7691461df77fdcc52c4708769361dcf1d1b729db139ac2de3c91c188fab63f51",
+    "archive_bytes": 4311810659,
+    "peak_rss_bytes": 104124416,
+    "rss_growth_bytes": 44433408,
+    "log_sha256": "1e4dfe5567ef7d3aeb404638ed081f2e8e4b29c9020d4aa000009dd5815e5586",
+    "remote_upload_tested": false
+  },
+  "native_evidence_index": "../../fixtures/clients/live-verification.json",
+  "private_evidence_access": "Ask the test operator for reviewed, hash-matching evidence identified by the run IDs or hashes. Raw private traces and account directories are not part of this archive.",
+  "outstanding": [
+    "Public kit and separate-account contribution pilot",
+    "Actual scored hand trial and source timing",
+    "Creator-approved OpenPop APK content condition and character target",
+    "Kit license selection",
+    "External Claude and other-machine runs",
+    "Independent creator and nontechnical donor",
+    "Exact-APK Quest/two-player review and preferred skin adoption"
+  ]
+}

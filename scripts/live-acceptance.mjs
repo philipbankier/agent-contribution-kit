@@ -10,7 +10,7 @@ let compiled;
 try {
   const { values } = parseArgs({ options: { help: { type: 'boolean' }, manifest: { type: 'string' }, 'evidence-directory': { type: 'string' }, 'implementation-commit': { type: 'string' }, 'verify-github': { type: 'boolean' } } });
   if (values.help) {
-    process.stdout.write('Usage: node scripts/live-acceptance.mjs --manifest FILE --implementation-commit SHA [--evidence-directory DIR] [--verify-github]\n\nReads reviewed local evidence. --verify-github additionally reads current receipts and anonymously downloads selected canonical artifacts within the manifest byte ceiling. Never starts inference or publishes. Exit 0 means complete for independent review; it never certifies the product.\n');
+    process.stdout.write('Usage: node scripts/live-acceptance.mjs --manifest FILE --implementation-commit SHA [--evidence-directory DIR] [--verify-github]\n\nReads reviewed schema-v2 evidence for D1-D10 and H1 hand/video delivery. --verify-github additionally reads current receipts and anonymously downloads selected canonical artifacts within the manifest byte ceiling. Never starts inference or publishes. Exit 0 means complete for independent review; it never certifies the product.\n');
   } else if (!values.manifest || !/^[a-f0-9]{40}$/.test(values['implementation-commit'] ?? '')) {
     process.stdout.write(JSON.stringify({ ok: false, code: 'AUDIT_ARGUMENTS_REQUIRED', message: 'Provide a reviewed manifest and its exact implementation commit.', next_action: 'Run npm run test:acceptance -- --help.' }) + '\n'); process.exitCode = 2;
   } else {

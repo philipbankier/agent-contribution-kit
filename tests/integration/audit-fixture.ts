@@ -1,0 +1,14 @@
+/** Fabricated records only: no live runs, participant evidence or GitHub writes. */
+import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {sha256Bytes} from '../../src/contracts/index.js';
+import {REQUIRED_OBSERVATIONS,type LiveEvidenceManifest} from '../acceptance/live/audit.js';
+import {AcceptedFixture} from '../site/accepted-fixture.js';
+export async function fixture(t:{after(fn:()=>Promise<void>):void}){
+ const directory=await mkdtemp(join(tmpdir(),'audit-contract-test-'));t.after(()=>rm(directory,{recursive:true,force:true}));const bytes=Buffer.from('Fabricated test evidence. This is not a real participant attestation.\n');await writeFile(join(directory,'observation.txt'),bytes);
+ const client=new AcceptedFixture();client.run.submission.outcome={status:'failed',terminal_reason:client.run.submission.segments.at(-1)!.termination_reason,missing_deliverables:[{role:'output',reason:'failed'}],observed_violations:[]};client.rebind();
+ const criteria=Object.fromEntries(Object.entries(REQUIRED_OBSERVATIONS).map(([id,checks])=>[id,{runs:['trial'],observations:Object.fromEntries(checks.map(name=>[name,{evidence:['observation'],reviewed_by:'creator'}]))}])) as LiveEvidenceManifest['criteria'];
+ const manifest:LiveEvidenceManifest={schema_version:2,hand_video:null,implementation_commit:'1234567890abcdef1234567890abcdef12345678',review:{reviewed_by:'creator',reviewed_at:'2026-12-05T12:00:00.000Z',evidence:'observation'},files:[{id:'observation',path:'observation.txt',sha256:sha256Bytes(bytes),size_bytes:bytes.length,source:'live',description:'Fictional assertion used only to exercise audit binding behavior.'}],participants:[{id:'creator',github_login:'creator',own_accounts:true,independent_creator:true,nontechnical:false,attestation_file:'observation'},{id:'donor',github_login:'donor',own_accounts:true,independent_creator:false,nontechnical:true,attestation_file:'observation'}],runs:[{id:'trial',repository:client.canonical.full_name,run_id:client.run.submission.run_id,receipt_id:client.run.receipt.id,submission_sha256:client.run.receipt.submission_sha256,task_sha256:client.run.receipt.task_definition_sha256,evaluation_file:null,artifact_checks:client.run.submission.artifacts.map(a=>({artifact_id:a.id,sha256:a.sha256}))}],criteria,human_sessions:[{participant:'creator',kind:'creator_setup',run:'trial',rescue_count:0,time_to_first_work_seconds:60,upload_retries:1,review_minutes:5,confusing_steps:[],evidence:'observation'},{participant:'donor',kind:'benchmark',run:'trial',rescue_count:0,time_to_first_work_seconds:90,upload_retries:0,review_minutes:2,confusing_steps:[],evidence:'observation'}],clients:[],max_download_bytes:1024**2};
+ return{directory,bytes,manifest,client,options:{evidenceDirectory:directory,client,now:()=>new Date('2026-12-05T14:00:00.000Z')}};
+}

@@ -11,7 +11,8 @@ test('two offline release builds reproduce exact ZIP bytes and run from their bu
  // Freeze inputs once: concurrent development must not masquerade as nondeterministic ZIP output.
  const source=join(root,'source');await mkdir(source);
  const verificationFiles=['fixtures/clients/live-verification.json','fixtures/profiles/native-verification.json','fixtures/profiles/original-character-measurements.json'];
- for(const path of ['dist/src','schemas','templates','profiles','skills','examples','docs','README.md','package.json','package-lock.json','scripts/release.mjs',...verificationFiles])await cp(path,join(source,path),{recursive:true});
+ for(const path of ['dist/src','schemas','templates','profiles','skills','examples','docs','README.md','HANDOFF.md','THIRD_PARTY_NOTICES.md','package.json','package-lock.json','scripts/release.mjs',...verificationFiles])await cp(path,join(source,path),{recursive:true});
+ try { await cp('LICENSE',join(source,'LICENSE')); } catch(error) { if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error; }
  const inventory=spawnSync(process.platform==='win32'?'npm.cmd':'npm',['ls','--omit=dev','--all','--parseable'],{encoding:'utf8',shell:process.platform==='win32'});assert.equal(inventory.status,0,inventory.stderr);
  for(const dependency of inventory.stdout.trim().split(/\r?\n/).slice(1)){const path=relative(resolve('.'),dependency);assert.ok(path.startsWith('node_modules'));await cp(dependency,join(source,path),{recursive:true});}
  const manifest=JSON.parse(await readFile(join(source,'package.json'),'utf8')),name=`agent-contribution-kit-${manifest.version}.zip`;

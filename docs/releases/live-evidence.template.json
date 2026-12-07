@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "implementation_commit": null,
   "review": {
     "reviewed_by": "",
@@ -47,6 +47,10 @@
           "reviewed_by": ""
         },
         "public_result": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "hand_source_tool_reference_provenance": {
           "evidence": [],
           "reviewed_by": ""
         }
@@ -227,9 +231,23 @@
           "reviewed_by": ""
         }
       }
+    },
+    "H1": {
+      "runs": [],
+      "observations": {
+        "video_format_and_playback_review": {
+          "evidence": [],
+          "reviewed_by": ""
+        },
+        "scored_hand_or_delivery_control_labeled": {
+          "evidence": [],
+          "reviewed_by": ""
+        }
+      }
     }
   },
   "human_sessions": [],
   "clients": [],
-  "max_download_bytes": 0
+  "max_download_bytes": 0,
+  "hand_video": null
 }
