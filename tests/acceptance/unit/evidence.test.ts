@@ -13,8 +13,8 @@ const verify=(f:Awaited<ReturnType<typeof trialFixture>>)=>verifyNativeEvidence(
 test('genuine native-shaped completed failure is eligible without a requested deliverable',async t=>{const f=await fixture(t);const verdict=await verify(f);assert.deepEqual(verdict.gaps,[]);assert.deepEqual(verdict.ineligible,[]);assert.equal(verdict.checks[0]!.status,'pass');assert.deepEqual(validateConditions(f.submission,f.task).ineligible,[]);assert(!f.submission.artifacts.some(a=>a.role==='output'));});
 test('historical and current adapter versions retain independent evidence checks; unknown versions fail',async t=>{
  const f=await fixture(t);
- for(const version of ['1.0.0','1.1.0']){f.submission.harness.adapter_version=version;assert.deepEqual(validateConditions(f.submission,f.task).ineligible,[]);assert.deepEqual((await verify(f)).gaps,[]);}
- for(const version of ['1.0.1','1.1.1','2.0.0','latest']){f.submission.harness.adapter_version=version;assert(validateConditions(f.submission,f.task).ineligible.some(reason=>reason.includes('adapter version')));}
+ for(const version of ['1.0.0','1.1.0','1.2.0']){f.submission.harness.adapter_version=version;assert.deepEqual(validateConditions(f.submission,f.task).ineligible,[]);assert.deepEqual((await verify(f)).gaps,[]);}
+ for(const version of ['1.0.1','1.1.1','1.2.1','2.0.0','latest']){f.submission.harness.adapter_version=version;assert(validateConditions(f.submission,f.task).ineligible.some(reason=>reason.includes('adapter version')));}
  const incomplete=await fixture(t,{hiddenGap:true});incomplete.submission.harness.adapter_version='1.0.0';assert((await verify(incomplete)).gaps.some(reason=>reason.includes('additional native coverage loss')));
 });
 test('the same poor result with missing terminal, wrong seed or model is not admitted',async t=>{for(const options of [{terminal:false},{seed:'different seed'},{model:'different-model'}]){const f=await fixture(t,options),verdict=await verify(f);assert(verdict.gaps.length+verdict.ineligible.length>0,JSON.stringify(options));}});
