@@ -105,6 +105,14 @@ export async function verifyRecordedBoundaries(options: EvidenceOptions, records
     const onlyRootAbsence = historical.gaps.length > 0 && historical.gaps.every(gap => gap.required && gap.session_id === historical.root_session_id && gap.source_id === null && ['session-not-settled', 'native-terminal-not-observed', 'terminal-not-observed'].includes(gap.code));
     const resolvedResume = Array.isArray(merged.extensions?.resumed_root_terminals) && merged.extensions.resumed_root_terminals.some(raw => object(raw)?.earlier_segment_id === id);
     const resolvedLimit = limit.proved && id === submission.segments.at(-1)!.id;
-    if (!onlyRootAbsence || !resolvedResume && !resolvedLimit) missing(`The recorder explicitly reports incomplete native collection in ${id}.`);
+    // A separate natural profile reconciles only the exact recorder-bound
+    // historical parser findings. It cannot settle an absent terminal or retain
+    // any independently rederived required gap. Ordinary collections still use
+    // the existing resume/elapsed-limit rules.
+    const resolvedNatural = derived?.natural_completion === true && derived.segment_id === id &&
+      !historical.gaps.some(gap => gap.required) && historical.observations.terminal !== null &&
+      historical.sessions.length === 1 && historical.sessions[0]!.id === historical.root_session_id && historical.sessions[0]!.terminal_observed &&
+      submission.segments.find(segment => segment.id === id)?.termination_reason === 'completed';
+    if (!resolvedNatural && (!onlyRootAbsence || !resolvedResume && !resolvedLimit)) missing(`The recorder explicitly reports incomplete native collection in ${id}.`);
   }
 }

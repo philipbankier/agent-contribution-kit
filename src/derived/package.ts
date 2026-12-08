@@ -27,7 +27,7 @@ export async function packageDerivedEvidence(options: { analysisDirectory: strin
   const view = await readDerivedEvidenceView(options.analysisDirectory), details = options.metadata ?? { rebuild: null }; metadata(details);
   if (!options.reviewed) derivedFailure('review is required before packaging');
   const sourceRun = await getRun(view.source_run_directory);
-  const project = options.project ?? parseRecord('project', await readBounded(await resolveWithin(sourceRun.project_directory, 'project.json'), 1024 * 1024)); assertRecord('project', project);
+  const project = options.project ?? view.project_selection.project; assertRecord('project', project);
   const taskPath = `tasks/${view.task.id}/${view.task.revision}/task.json`;
   if (!project.tasks.includes(taskPath)) derivedFailure('destination project does not register this exact task revision');
   const directory = await newExternalDirectory(options.outputDirectory, [view.source_run_directory, sourceRun.workspace, view.analysis_directory]);

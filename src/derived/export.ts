@@ -34,7 +34,7 @@ export async function exportDerivedEvidence(options: { analysisDirectory: string
           if (line.kind !== 'record') derivedFailure('a raw record cannot be inspected losslessly');
           value = line.value;
           if (report.pairs.some(p => [p.started, p.completed].some(r => r.source_id === originalId && r.record_ordinal === line.ordinal))) {
-            const decoded = decodeCodex164WebRecord(line.raw!, '0.164.0', view.limits.ndjson_line_bytes);
+            const decoded = decodeCodex164WebRecord(line.raw!, '0.164.0', view.limits.ndjson_line_bytes, report.interpretation);
             if (evidenceNeedsPrivacyChange(decoded.id_occurrences.map(id => id.value), secrets)) derivedFailure('duplicate ID witness needs privacy modification');
           }
         }

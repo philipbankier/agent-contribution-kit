@@ -10,7 +10,7 @@ import type { CollectRequest, EvidenceInventory, EvidenceSource, ProbeOptions } 
 import { readBounded, resolveWithin } from '../shared/io.js';
 import { clientHome, object, string } from './probe.js';
 import { nativeFact } from './native.js';
-import { corroborateCodexWeb, readCodexWebSource } from './codex-web.js';
+import { CODEX_WEB_INTERPRETATION, type CodexWebInterpretation, corroborateCodexWeb, readCodexWebSource } from './codex-web.js';
 
 function safeId(value: string): boolean { return /^[a-zA-Z0-9_./:-]{1,256}$/.test(value) && !value.includes('..'); }
 function timestamp(value: string | null): string | null { return value && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null; }
@@ -326,8 +326,8 @@ export async function collectEvidence(client: ClientId, request: CollectRequest,
 /** Separate derived inventory; never writes or mutates the captured inventory.
  * Only a wholly reparsed stream can resolve its original invalid_json finding.
  */
-export async function interpretCapturedCodexInventory(inventory: EvidenceInventory, limits: { maxLineBytes?: number; maxTotalBytes?: number } = {}): Promise<EvidenceInventory> {
-  const result = structuredClone(inventory), report = await corroborateCodexWeb(result.sources, result.rootSessionId, result.clientVersion, limits);
+export async function interpretCapturedCodexInventory(inventory: EvidenceInventory, limits: { maxLineBytes?: number; maxTotalBytes?: number } = {}, interpretation: CodexWebInterpretation = CODEX_WEB_INTERPRETATION): Promise<EvidenceInventory> {
+  const result = structuredClone(inventory), report = await corroborateCodexWeb(result.sources, result.rootSessionId, result.clientVersion, limits, interpretation);
   for (const source of result.sources) {
     if (!report.pairs.some(pair => pair.started.source_id === source.id)) continue;
     let complete = true;
@@ -338,11 +338,11 @@ export async function interpretCapturedCodexInventory(inventory: EvidenceInvento
   }
   return result;
 }
-export async function normalizeEvidence(client: ClientId, inventory: EvidenceInventory): Promise<NormalizedEvidenceV1> {
+export async function normalizeEvidence(client: ClientId, inventory: EvidenceInventory, interpretation: CodexWebInterpretation = CODEX_WEB_INTERPRETATION): Promise<NormalizedEvidenceV1> {
   const output: NormalizedEvidenceV1 = { schema_version: 1, run_id: inventory.runId, root_session_id: inventory.rootSessionId, sessions: structuredClone(inventory.sessions), sources: [], events: [], gaps: [...inventory.gaps], observations: { model: [], effort: [], seed: null, response: null, terminal: null } };
   const normalizedAt = new Date().toISOString(), aliases = new Map<string, string>();
   let rootPrompt: string | null = null, nativeSeedObserved = false;
-  const compatibility = client === 'codex' ? await corroborateCodexWeb(inventory.sources, inventory.rootSessionId, inventory.clientVersion) : null;
+  const compatibility = client === 'codex' ? await corroborateCodexWeb(inventory.sources, inventory.rootSessionId, inventory.clientVersion, {}, interpretation) : null;
   // The full lossless report can exceed the metadata ceiling. Keep it as a
   // separately reproducible diagnostic; this fixed-size index is never proof.
   if (compatibility?.pairs.length) output.extensions = { codex_web_compatibility: { interpretation: compatibility.interpretation, report_sha256: recordDigest(compatibility), pair_count: compatibility.pairs.length } };

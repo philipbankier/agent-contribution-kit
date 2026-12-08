@@ -169,18 +169,20 @@ test('submission validates package location before creating any lock or making p
 });
 
 
-test('real synthetic process naturally completes supported web evidence through ordinary seal/export/package/admission', async t => {
+test('real synthetic adapter 1.2 process naturally completes array and scalar web evidence through ordinary seal/export/package/admission', async t => {
+  for (const scalar of [false, true]) {
   const dir = await temp(t), home = join(dir, 'home'), projectDirectory = join(dir, 'project'), taskDirectory = join(projectDirectory, 'task'); await mkdir(taskDirectory, { recursive: true });
   const definition = task();
   assert(process.platform === 'linux' || process.platform === 'darwin' || process.platform === 'win32'); assert(process.arch === 'x64' || process.arch === 'arm64');
   definition.prerequisites.platforms = [{ os: process.platform, arch: process.arch }];
   await writeFile(join(taskDirectory, 'seed.txt'), SEED); await writeFile(join(taskDirectory, 'task.json'), canonicalJson(definition)); await writeFile(join(projectDirectory, 'project.json'), canonicalJson(project()));
   class SyntheticNative extends NativeClientAdapter {
-    override async probe() { return { ...await new FakeClient().probe(), adapter_version: '1.1.0' }; }
+    override async probe() { return { ...await new FakeClient().probe(), adapter_version: '1.2.0' }; }
     // Fixed local Node script only. This readiness seam never calls an installed agent.
     override async assertLaunchReady() {}
     override async prepare(request: PrepareRequest): Promise<LaunchSpec> {
       const bodies = webBodies(SEED, true), native = join(home, '.codex', 'sessions'), hookDirectory = join(request.runDirectory, 'private/hooks', request.segmentId);
+      if (scalar) { bodies.stream = bodies.stream!.replace('"queries":["café"]', '"query":"café"'); bodies.transcript = bodies.transcript!.replace('"queries":["café"],"query":null', '"query":"café","queries":null'); }
       await mkdir(native, { recursive: true }); await mkdir(hookDirectory, { recursive: true });
       const transcript = join(native, `rollout-${ROOT}.jsonl`); await writeFile(transcript, bodies.transcript!);
       const hooks = bodies.hooks!.trimEnd().split('\n').map(s => JSON.parse(s)); hooks[0].payload.transcript_path = transcript;
@@ -199,6 +201,7 @@ test('real synthetic process naturally completes supported web evidence through 
   await sealRun({ runDirectory: ended.run_directory, artifactPaths: [] });
   await packageRun({ runDirectory: ended.run_directory, outputDirectory: join(dir, 'ordinary-natural'), reviewed: true });
   const verdict = await validateLocalPackage(await readLocalPackage(join(dir, 'ordinary-natural')), 'donor'); assert.deepEqual(verdict.gaps, []); assert.deepEqual(verdict.ineligible, []); assert.equal(verdict.evidence!.extensions?.recorder_limit, undefined);
+  }
 });
 
 
