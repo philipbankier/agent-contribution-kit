@@ -2,7 +2,7 @@
 
 Publish a task, let supporters run it with their own agent subscription, and collect evidence-backed benchmark records or reviewed improvements.
 
-Implementation is in progress. This checkout is not a certified V1 release. No client, OpenPop build, public custody, or human usability certification is implied by passing fixture tests.
+This is a development kit for independent testing. The release manifest identifies the exact tested candidate and remaining live checks. Passing local or CI tests does not certify public custody, hardware playability or human usability.
 
 Creators publish a versioned seed and its requirements. A contributor pastes the joining prompt into their agent, runs one whole attempt, reviews the evidence, and submits one PR. Acceptance checks faithful execution and preserved files. Quality, playability and source adoption are separate decisions, so an honestly recorded poor result remains useful.
 

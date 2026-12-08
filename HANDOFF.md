@@ -8,6 +8,8 @@ Give Codex this instruction:
 
 > Read HANDOFF.md, the supplied release-manifest.json, docs/completion-plan.md and docs/battle-testing.md. Verify the delivered archive before making changes. Test this exact candidate on this machine and preserve its first failures. Use my own accounts and the concrete task, execution limits and public destination I authorize. Complete local checks immediately; continue independent work when another check lacks an input. Return report.json, ISSUES.md and reviewed evidence with hashes. Fixes must be separate changes with a new candidate identity. Do not claim other clients, platforms or human workflows passed because this machine passed.
 
+The creator deferred the other-machine/account pilot until this handoff. Start the applicable tests with the supplied candidate and record the open criteria honestly. The existing public starter project remains pinned to dev.3; follow its exact donor handoff for that historical pilot. Use the new candidate and its own archive pin when configuring a new creator project. A dev.3 pilot run does not verify dev.4.
+
 Use Node 22.19 or a newer supported LTS. Git, GitHub CLI and the chosen signed-in native client are external prerequisites; the kit does not include account credentials. Specialized tools are needed only for tasks that declare them. See [compatibility](docs/compatibility.md).
 
 ## Extracted ZIP

@@ -1,6 +1,6 @@
 # Codex battle-testing runbook
 
-Use this after completion-plan milestone A supplies the exact candidate and completed handoff manifest. This is the planned independent test procedure, not a record of successful other-machine use.
+Use this with the exact candidate and its completed handoff manifest. The creator has deferred the other-machine/account test until the work here is handed off, so the manifest may truthfully leave public and participant criteria open. Run the applicable tests to collect that missing evidence; do not wait for those same criteria to pass first. This is the independent test procedure, not a record of successful other-machine use.
 
 ## Startup prompt to give Codex
 

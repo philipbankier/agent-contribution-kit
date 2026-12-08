@@ -154,3 +154,7 @@ The destinations and MIT license are approved. Complete these concrete review it
 5. Expected pilot evidence and remaining milestone A/B requirements. Public release text says development prerelease/uncertified; no claim of full V1, all-client certification, playable OpenPop or independent usability.
 
 Complete the approved scope without repeated requests for the same authorized action. Do not silently expand it to domain assets, paid capacity, additional inference or the separately budgeted large remote transfer.
+
+## Release pin boundary
+
+The existing dev.3 pilot is intentionally fixed to its reviewed pin: the creator checker requires candidate pin/checker bytes to match the trusted base. A maintenance PR cannot upgrade that pin. Keep its protection intact and use its exact dev.3 donor instructions. The separately packaged dev.4 candidate is for new creator projects and independent testing; initialize a new project with that candidate's measured archive pin. Do not describe a dev.3 pilot run as a dev.4 lifecycle test. No protection bypass or fabricated success is part of this release process.
