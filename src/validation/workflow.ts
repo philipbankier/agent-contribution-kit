@@ -1,5 +1,6 @@
 import { canonicalJson, parseRecord, sha256Bytes } from '../contracts/index.js';
 import type { CheckResult, ValidationReportV1 } from '../contracts/types.js';
+import { GitHubError } from '../github/errors.js';
 import { assertFreshContext } from '../github/trusted.js';
 import type { GitHubClient } from '../github/client.js';
 import type { TrustedContext } from '../github/types.js';
@@ -66,7 +67,14 @@ export async function validateSubmission(context: TrustedContext, client: GitHub
         checks.push(check('candidate-integrity', 'pass', 'Candidate bytes, target allowlist and published before-hashes match; runtime and quality remain separate checks.'));
       } catch (error) { checks.push(check('candidate-integrity', 'fail', error instanceof Error ? error.message : 'Candidate validation failed.')); }
     }
-  } catch (error) { gaps.push(`Artifact or evidence verification could not finish: ${error instanceof Error ? error.message : 'unknown verification failure'}`); checks.push(check('artifact-verification', 'inconclusive', gaps.at(-1)!)); }
+  } catch (error) {
+    if (error instanceof GitHubError && error.code === 'GITHUB_RATE_LIMIT') {
+      await removeValidationDirectory(directory);
+      throw error;
+    }
+    gaps.push(`Artifact or evidence verification could not finish: ${error instanceof Error ? error.message : 'unknown verification failure'}`);
+    checks.push(check('artifact-verification', 'inconclusive', gaps.at(-1)!));
+  }
   try {
     if (!options.merged) await assertFreshContext(client, context);
     return { ...definitions, submission, directory, artifacts, baselines, evidence, report: report(context, definitions.rules_sha256, checks, gaps, ineligible) };

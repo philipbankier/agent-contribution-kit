@@ -2,6 +2,8 @@
 
 These helpers support the hand benchmark's preparation and evidence review. They do not run its seed, clone upstream code, generate creative references, consume model allowance or publish anything. They do not change either hand task revision.
 
+Both published hand revisions require Linux x64 and 20 GiB free. The local Blender and video controls also run on other supported desktops. For the video revision, run the media control before spending model time. For a short onboarding trial on macOS, select `impossible-sculpture@desktop-v2` instead.
+
 ## Functional readiness
 
 After building the source checkout, run the CLI with your installed tool paths:

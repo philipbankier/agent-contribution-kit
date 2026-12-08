@@ -1,7 +1,7 @@
 {
   "description": "Whole attempts at the supplied non-game human-hand benchmark. Local template; no live run is claimed.",
   "id": "hand-benchmark",
-  "kit_version": "0.1.0-dev.4",
+  "kit_version": "0.1.0-dev.5",
   "limits": {
     "archive_entries": 100000,
     "artifact_count": 128,

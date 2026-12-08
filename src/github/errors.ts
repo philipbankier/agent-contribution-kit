@@ -1,7 +1,11 @@
 import { ContributeError } from '../shared/errors.js';
 export class GitHubError extends ContributeError {
  constructor(public readonly status:number,code='GITHUB_REQUEST_FAILED',public readonly retryAfterMs:number|null=null){
-  super(code,code==='GITHUB_RETRYABLE'?'GitHub is temporarily unavailable or rate limited.':status===401||status===403?'GitHub access is unavailable or insufficient.':status===404?'The requested GitHub object was not found.':'GitHub could not complete this operation.',code==='GITHUB_RETRYABLE'?5:status===401||status===403?4:status===409||status===422?7:5,'Check your GitHub sign-in or retry the existing operation; do not repeat model work.');
+  const limited = code === 'GITHUB_RATE_LIMIT';
+  const retryAt = limited && retryAfterMs !== null ? new Date(Date.now() + retryAfterMs).toISOString() : null;
+  const message = limited ? 'GitHub rate-limited this operation.' : code === 'GITHUB_RETRYABLE' ? 'GitHub is temporarily unavailable.' : status === 401 || status === 403 ? 'GitHub access is unavailable or insufficient.' : status === 404 ? 'The requested GitHub object was not found.' : 'GitHub could not complete this operation.';
+  const next = limited ? (retryAt ? `Retry the same command after ${retryAt}.` : 'Retry the same command after the GitHub rate limit resets.') : 'Check your GitHub sign-in or retry the existing operation; do not repeat model work.';
+  super(code, message, limited || code === 'GITHUB_RETRYABLE' ? 5 : status === 401 || status === 403 ? 4 : status === 409 || status === 422 ? 7 : 5, next, limited ? { status, retry_after_ms: retryAfterMs, retry_at: retryAt } : null);
  }
 }
 export function reject(code:string,message:string,exit:2|3|4|5|6|7|8=8):never{

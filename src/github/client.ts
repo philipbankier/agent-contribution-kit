@@ -12,7 +12,7 @@ export function parseRelease(value:unknown):Release{const o=object(value);return
 export function parsePullRequest(value:unknown):PullRequest{const o=object(value);const h=object(o.head),b=object(o.base);const state=str(o.state,10);if(state!=='open'&&state!=='closed')reject('GITHUB_RESPONSE','Pull request state is invalid.',5);
  return{number:num(o.number),state,merged:o.merged===undefined?false:bool(o.merged),merge_commit_sha:o.merge_commit_sha===null||o.merge_commit_sha===undefined?null:sha(o.merge_commit_sha),user:parseUser(o.user),head:{sha:sha(h.sha),ref:str(h.ref,255),repo:parseRepository(h.repo)},base:{sha:sha(b.sha),ref:str(b.ref,255),repo:parseRepository(b.repo)},changed_files:o.changed_files===undefined?0:num(o.changed_files,0)};
 }
-export function parseWorkflowRun(value:unknown):WorkflowRun{const o=object(value);return{id:num(o.id),run_attempt:num(o.run_attempt??1),workflow_id:num(o.workflow_id),event:str(o.event,64),status:str(o.status,64),conclusion:o.conclusion===null?null:str(o.conclusion,64),head_sha:sha(o.head_sha),repository_id:num(object(o.repository).id),head_repository_id:o.head_repository?num(object(o.head_repository).id):null,actor:parseUser(o.actor),triggering_actor:parseUser(o.triggering_actor??o.actor),pull_requests:array(o.pull_requests,100).map(x=>{const pr=object(x),head=object(pr.head),base=object(pr.base);return{number:num(pr.number),head_sha:sha(head.sha),head_repository_id:num(object(head.repo).id),base_repository_id:num(object(base.repo).id)};})};}
+export function parseWorkflowRun(value:unknown):WorkflowRun{const o=object(value);return{id:num(o.id),run_attempt:num(o.run_attempt??1),workflow_id:num(o.workflow_id),event:str(o.event,64),status:str(o.status,64),conclusion:o.conclusion===null?null:str(o.conclusion,64),head_sha:sha(o.head_sha),head_branch:o.head_branch==null?null:str(o.head_branch,255),repository_id:num(object(o.repository).id),head_repository_id:o.head_repository?num(object(o.head_repository).id):null,actor:parseUser(o.actor),triggering_actor:parseUser(o.triggering_actor??o.actor),pull_requests:array(o.pull_requests,100).map(x=>{const pr=object(x),head=object(pr.head),base=object(pr.base);return{number:num(pr.number),head_sha:sha(head.sha),head_repository_id:num(object(head.repo).id),base_repository_id:num(object(base.repo).id)};})};}
 function branchName(branch:string):string{if(!branch||branch.length>255||branch.includes('..')||branch.startsWith('/')||branch.endsWith('/')||branch.includes('@{')||/[\s~^:?*\[\\]/.test(branch)||branch.endsWith('.lock'))reject('INVALID_REF','The Git branch name is invalid.',2);return branch;}
 export class GitHubClient {
  constructor(public readonly api:GitHubApi){}
@@ -59,12 +59,27 @@ export class GitHubClient {
  async releaseByTag(repo:string,tag:string):Promise<Release|null>{try{return parseRelease(await this.api.json('GET',`${route(repo)}/releases/tags/${encodeURIComponent(str(tag,255))}`));}catch(e){if(e instanceof GitHubError&&e.status===404)return null;throw e;}}
  async listAssets(repo:string,releaseId:number,anonymous=false):Promise<ReleaseAsset[]>{const result:ReleaseAsset[]=[];for(let page=1;page<=11;page++){const batch=array(await this.api.json('GET',`${route(repo)}/releases/${num(releaseId)}/assets?per_page=100&page=${page}`,undefined,{anonymous}),100).map(parseAsset);result.push(...batch);if(result.length>1000)reject('ASSET_LIMIT','The release contains too many assets.');if(batch.length<100)return result;}reject('ASSET_LIMIT','The release asset inventory is incomplete.');}
  async createRelease(repo:string,tag:string,body:string):Promise<Release>{return parseRelease(await this.api.json('POST',`${route(repo)}/releases`,{tag_name:str(tag,255),name:str(tag,255),body:str(body,65536),draft:true,prerelease:false}));}
- async publishRelease(repo:string,id:number):Promise<Release>{return parseRelease(await this.api.json('PATCH',`${route(repo)}/releases/${num(id)}`,{draft:false}));}
+ async publishRelease(repo:string,id:number,expectedTag?:string):Promise<Release>{
+  if(expectedTag===undefined){
+   const current=await this.release(repo,id);
+   if(current.id!==id)reject('RELEASE_PUBLICATION','The release ID changed before publication.',7);
+   expectedTag=current.tag_name;
+  }
+  const tag = str(expectedTag,255);
+  const release = parseRelease(await this.api.json('PATCH',`${route(repo)}/releases/${num(id)}`,{tag_name:tag,draft:false}));
+  if(release.id!==id || release.tag_name!==tag || release.draft || !release.published_at)
+   reject('RELEASE_PUBLICATION','GitHub did not confirm publication under the reviewed release ID and tag.',7);
+  return release;
+ }
  async uploadAsset(repo:string,releaseId:number,name:string,file:FileDigest,mediaType='application/octet-stream'):Promise<ReleaseAsset>{if(name.includes('/')||name.includes('\\'))reject('INVALID_ASSET_NAME','Asset names must be basenames.');assertSafeRelativePath(name);return parseAsset(await this.api.upload(`${route(repo)}/releases/${num(releaseId)}/assets?name=${encodeURIComponent(name)}`,file,mediaType));}
  async deleteAsset(repo:string,assetId:number):Promise<void>{await this.api.json('DELETE',`${route(repo)}/releases/assets/${num(assetId)}`);}
  async asset(repo:string,assetId:number,anonymous=false):Promise<ReleaseAsset>{return parseAsset(await this.api.json('GET',`${route(repo)}/releases/assets/${num(assetId)}`,undefined,{anonymous}));}
  async downloadAsset(repo:string,assetId:number,destination:string,expected:{size_bytes:number;sha256:string},options:ApiOptions={}):Promise<FileDigest>{return this.api.download(`${route(repo)}/releases/assets/${num(assetId)}`,destination,expected,options);}
- async listPulls(repo:string,owner:string,branch:string,base:string):Promise<PullRequest[]>{const query=new URLSearchParams({state:'all',head:`${login(owner)}:${branchName(branch)}`,base:branchName(base),per_page:'100'});return array(await this.api.json('GET',`${route(repo)}/pulls?${query}`),100).map(parsePullRequest);}
+ async listPulls(repo:string,owner:string,branch:string,base:string,limit:2|100=100):Promise<PullRequest[]>{
+  // Include closed PRs so a notification cannot be rebound to a reused branch.
+  const query=new URLSearchParams({state:'all',head:`${login(owner)}:${branchName(branch)}`,base:branchName(base),per_page:String(limit)});
+  return array(await this.api.json('GET',`${route(repo)}/pulls?${query}`),limit).map(parsePullRequest);
+ }
  async createPull(repo:string,head:string,base:string,title:string,body:string):Promise<PullRequest>{return parsePullRequest(await this.api.json('POST',`${route(repo)}/pulls`,{head,base:branchName(base),title,body,draft:false}));}
  async raw(method:'GET'|'POST'|'PUT'|'PATCH'|'DELETE',path:string,body?:JsonValue):Promise<unknown>{return this.api.json(method,path,body);}
 }

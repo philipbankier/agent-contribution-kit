@@ -17,8 +17,10 @@ export async function saveProviderJournal(path:string,value:JsonValue):Promise<v
  try{await handle.writeFile(bytes);await handle.sync();await handle.close();try{const existing=await lstat(path);if(!existing.isFile()||existing.isSymbolicLink())reject('JOURNAL_PATH','Provider journals must be regular files.');}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e;}await rename(temp,path);}
  finally{await handle.close().catch(()=>undefined);await rm(temp,{force:true});}
 }
-export async function ensureFork(client:GitHubClient,canonical:Repository,options:{name?:string;pause?:(ms:number)=>Promise<void>}={}):Promise<Repository>{
- const user=await client.user();const name=options.name??canonical.name;if(!/^[a-z\d_.-]{1,100}$/i.test(name))reject('INVALID_REPOSITORY','The fork repository name is invalid.',2);
+export async function ensureFork(client:GitHubClient,canonical:Repository,options:{name?:string;expectedUserId?:number;pause?:(ms:number)=>Promise<void>}={}):Promise<Repository>{
+ const user=await client.user();
+ if(options.expectedUserId!==undefined && user.id!==options.expectedUserId)reject('CONTRIBUTOR_IDENTITY','The signed-in account differs from the reviewed donor.',7);
+ const name=options.name??canonical.name;if(!/^[a-z\d_.-]{1,100}$/i.test(name))reject('INVALID_REPOSITORY','The fork repository name is invalid.',2);
  const full=`${user.login}/${name}`;let existing:Repository|null=null;
  try{existing=await client.repository(full);}catch(e){if(!(e instanceof GitHubError&&e.status===404))throw e;}
  if(!existing){
@@ -32,10 +34,10 @@ export async function ensureFork(client:GitHubClient,canonical:Repository,option
  if(!existing)reject('FORK_PENDING','GitHub has not finished creating the fork; retry this operation.',5);
  if(existing.id===canonical.id||!existing.fork||existing.parent_id!==canonical.id||!sameLogin(existing.owner.login,user.login)||existing.private)reject('FORK_IDENTITY','The staging repository must be your public fork of this project.');return existing;
 }
-function packageIdentity(runId:string,artifacts:LocalArtifactInput[]):string{
+export function packageIdentity(runId:string,artifacts:LocalArtifactInput[]):string{
  return digest(canonicalJson({schema_version:1,run_id:runId,artifacts:artifacts.map(a=>({id:a.id,role:a.role,name:a.name,media_type:a.media_type,size_bytes:a.size_bytes,sha256:a.sha256,parts:a.parts.map(p=>({index:p.index,size_bytes:p.size_bytes,sha256:p.sha256}))}))}));
 }
-function remotePartName(id:string,index:number,sha256:string):string{return `${id}.part-${String(index).padStart(6,'0')}.${sha256}.bin`;}
+export function remotePartName(id:string,index:number,sha256:string):string{return `${id}.part-${String(index).padStart(6,'0')}.${sha256}.bin`;}
 interface StarterCleanup {asset:ReleaseAsset;expected:{size_bytes:number;sha256:string};requested_at:string;result:'delete_requested'|'delete_confirmed'}
 function cleanupHistory(value:unknown):StarterCleanup[]{
  if(value===undefined)return[];
@@ -107,8 +109,9 @@ export async function stageArtifacts(client:GitHubClient,options:{canonical:Repo
   indexAsset=await removeStarter(indexAsset,'artifact-index.json',indexDigest,result.flatMap(a=>a.parts));
   if(!indexAsset){if(!release.draft)reject('PUBLISHED_PACKAGE_INCOMPLETE','A published package is missing its index.',7);try{indexAsset=await client.uploadAsset(fork.full_name,release.id,'artifact-index.json',indexDigest,'application/json');}catch(error){const matches=(await client.listAssets(fork.full_name,release.id)).filter(a=>a.name==='artifact-index.json');if(matches.length!==1)throw error;indexAsset=matches[0]!;}}
   await verifyRemote(client,fork,indexAsset,indexDigest,temp);
-  if(release.draft)release=await client.publishRelease(fork.full_name,release.id);
-  release=await client.release(fork.full_name,release.id,true);if(release.draft||release.body!==marker)reject('PACKAGE_PUBLICATION','The staged package is not publicly readable.',5);
+  if(release.draft)release=await client.publishRelease(fork.full_name,release.id,tag);
+  const publishedId=release.id;
+  release=await client.release(fork.full_name,publishedId,true);if(release.id!==publishedId||release.draft||!release.published_at||release.tag_name!==tag||release.body!==marker)reject('PACKAGE_PUBLICATION','The staged package is not publicly readable.',5);
   const published=await client.listAssets(fork.full_name,release.id,true);if(published.length!==expectedNames.size||new Set(published.map(a=>a.name)).size!==published.length||published.some(a=>!expectedNames.has(a.name)))reject('ASSET_COLLISION','Published asset inventory differs from the package.');
   for(const artifact of result)for(const part of artifact.parts){const asset=published.find(a=>a.id===part.asset_id);if(!asset)reject('ASSET_IDENTITY','A staged asset disappeared during publication.');await verifyRemote(client,fork,asset,part,temp,true);}
   const publishedIndex=published.find(a=>a.id===indexAsset.id);if(!publishedIndex)reject('ASSET_IDENTITY','The published artifact index changed.');await verifyRemote(client,fork,publishedIndex,indexDigest,temp,true);
@@ -117,7 +120,7 @@ export async function stageArtifacts(client:GitHubClient,options:{canonical:Repo
  }finally{await rm(temp,{recursive:true,force:true});}
 }
 /** Small Git records only; editable source and binaries stay in staged release assets. */
-export async function submitRun(client:GitHubClient,options:{canonical:Repository;fork:Repository;submission:SubmissionV1;note?:string;journal_path?:string}):Promise<{pr:PullRequest;head_sha:string;reused:boolean}>{
+export async function submitRun(client:GitHubClient,options:{canonical:Repository;fork:Repository;submission:SubmissionV1;note?:string;reviewed_note?:boolean;journal_path?:string}):Promise<{pr:PullRequest;head_sha:string;reused:boolean}>{
  const user=await client.user();const canonical=await client.repository(options.canonical.id);const fork=await client.repository(options.fork.id);const runId=uuid(options.submission.run_id);
  if(fork.parent_id!==canonical.id||!fork.fork||fork.private||!sameLogin(fork.owner.login,user.login)||!sameLogin(options.submission.contributor,user.login))reject('CONTRIBUTOR_IDENTITY','Submission account, fork and contributor do not agree.');
  const base=await client.branchHead(canonical.full_name,canonical.default_branch);const project=(await import('../contracts/index.js')).parseRecord('project',await client.readFileAt(canonical.full_name,base,'project.json',1024*1024));assertRecord('submission',options.submission,{limits:project.limits});
@@ -132,6 +135,10 @@ export async function submitRun(client:GitHubClient,options:{canonical:Repositor
   if(pr.merged&&(await client.readFileAt(fork.full_name,pr.head.sha,manifestPath,project.limits.submission_bytes)).equals(bytes)){
    let noteMatches=options.note===undefined;
    if(options.note!==undefined){try{noteMatches=(await client.readFileAt(fork.full_name,pr.head.sha,notePath,project.limits.contributor_note_bytes)).equals(Buffer.from(options.note));}catch(error){if(!(error instanceof GitHubError&&error.status===404))throw error;}}
+   if(noteMatches && options.reviewed_note && options.note===undefined){
+    try{await client.readFileAt(fork.full_name,pr.head.sha,notePath,project.limits.contributor_note_bytes);noteMatches=false;}
+    catch(error){if(!(error instanceof GitHubError&&error.status===404))throw error;}
+   }
    if(noteMatches)return{pr,head_sha:pr.head.sha,reused:true};
   }
   reject('RUN_ALREADY_CLOSED','This run already has a closed PR; accepted bytes stay immutable.',7);
@@ -139,6 +146,7 @@ export async function submitRun(client:GitHubClient,options:{canonical:Repositor
  const previous=await client.getRef(fork.full_name,branch);
  let noteBytes:Buffer|undefined=options.note===undefined?undefined:Buffer.from(options.note);
  if(previous&&noteBytes===undefined){try{noteBytes=await client.readFileAt(fork.full_name,previous,notePath,project.limits.contributor_note_bytes);}catch(error){if(!(error instanceof GitHubError&&error.status===404))throw error;}}
+ if(options.reviewed_note && options.note===undefined && noteBytes!==undefined)reject('NOTE_REVIEW_REQUIRED','The existing donor branch contains a note missing from this review. Preview again with the exact note.',7);
  let same=false;
  if(previous){
   const changed=await client.compareFiles(canonical.full_name,base,previous);if(changed.some(f=>![manifestPath,notePath].includes(f.filename)||f.previous_filename!==null))reject('BRANCH_COLLISION','The contribution branch contains unrelated changes.');

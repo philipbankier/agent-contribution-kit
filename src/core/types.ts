@@ -10,6 +10,7 @@ export interface WorkspacePreparation {
 }
 export interface WorkspaceSnapshot { implementation_id: string; inventory_path: string; sha256: string; file_count: number; total_bytes: number }
 export interface DoctorReport {
+  model_access: { model: string; verification: 'unverified'; guidance: string };
   ready: boolean; checks: ReadinessCheck[]; capabilities: ClientCapabilities | null;
   task_sha256: string; files: PreparedFile[]; inputs: { id: string; sha256: string; eligibility: 'eligible' }[];
   available_bytes: number | null;

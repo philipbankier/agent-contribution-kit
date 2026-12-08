@@ -34,3 +34,29 @@ Only use `--included-plan` when you are using your own eligible included-plan ac
 For OpenPop, `prepare-openpop --cache ./verified-downloads --out ./baseline` verifies and extracts the pinned input archives. `doctor` and `start` then receive `--openpop-baseline ./baseline`. This preparation does not run a model or certify the game build. See `docs/openpop.md` for the actual tested prerequisites and preparation limits.
 
 After outcome review and sealing the selected originals, the helper uses `package`, `check-package --package ./package-directory`, and finally `submit --package ./package-directory --publish-reviewed-files`. The final flag confirms a public upload of the reviewed export. Package/submit retry preserves the same run; it does not repair creative output or spend more model allowance. Run the relevant command with `--help` for the exact artifact/outcome input format.
+
+## Check the destination, model and recorder
+
+The bundled example receiver `example/starter-benchmark` is a placeholder. For a public contribution use the actual creator project from its joining prompt before starting the trial. Both `doctor` and the start preview show the configured destination. A green doctor checks this machine, exact native client and declared subscription mode. Model entitlement and remaining allowance are unverified. Select the model in the signed-in **pinned executable's** picker. A provider rejection can still occur. A nonzero doctor exit is accompanied by `ok: false`; inspect the structured `data.checks` and client blockers.
+
+For Codex, the initial confirmed start or launch prepares the recorder and may stop at `HOOK_REVIEW_REQUIRED` before inference. Open the selected executable in the reported workspace, inspect the command(s) in native `/hooks`, and exit without sending a prompt. After actual review, use the same extracted kit for both commands:
+
+```sh
+contribute review-hooks --run "/absolute/original-run" --reviewed --reviewer setup-agent
+contribute launch --run "/absolute/original-run" --confirm-run
+```
+
+Use `--reviewer donor` when the donor reviewed the hooks. On a permitted continuation, acknowledge the new segment after its own native review and repeat `resume` on the same run. `status --run` shows recognized Codex provider failures alongside native termination and evidence completeness. A new model choice needs a new trial.
+
+## Review the proposed public files
+
+For a newly declared pinned Codex trial, after native hook review the adapter uses local `skills/list` to identify ambient user skills. It disables those entries for that invocation, preserves the discovered enabled state of other scopes and creator-declared skill paths, and verifies the resulting catalog before inference. Discovery failure stops the launch. The recorder reports counts and the number of native catalog warnings. Private launch arguments can contain absolute skill paths. This catalog control leaves filesystem permissions, system skills, plugins and other instruction sources in scope for review.
+
+An empty workspace and disabled cross-trial memory can still allow global instructions, installed skills and tools to influence a trial. Before starting, inspect the pinned client's enabled skills and instructions and compare them with the creator's task. If the task requires stronger isolation than the client can establish, resolve that condition before spending allowance. Record any extra guidance the model actually used in the outcome or contributor note. Keep the source capture and generated artwork intact.
+
+1. After sealing, run `review-privacy --run "/absolute/original-run" --rules-out "/private/new-rules.json"`. It lists exact files, hashes, local paths and marker counts without printing matched values. The rules file is a private draft. Review its artifact IDs, zero-based native record ordinals, JSON pointers and categories against the sealed files. Add uncovered fields, inspect opaque records, and remove suggestions that would hide task evidence. For plain native stderr, use an empty pointer for the entire selected line. Generated outputs need their own content and rights review.
+2. Run `package --run "/absolute/original-run" --out "/private/new-package" --redactions "/private/reviewed-rules.json" --reviewed`. Supply any previously selected delivery metadata. `export` accepts the same `--redactions` input if only a local derivative is desired. Removing a field required for evidence leaves a recorded gap; the exporter preserves the underlying original.
+3. Run `review-privacy --package "/private/new-package"` and open the actual derivative files in the listed directory. Native events can include instructions, tool output, session IDs, paths, account metadata, timings and model observations even when admission passes. Marker scans cannot identify every private value. Review the redaction manifest and any contributor note with the donor.
+4. Run `check-package --package "/private/new-package"`. Exit 0 means the local evidence checks passed. Evidence gaps return 6 with `ok: false` and findings under `data`; an integrity error can return 8. Then use `preview-submit --package "/private/new-package" --note "/private/disclosure.txt"` to show the actual project, credited donor, PR files, release inventory and publication scope before upload. Use the same note and package with `submit --review-sha256 <preview digest> --publish-reviewed-files` so the submitted content must match the preview.
+
+A package index binds its private paths. To move, re-export from the original sealed run into a fresh directory with the same delivery metadata and reviewed rules. The model does not run again.

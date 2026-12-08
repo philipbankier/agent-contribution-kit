@@ -1,20 +1,24 @@
 #!/usr/bin/env node
+import { previewSubmission } from './shared/package.js';
+import { readContributorNote } from './shared/submit-preview.js';
 import { Command, Option } from 'commander';
 import { readFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { ContributeError, errorResult, success } from './shared/errors.js';
-import { loadSelectedTask } from './shared/project.js';
+import { loadSelectedTask, type SelectedTask } from './shared/project.js';
 import { readBounded, resolveWithin } from './shared/io.js';
 import { parseJsonStrict } from './contracts/index.js';
 import type { ClientId, ReportedOutcome } from './contracts/types.js';
 import { NativeClientAdapter, acknowledgeHookReview } from './clients/adapter.js';
 import { doctor, prepareRun, startRun, resumeRun, stopRun, recoverRun, getRun, sealRun, setRunOutcome } from './core/index.js';
 import type { PrepareRunOptions, RunState } from './core/types.js';
+import { lastCodexProviderFailure } from './clients/provider-failure.js';
+import { readRedactionRules, reviewPrivacy } from './evidence/privacy-review.js';
 import { exportEvidence } from './evidence/export.js';
 import { createOpenPopHardwareCheck, extractOpenPopBaseline, inventoryFingerprint, type OpenPopEnvironment } from './profiles/openpop/preparation.js';
 import { createOpenPopWorkspacePreparation } from './profiles/openpop/materializer.js';
 import { packageRun, readLocalPackage, validateLocalPackage, submitPackage, type DeliveryMetadata } from './shared/package.js';
-import { GitHubClient, GitHubRestApi, githubCliToken } from './github/index.js';
+import { GitHubClient, GitHubRestApi, githubCliSessionToken } from './github/index.js';
 import { registerCreatorCommands } from './shared/creator-commands.js';
 import { registerWorkerCommand } from './shared/worker-command.js';
 import { registerDerivedCommands } from './shared/derived-commands.js';
@@ -30,12 +34,23 @@ export const program = new Command()
   .showHelpAfterError();
 if (process.argv.includes('--json')) program.configureOutput({ writeErr: () => undefined });
 
+let structuredOutput: { ok: boolean; code: string; message: string; data: unknown; next_action: string | null } | undefined;
 function output(data: unknown, message: string, next: string | null = null): void {
-  if (program.opts().json) process.stdout.write(`${JSON.stringify({ ...success(data, message), next_action: next })}\n`);
+  if (program.opts().json) structuredOutput = { ...success(data, message), next_action: next };
   else { process.stdout.write(`${message}\n${JSON.stringify(data, null, 2)}\n`); if (next) process.stdout.write(`Next: ${next}\n`); }
 }
 function runSummary(run: RunState) {
   return { run_id: run.run_id, run_directory: run.run_directory, workspace: run.workspace, lifecycle: run.lifecycle, task: `${run.task.id}@${run.task.revision}`, condition: run.task.condition.id, client: run.capabilities.client, configuration: run.configuration, limit: run.execution_declaration.limit, segments: run.segments.map(s => ({ id: s.id, native_session_id: s.native_session_id, started_at: s.started_at, ended_at: s.ended_at, terminal_reason: s.terminal_reason, evidence_complete: s.evidence_complete })), outcome: run.outcome, sealed_at: run.sealed_at, blockers: run.blockers };
+}
+async function statusSummary(run: RunState) {
+  const summary = runSummary(run);
+  const segments = await Promise.all(summary.segments.map(async segment => {
+    const captured = run.segments.find(s => s.id === segment.id)?.process;
+    const failure = run.capabilities.client === 'codex' && captured && (captured.exit_code !== 0 || ['unknown','quota_exhausted'].includes(segment.terminal_reason))
+      ? await resolveWithin(run.run_directory, `private/captures/${segment.id}/stdout.ndjson`).then(path => lastCodexProviderFailure(path, run.limits.native_export_bytes)).catch(() => null) : null;
+    return { ...segment, provider_failure: failure };
+  }));
+  return { ...summary, segments };
 }
 const clientOption = () => new Option('--agent <client>', 'Your signed-in native agent').choices(['claude-code', 'codex', 'antigravity-cli']);
 function commonTask(command: Command): Command {
@@ -60,7 +75,7 @@ async function hardwareChecks(path?: string): Promise<PrepareRunOptions['hardwar
   if (value.minimumFreeBytes !== undefined && (!Number.isSafeInteger(value.minimumFreeBytes) || Number(value.minimumFreeBytes) < 1)) throw new ContributeError('ENVIRONMENT_CONFIG_INVALID', 'The disk reserve must be a positive whole number of bytes.', 2, 'Correct the local environment configuration.');
   return { 'openpop-environment-v1': createOpenPopHardwareCheck(value as unknown as OpenPopEnvironment & { adbExecutable?: string; questSerial?: string }) };
 }
-async function preparation(options: TaskOptions): Promise<PrepareRunOptions> {
+async function preparation(options: TaskOptions): Promise<PrepareRunOptions & Pick<SelectedTask, 'project'>> {
   const selected = await loadSelectedTask(options.project, options.task);
   const inputPaths: Record<string, string> = Object.create(null) as Record<string, string>;
   for (const entry of options.input ?? []) {
@@ -91,15 +106,19 @@ async function executePrepared(run: RunState, resume: boolean, environment?: str
   const checks = await hardwareChecks(environment);
   try {
     const final = await (resume ? resumeRun : startRun)({ runDirectory: run.run_directory, adapter, ...(checks ? { hardwareChecks: checks } : {}), onStarted: started => { process.stderr.write(`Recording run ${started.run_id}. Status: contribute status --run ${started.run_directory}\n`); } });
-    output(runSummary(final), 'Execution ended; task outcome and evidence still need review.', `Review the run, record its outcome, then seal the selected artifacts.`);
+    output(await statusSummary(final), 'Execution ended; task outcome and evidence still need review.', `Review the run, record its outcome, then seal the selected artifacts.`);
   } catch (error) {
-    if (error instanceof ContributeError) throw new ContributeError(error.code, error.message, error.exitCode, error.nextAction, { run: runSummary(await getRun(run.run_directory)), details: error.details });
+    if (error instanceof ContributeError) {
+      const reviewArgs = [process.execPath, resolve(process.argv[1]!), 'review-hooks', '--run', run.run_directory, '--reviewed', '--reviewer', '<donor-or-setup-agent>'];
+      const next = error.code === 'HOOK_REVIEW_REQUIRED' ? `${error.nextAction} Executable: ${run.capabilities.executable}. Workspace: ${run.workspace}. Acknowledgement argument list: ${JSON.stringify(reviewArgs)}. Then use ${resume ? 'resume' : 'launch'} --run with this same run directory and --confirm-run.` : error.nextAction;
+      throw new ContributeError(error.code, error.message, error.exitCode, next, { run: runSummary(await getRun(run.run_directory)), details: error.details });
+    }
     throw error;
   }
 }
 commonTask(program.command('doctor').description('Check setup and pinned inputs without running a model')).action(async (options: TaskOptions) => {
   const prepared = await preparation(options), report = await doctor(prepared);
-  output({ ...report, task: `${prepared.task.id}@${prepared.task.revision}`, human_steps: prepared.task.prerequisites.human_steps, input_requirements: prepared.task.inputs }, report.ready ? 'Setup checks passed.' : 'Setup needs attention.', report.checks.find(check => check.status === 'fail')?.next_action ?? 'Choose the model and access mode before starting.');
+  output({ ...report, repository: prepared.project.repository, destination_kind: prepared.project.repository.startsWith('example/') ? 'local-example-placeholder' : 'configured', task: `${prepared.task.id}@${prepared.task.revision}`, human_steps: prepared.task.prerequisites.human_steps, input_requirements: prepared.task.inputs }, report.ready ? 'Setup checks passed.' : 'Setup needs attention.', report.checks.find(check => check.status === 'fail')?.next_action ?? 'Choose the model and access mode before starting.');
   if (!report.ready) process.exitCode = 3;
 });
 program.command('prepare-openpop').description('Verify the complete pinned OpenPop archives and extract a reusable baseline')
@@ -116,7 +135,7 @@ commonTask(program.command('start').description('Prepare a fresh whole trial and
     if (prepared.configuration.model === 'select-before-start') throw new ContributeError('MODEL_REQUIRED', 'Choose the model for this trial.', 2, 'Add --model with an identifier available in your native client.');
     if (!options.confirmRun && !options.prepareOnly) {
       const report = await doctor(prepared);
-      output({ ready: report.ready, checks: report.checks, task: `${prepared.task.id}@${prepared.task.revision}`, condition: prepared.task.condition, configuration: prepared.configuration, access_mode: prepared.accessMode, limit: prepared.limit, human_steps: prepared.task.prerequisites.human_steps }, 'Review this trial before spending your allowance.', 'Resolve setup checks, then repeat with --confirm-run; use --prepare-only to prepare without inference.');
+      output({ ready: report.ready, repository: prepared.project.repository, destination_kind: prepared.project.repository.startsWith('example/') ? 'local-example-placeholder' : 'configured', model_access: report.model_access, checks: report.checks, task: `${prepared.task.id}@${prepared.task.revision}`, condition: prepared.task.condition, configuration: prepared.configuration, access_mode: prepared.accessMode, limit: prepared.limit, human_steps: prepared.task.prerequisites.human_steps }, 'Review this trial before spending your allowance.', 'Resolve setup checks, then repeat with --confirm-run; use --prepare-only to prepare without inference.');
       if (!report.ready) process.exitCode = 3; return;
     }
     const run = await prepareRun(prepared);
@@ -125,12 +144,12 @@ commonTask(program.command('start').description('Prepare a fresh whole trial and
   });
 runCommand('launch', 'Start an already prepared trial').requiredOption('--confirm-run', 'Confirm the prepared conditions').option('--environment <path>', 'Local readiness configuration').action(async options => executePrepared(await getRun(await runPath(options.run, options.project)), false, options.environment));
 runCommand('resume', 'Continue only the exact recorded native session').requiredOption('--confirm-run', 'Confirm continuation under the original conditions').option('--environment <path>', 'Local readiness configuration').action(async options => executePrepared(await getRun(await runPath(options.run, options.project)), true, options.environment));
-runCommand('status', 'Show lifecycle, evidence coverage and outcome').action(async options => output(runSummary(await getRun(await runPath(options.run, options.project))), 'Current run state.'));
+runCommand('status', 'Show lifecycle, evidence coverage and outcome').action(async options => output(await statusSummary(await getRun(await runPath(options.run, options.project))), 'Current run state.'));
 runCommand('stop', 'Interrupt the recorded process group and preserve evidence').action(async options => output(await stopRun(await runPath(options.run, options.project)), 'Stop request checked.'));
 runCommand('recover', 'Recover bookkeeping after the original controller has stopped').action(async options => output(runSummary(await recoverRun(await runPath(options.run, options.project))), 'Recovery checked; missing evidence remains disclosed.'));
-runCommand('review-hooks', 'Acknowledge native Codex recorder review').requiredOption('--reviewed', 'Declare that you reviewed this recorder in native /hooks').option('--segment <id>', 'Prepared segment ID').action(async options => {
+runCommand('review-hooks', 'Acknowledge native Codex recorder review').requiredOption('--reviewed', 'Declare that you reviewed this recorder in native /hooks').option('--segment <id>', 'Prepared segment ID').addOption(new Option('--reviewer <identity>', 'Who actually reviewed the recorder in native /hooks').choices(['donor', 'setup-agent']).default('donor')).action(async options => {
   const path = await runPath(options.run, options.project), run = await getRun(path), segment = options.segment ?? `segment-${run.segments.length + 1}`;
-  await acknowledgeHookReview(path, segment); output({ run_id: run.run_id, segment_id: segment }, 'Native hook review acknowledgement recorded.');
+  await acknowledgeHookReview(path, segment, options.reviewer); output({ run_id: run.run_id, segment_id: segment, reviewer: options.reviewer }, 'Native hook review acknowledgement recorded.');
 });
 runCommand('outcome', 'Record task quality separately from execution completion').requiredOption('--report <path>', 'Reviewed outcome JSON').action(async options => {
   const report = parseJsonStrict(await readBounded(resolve(options.report), 1024 * 1024)) as unknown as ReportedOutcome;
@@ -141,10 +160,14 @@ runCommand('seal', 'Freeze selected original output files and evidence').require
   if (!Array.isArray(selected) || selected.some(value => value === null || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).sort().join(',') !== 'id,path,role' || ['id', 'path', 'role'].some(key => typeof value[key] !== 'string'))) throw new ContributeError('ARTIFACT_SELECTION_INVALID', 'Artifact selection must list exact original workspace files.', 2, 'Use an array of objects containing id, role and path.');
   output(runSummary(await sealRun({ runDirectory: await runPath(options.run, options.project), artifactPaths: selected as { id: string; role: string; path: string }[] })), 'Selected outputs and evidence sealed.');
 });
-runCommand('export', 'Create reviewed public evidence derivatives').requiredOption('--out <path>', 'New export directory').requiredOption('--reviewed', 'Confirm review of the selected evidence and generated files').action(async options => output(await exportEvidence({ runDirectory: await runPath(options.run, options.project), outputDirectory: resolve(options.out), reviewed: options.reviewed === true }), 'Reviewed export created; required evidence gaps remain visible.'));
-runCommand('package', 'Create resumable chunks from the reviewed sealed trial').requiredOption('--out <path>', 'New package directory').requiredOption('--reviewed', 'Confirm local review of the selected public files').option('--metadata <path>', 'Rebuild and improvement metadata JSON').action(async options => {
+program.command('review-privacy').description('Privately inventory sealed originals or the proposed upload and locate possible redaction fields without printing their values')
+  .option('--run <path>', 'Sealed run directory').option('--package <path>', 'Reviewed package directory')
+  .option('--rules-out <new-file>', 'Save proposed rules privately for the original run only; review each before use')
+  .action(async options => output(await reviewPrivacy(options), 'Local privacy inventory. Open the listed files before consenting to upload.'));
+runCommand('export', 'Create reviewed public evidence derivatives').requiredOption('--out <path>', 'New export directory').requiredOption('--reviewed', 'Confirm review of the selected evidence and generated files').option('--redactions <path>', 'Private JSON selection of evidence fields to redact').action(async options => output(await exportEvidence({ runDirectory: await runPath(options.run, options.project), outputDirectory: resolve(options.out), reviewed: options.reviewed === true, rules: await readRedactionRules(options.redactions) }), 'Reviewed export created; required evidence gaps remain visible.'));
+runCommand('package', 'Create resumable chunks from the reviewed sealed trial').requiredOption('--out <path>', 'New package directory').requiredOption('--reviewed', 'Confirm local review of the selected public files').option('--redactions <path>', 'Private JSON selection of evidence fields to redact').option('--metadata <path>', 'Rebuild and improvement metadata JSON').action(async options => {
   const metadata = options.metadata ? parseJsonStrict(await readBounded(resolve(options.metadata), 1024 * 1024)) as unknown as DeliveryMetadata : undefined;
-  const bundle = await packageRun({ runDirectory: await runPath(options.run, options.project), outputDirectory: resolve(options.out), reviewed: options.reviewed === true, ...(metadata ? { metadata } : {}) });
+  const bundle = await packageRun({ runDirectory: await runPath(options.run, options.project), outputDirectory: resolve(options.out), reviewed: options.reviewed === true, rules: await readRedactionRules(options.redactions), ...(metadata ? { metadata } : {}) });
   output({ run_id: bundle.run_id, repository: bundle.project.repository, package_directory: resolve(options.out), artifacts: bundle.artifacts.map(({ parts, ...artifact }) => ({ ...artifact, parts: parts.length })), evidence_status: bundle.admission }, 'Local package created; nothing has been uploaded.', 'Review the destination and run check-package before submitting.');
 });
 program.command('check-package').description('Recheck local package bytes and native evidence without uploading').requiredOption('--package <path>', 'Local package directory').action(async options => {
@@ -152,17 +175,36 @@ program.command('check-package').description('Recheck local package bytes and na
   output(verdict, verdict.gaps.length || verdict.ineligible.length ? 'The package needs evidence review.' : 'Local evidence checks passed.');
   if (verdict.gaps.length || verdict.ineligible.length) process.exitCode = 6;
 });
-program.command('submit').description('Upload reviewed files to your fork and create or update the run’s one PR').requiredOption('--package <path>', 'Reviewed local package directory').requiredOption('--publish-reviewed-files', 'Confirm public upload of this reviewed package').option('--note <path>', 'Optional plain-text contributor note').action(async options => {
-  const note = options.note ? (await readBounded(resolve(options.note), 64 * 1024)).toString('utf8') : undefined;
-  const client = new GitHubClient(new GitHubRestApi({ token: githubCliToken }));
-  output(await submitPackage(client, { packageDirectory: resolve(options.package), ...(note !== undefined ? { note } : {}) }), 'Submission PR is ready for trusted validation and creator review.');
+program.command('preview-submit').description('Show exact public payloads, donor, destination and disclosure without uploading')
+  .requiredOption('--package <path>', 'Reviewed local package directory').option('--note <path>', 'Optional plain-text contributor note')
+  .action(async options => {
+    const note = await readContributorNote(options.note);
+    const client = new GitHubClient(new GitHubRestApi({ token: githubCliSessionToken() }));
+    const preview = await previewSubmission(client, { packageDirectory: resolve(options.package), ...(note !== undefined ? { note } : {}) });
+    output(preview, 'Review the outbound files, manifest fields, note and public destinations.', 'Submit with --review-sha256 using this review and --publish-reviewed-files.');
+  });
+program.command('submit').description('Upload reviewed files to your fork and create or update the run’s one PR').requiredOption('--package <path>', 'Reviewed local package directory').requiredOption('--publish-reviewed-files', 'Confirm public upload of this reviewed package').option('--review-sha256 <sha256>', 'Require the exact preview-submit digest').option('--note <path>', 'Optional plain-text contributor note').action(async options => {
+  const note = await readContributorNote(options.note);
+  const client = new GitHubClient(new GitHubRestApi({ token: githubCliSessionToken() }));
+  output(await submitPackage(client, { packageDirectory: resolve(options.package), ...(options.reviewSha256 !== undefined ? { reviewSha256: options.reviewSha256 } : {}), ...(note !== undefined ? { note } : {}) }), 'Submission PR is ready for trusted validation and creator review.');
 });
 
 registerCreatorCommands(program, output);
 registerWorkerCommand(program, output);
 registerHandCommands(program, output);
 registerDerivedCommands(program, output);
-try { await program.parseAsync(process.argv); }
+try {
+  await program.parseAsync(process.argv);
+  if (structuredOutput) {
+    const exit = Number(process.exitCode ?? 0);
+    const codes: Record<string, string> = { doctor:'READINESS_FAILED', start:'READINESS_FAILED', 'check-package':'PACKAGE_INELIGIBLE', 'check-derived-package':'PACKAGE_INELIGIBLE' };
+    if (exit) {
+      structuredOutput.ok = false;
+      structuredOutput.code = codes[program.args[0] ?? ''] ?? 'CHECK_FAILED';
+    }
+    process.stdout.write(`${JSON.stringify(structuredOutput)}\n`);
+  }
+}
 catch (error) {
   const commanderCode = (error as { code?: string }).code;
   if (commanderCode === 'commander.helpDisplayed' || commanderCode === 'commander.version') process.exitCode = 0;

@@ -18,9 +18,9 @@ import { inspectRun, canonicalArtifact, type InspectedRun } from './inspect.js';
 export interface AcceptOptions { policy: TrustedPolicy; prNumber: number; headSha: string; decision: 'accepted_record' | 'approved_candidate'; journalDirectory: string; supersedes?: string }
 async function contextForMerged(client: GitHubClient, repository: Repository, prNumber: number, head: string, actor: string): Promise<{ context: TrustedContext; merge: string }> {
   const raw = object(await client.raw('GET', `/repos/${repository.full_name}/pulls/${prNumber}`)), headRecord = object(raw?.head), base = object(raw?.base), user = object(raw?.user);
-  if (!raw || raw.merged !== true || headRecord?.sha !== head || typeof raw.merge_commit_sha !== 'string' || !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(raw.merge_commit_sha) || object(base?.repo)?.id !== repository.id || typeof raw.changed_files !== 'number' || typeof user?.login !== 'string' || typeof user.id !== 'number') reject('MERGE_NOT_VERIFIED', 'The current PR does not confirm the requested merged head.');
+  if (!raw || raw.number !== prNumber || raw.state !== 'closed' || raw.merged !== true || base?.ref !== repository.default_branch || headRecord?.sha !== head || typeof raw.merge_commit_sha !== 'string' || !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(raw.merge_commit_sha) || object(base?.repo)?.id !== repository.id || typeof raw.changed_files !== 'number' || typeof user?.login !== 'string' || typeof user.id !== 'number') reject('MERGE_NOT_VERIFIED', 'The current PR does not confirm the requested merged head.');
   const merge = await client.gitCommit(repository.full_name, raw.merge_commit_sha);
-  if (merge.parents.length !== 2 || merge.parents[1] !== head) reject('MERGE_PARENT_MISMATCH', 'The actual merge does not retain the requested exact head.');
+  if (merge.sha !== raw.merge_commit_sha || merge.parents.length !== 2 || merge.parents[1] !== head) reject('MERGE_PARENT_MISMATCH', 'The actual merge does not retain the requested exact head.');
   const baseSha = merge.parents[0]!, files = await client.changedFiles(repository.full_name, prNumber, raw.changed_files), result = resultPaths(files);
   if (!result) reject('SUBMISSION_PATHS', 'The merged PR is not exactly one new submission and its optional note.');
   const project = parseRecord('project', await client.readFileAt(repository.full_name, baseSha, 'project.json', 1024 * 1024));
@@ -40,6 +40,8 @@ async function publishReceipt(client: GitHubClient, repository: Repository, bund
   const existing = (await listReceiptReleases(client, repository, true)).filter(release => receiptMarker(release)?.run_id === bundle.submission.run_id);
   for (const release of existing) {
     const marker = receiptMarker(release)!;
+    if (release.tag_name !== `contribute-receipt-${marker.run_id}-${marker.receipt_id}`)
+      reject('RECEIPT_BINDING', 'The release tag differs from the receipt marker.');
     if (release.draft) {
       // The journal contains exact pre-upload record bytes, never authority to merge or admit.
       // Recover a crash between creation and either asset upload without creating a second receipt.
@@ -56,7 +58,9 @@ async function publishReceipt(client: GitHubClient, repository: Repository, bund
     if (prior.head_sha !== options.headSha || prior.submission_sha256 !== submissionHash || prior.merge_commit !== merge || prior.creator_decision !== options.decision || prior.supersedes !== (options.supersedes ?? null)) continue;
     const priorReport = parseRecord('validation-report', (await readReleaseRecord(client, repository, release, 'report.json', marker.report_sha256, marker.report_size, false)).bytes);
     if (!sameReportFinding(priorReport, bundle.report)) continue;
-    if (release.draft) await client.publishRelease(repository.full_name, release.id);
+    if (prior.id !== marker.receipt_id || prior.run_id !== marker.run_id)
+      reject('RECEIPT_BINDING', 'The receipt identity differs from the release marker.');
+    if (release.draft) await client.publishRelease(repository.full_name, release.id, release.tag_name);
     return (await inspectRun(client, { repository: repository.full_name, runId: bundle.submission.run_id, receiptId: prior.id })).receipt;
   }
   const { validated_at: ignored, ...finding } = bundle.report;
@@ -71,10 +75,10 @@ async function publishReceipt(client: GitHubClient, repository: Repository, bund
   const tag = `contribute-receipt-${receipt.run_id}-${id}`;
   let release = await client.releaseByTag(repository.full_name, tag);
   if (!release) { try { release = await client.createRelease(repository.full_name, tag, body); } catch (error) { release = await client.releaseByTag(repository.full_name, tag); if (!release) throw error; } }
-  if (release.body !== body) reject('RECEIPT_RELEASE_COLLISION', 'The receipt release identity belongs to other bytes.');
+  if (release.tag_name !== tag || release.body !== body) reject('RECEIPT_RELEASE_COLLISION', 'The receipt release identity belongs to other bytes.');
   await ensureCreatorAsset(client, repository, release, 'receipt.json', receiptFile, options.journalDirectory, 'application/json');
   await ensureCreatorAsset(client, repository, release, 'report.json', reportFile, options.journalDirectory, 'application/json');
-  if (release.draft) { try { await client.publishRelease(repository.full_name, release.id); } catch (error) { const current = await client.release(repository.full_name, release.id); if (current.draft) throw error; } }
+  if (release.draft) { try { await client.publishRelease(repository.full_name, release.id, tag); } catch (error) { const current = await client.release(repository.full_name, release.id); if (current.id !== release.id || current.tag_name !== tag || current.body !== body || current.draft || !current.published_at) throw error; } }
   return (await inspectRun(client, { repository: repository.full_name, runId: receipt.run_id, receiptId: id })).receipt;
 }
 /** Explicit creator decision, fresh exact-head validation, public custody, verified merge, then receipt. */

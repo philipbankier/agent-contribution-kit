@@ -4,7 +4,7 @@ import { parseJsonStrict, parseRecord } from '../contracts/index.js';
 import type { ReportedOutcome } from '../contracts/types.js';
 import { readBounded } from './io.js';
 import type { DeliveryMetadata } from './package.js';
-import { GitHubClient, GitHubRestApi, githubCliToken } from '../github/index.js';
+import { GitHubClient, GitHubRestApi, githubCliSessionToken } from '../github/index.js';
 import { reanalyzeCapturedRun, readDerivedEvidenceView, exportDerivedEvidence, packageDerivedEvidence, readDerivedPackage, validateDerivedPackage, submitDerivedPackage } from '../derived/index.js';
 import { derivedFailure } from '../derived/proof.js';
 export function registerDerivedCommands(program: Command, output: (value: unknown, message: string, next?: string) => void): void {
@@ -23,6 +23,6 @@ export function registerDerivedCommands(program: Command, output: (value: unknow
   program.command('check-derived-package').description('Independently recheck a derived package, history, native records and the profile-specific ending proof').requiredOption('--package <path>', 'Derived package directory').action(async options => { const verdict = await validateDerivedPackage(await readDerivedPackage(options.package)); output(verdict, verdict.gaps.length || verdict.ineligible.length ? 'Derived package is not ready for admission.' : 'Derived package passed local admission; creator validation remains separate.'); if (verdict.gaps.length || verdict.ineligible.length) process.exitCode = 6; });
   program.command('submit-derived').description('Explicitly upload reviewed derived evidence using the original run’s one PR identity').requiredOption('--package <path>', 'Derived package directory').requiredOption('--publish-reviewed-files', 'Confirm public upload of these reviewed files').option('--note <path>', 'Plain-text contributor note').action(async options => {
     const note = options.note ? (await readBounded(resolve(options.note), 64 * 1024)).toString('utf8') : undefined;
-    output(await submitDerivedPackage(new GitHubClient(new GitHubRestApi({ token: githubCliToken })), { packageDirectory: resolve(options.package), ...(note !== undefined ? { note } : {}) }), 'Derived evidence PR is ready for trusted creator validation.');
+    output(await submitDerivedPackage(new GitHubClient(new GitHubRestApi({ token: githubCliSessionToken() })), { packageDirectory: resolve(options.package), ...(note !== undefined ? { note } : {}) }), 'Derived evidence PR is ready for trusted creator validation.');
   });
 }

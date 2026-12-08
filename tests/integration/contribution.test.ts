@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -19,8 +19,14 @@ import { pin } from '../site/fixtures.js';
 import { NativeFixtureClient,IntegratedProvider } from './fixture.js';
 
 async function setup(t:{after(fn:()=>Promise<void>):void},corrupt=false){
- const directory=await mkdtemp(join(tmpdir(),'ack-integration-'));t.after(()=>rm(directory,{recursive:true,force:true}));
- const definition=task(),p=project(),local=join(directory,'project'),plan=await planProjectInitialization({directory:local,project:p,tasks:[{path:p.tasks[0]!,definition,seed:SEED}],toolchain:pin,policy,readiness:{redistribution_confirmed:true,evaluation_owner:'creator',storage_budget_bytes:p.limits.artifact_total_bytes,resource_readiness:'engineering_allowance',notes:'Synthetic integration fixture; not a live readiness claim.',baseline_custody:'full_source'}});
+ const directory=await mkdtemp(join(await realpath(tmpdir()),'ack-integration-'));t.after(()=>rm(directory,{recursive:true,force:true}));
+ const definition=task(),p=project(),local=join(directory,'project');
+ // This transport fixture uses host filesystem operations and has no Linux-only tool.
+ definition.prerequisites.platforms = [
+   { os: 'linux', arch: 'x64' }, { os: 'darwin', arch: 'arm64' },
+   { os: 'darwin', arch: 'x64' }, { os: 'win32', arch: 'x64' }
+ ];
+ const plan=await planProjectInitialization({directory:local,project:p,tasks:[{path:p.tasks[0]!,definition,seed:SEED}],toolchain:pin,policy,readiness:{redistribution_confirmed:true,evaluation_owner:'creator',storage_budget_bytes:p.limits.artifact_total_bytes,resource_readiness:'engineering_allowance',notes:'Synthetic integration fixture; not a live readiness claim.',baseline_custody:'full_source'}});
  assert.equal(plan.conflicts.length,0);await applyProjectInitialization(plan,{expected_plan_sha256:plan.plan_sha256});
  const adapter=new NativeFixtureClient();adapter.corruptSeed=corrupt;
  const run=await prepareRun({projectDirectory:local,taskDirectory:join(local,'tasks/small-trial/v1'),task:definition,adapter,configuration:{model:'example-model',effort:null},accessMode:'workspace',workspaceRoot:join(directory,'workspaces'),acknowledgedHumanSteps:true});

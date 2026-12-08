@@ -70,7 +70,7 @@ function safeCapabilities(capabilities: ClientCapabilities): ClientCapabilities 
 export async function doctor(options: PrepareRunOptions): Promise<DoctorReport> {
   assertRecord('task', options.task, options.limits ? { limits: options.limits } : {});
   const task = options.task;
-  const report: DoctorReport = { ready: false, checks: [], capabilities: null, task_sha256: recordDigest(task), files: [], inputs: [], available_bytes: null };
+  const report: DoctorReport = { model_access: { model: options.configuration.model, verification: 'unverified', guidance: 'Select a model shown by this signed-in, pinned native client. This local check makes no inference and cannot verify model entitlement or remaining allowance.' }, ready: false, checks: [], capabilities: null, task_sha256: recordDigest(task), files: [], inputs: [], available_bytes: null };
   const check = (id: string, ok: boolean, message: string, next: string) => report.checks.push({ id, status: ok ? 'pass' : 'fail', message, next_action: ok ? null : next });
   const file = async (source: string, path: string, sha256: string | null, expectedBytes: number | null, role: PreparedFile['role']) => {
     assertSafeRelativePath(path);

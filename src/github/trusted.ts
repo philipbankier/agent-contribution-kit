@@ -52,9 +52,30 @@ export async function prepareTrustedContext(client:GitHubClient,policy:TrustedPo
  if(trigger.kind==='workflow_run'){
   const workflow=await client.workflow(repository.full_name,policy.advisory_workflow_path);if(workflow.path!==policy.advisory_workflow_path||workflow.state!=='active')reject('WORKFLOW_IDENTITY','The advisory workflow is not active at the configured path.');
   run=await client.workflowRun(repository.full_name,num(trigger.run_id));boundRun(run,repository,workflow.id,'pull_request');
-  if(run.pull_requests.length!==1)reject('PR_ASSOCIATION','The workflow has no unique API pull-request association; use maintainer dispatch.',7);
-  const association=run.pull_requests[0]!;if(association.base_repository_id!==repository.id||association.head_sha!==run.head_sha||association.head_repository_id!==run.head_repository_id)reject('PR_ASSOCIATION','The workflow pull-request identities disagree.');
-  number=association.number;expectedHead=run.head_sha;
+  if (run.id !== trigger.run_id || run.pull_requests.length > 1)
+   reject('PR_ASSOCIATION','The notification does not identify one unambiguous source run and PR.',7);
+  const association = run.pull_requests[0];
+  if (association) {
+   if(association.base_repository_id!==repository.id||association.head_sha!==run.head_sha||association.head_repository_id!==run.head_repository_id)reject('PR_ASSOCIATION','The workflow pull-request identities disagree.');
+   number=association.number;
+  } else {
+   // GitHub can leave pull_requests empty on fork notifications. Query PR history
+   // using GitHub's own fork/branch identity, then independently re-read the PR.
+   if (!run.head_repository_id || !run.head_branch || run.conclusion !== 'success')
+    reject('PR_ASSOCIATION','The notification lacks a successful source run and exact fork branch; use maintainer dispatch.',7);
+   const fork = await client.repository(run.head_repository_id);
+   if(fork.id!==run.head_repository_id || !fork.fork || fork.parent_id!==repository.id || fork.private)
+    reject('PR_ASSOCIATION','The notification does not identify a public direct fork of this project.',7);
+   const matches = await client.listPulls(repository.full_name, fork.owner.login, run.head_branch, repository.default_branch, 2);
+   if(matches.length!==1)reject('PR_ASSOCIATION','The fork branch has missing or ambiguous PR history; use maintainer dispatch.',7);
+   const candidate = matches[0]!;
+   if(candidate.state!=='open' || candidate.head.sha!==run.head_sha || candidate.head.ref!==run.head_branch ||
+      candidate.head.repo.id!==fork.id || candidate.base.repo.id!==repository.id ||
+      candidate.base.ref!==repository.default_branch || candidate.base.sha!==base)
+    reject('PR_ASSOCIATION','The associated PR is closed or differs from the notification head or current project base.',7);
+   number=candidate.number;
+  }
+  expectedHead=run.head_sha;
  }else if(trigger.kind==='workflow_dispatch'){
   const workflow=await client.workflow(repository.full_name,policy.validator_workflow_path);if(workflow.path!==policy.validator_workflow_path||workflow.state!=='active')reject('WORKFLOW_IDENTITY','The validator workflow identity is invalid.');
   run=await client.workflowRun(repository.full_name,num(trigger.run_id));boundRun(run,repository,workflow.id,'workflow_dispatch');
@@ -66,7 +87,7 @@ export async function prepareTrustedContext(client:GitHubClient,policy:TrustedPo
  }
  const pr=await client.pull(repository.full_name,number);
  if(pr.number!==number||pr.base.repo.id!==repository.id||pr.base.ref!==repository.default_branch||pr.base.sha!==base||pr.head.sha!==expectedHead||pr.state!=='open'||pr.merged)reject('STALE_PR','The requested pull request is not at the expected open head and trusted base.',7);
- if(run&&trigger.kind==='workflow_run'&&run.head_repository_id!==pr.head.repo.id)reject('PR_ASSOCIATION','The workflow and current pull request use different head repositories.');
+ if(run&&trigger.kind==='workflow_run'&&(run.head_repository_id!==pr.head.repo.id || (run.head_branch && run.head_branch!==pr.head.ref)))reject('PR_ASSOCIATION','The workflow and current pull request identify different fork branches or repositories.');
  const project=parseRecord('project',await client.readFileAt(repository.full_name,base,'project.json',1024*1024));
  if(project.repository.toLowerCase()!==repository.full_name.toLowerCase())reject('PROJECT_REPOSITORY','The trusted project names another repository.');
  const files=await client.changedFiles(repository.full_name,pr.number,pr.changed_files,policy.max_changed_files??300);

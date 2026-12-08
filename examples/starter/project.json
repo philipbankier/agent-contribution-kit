@@ -1,7 +1,7 @@
 {
   "description": "A small first contribution with no game, headset or downloaded assets. Local template; no live run is claimed.",
   "id": "starter-example",
-  "kit_version": "0.1.0-dev.4",
+  "kit_version": "0.1.0-dev.5",
   "limits": {
     "archive_entries": 100000,
     "artifact_count": 128,

@@ -33,6 +33,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      checks: read
       pull-requests: read
     outputs:
       decision_sha256: ${{ steps.validate.outputs.decision_sha256 }}
@@ -70,6 +71,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      checks: read
       pull-requests: read
       statuses: write
     steps:
