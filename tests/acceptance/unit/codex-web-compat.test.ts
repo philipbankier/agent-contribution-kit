@@ -10,11 +10,11 @@ import { mergeEvidence } from '../../../src/core/seal.js';
 import { verifyNativeEvidence } from '../../../src/validation/evidence.js';
 import { SEED } from '../../../fixtures/contracts/builders.js';
 import { trialFixture } from './fixture.js';
-import { webBodies, webFixture, TURN } from '../../clients/codex-web-fixture.js';
+import { webBodies, scalarWebBodies, webFixture, TURN } from '../../clients/codex-web-fixture.js';
 
-async function fixture(t: { after(fn: () => Promise<void>): void }, limit = false) {
+async function fixture(t: { after(fn: () => Promise<void>): void }, limit = false, scalar = false) {
   const dir = await mkdtemp(join(tmpdir(), 'codex-web-admission-')); t.after(() => rm(dir, { recursive: true, force: true }));
-  const f = await trialFixture(dir, { limit }), bodies = webBodies(SEED, !limit), inventory = await webFixture(dir, bodies);
+  const f = await trialFixture(dir, { limit }), bodies = scalar ? scalarWebBodies(SEED, !limit) : webBodies(SEED, !limit), inventory = await webFixture(dir, bodies);
   inventory.runId = f.submission.run_id; inventory.sessions[0]!.terminal_observed = !limit;
   if (limit) inventory.gaps.push({ code: 'session-not-settled', description: 'No native ending.', source_id: null, session_id: inventory.rootSessionId, required: true });
   for (const [format, body] of Object.entries(bodies)) await f.rewrite(`segment-1-${format}`, Buffer.from(body));
@@ -30,18 +30,20 @@ async function fixture(t: { after(fn: () => Promise<void>): void }, limit = fals
 }
 
 test('admission independently accepts exact compatible web bytes and retains both IDs after merge', async t => {
-  const { f, verify } = await fixture(t), verdict = await verify();
+  for (const scalar of [false, true]) {
+  const { f, verify } = await fixture(t, false, scalar), verdict = await verify();
   assert.deepEqual(verdict.gaps, []); assert.deepEqual(verdict.ineligible, []); assert.equal(verdict.checks[0]!.status, 'pass');
   assert(verdict.evidence!.extensions?.codex_web_compatibility);
   // The normalized annotation is not an input to the independent interpretation.
   f.normalized.extensions = { codex_web_compatibility: { fabricated: true } }; await f.sync();
   const recomputed = await verify(); assert.deepEqual(recomputed.gaps, []);
   assert.notDeepEqual(recomputed.evidence!.extensions, f.normalized.extensions);
+  }
 });
 
 test('donor compatibility flags cannot hide foreign turn, content change, unsupported version or missing raw pair', async t => {
-  for (const mode of ['foreign-turn', 'content', 'version', 'missing-pair']) {
-    const { f, bodies, verify } = await fixture(t);
+  for (const scalar of [false, true]) for (const mode of ['foreign-turn', 'content', 'version', 'missing-pair']) {
+    const { f, bodies, verify } = await fixture(t, false, scalar);
     if (mode === 'foreign-turn') await f.rewrite('segment-1-transcript', Buffer.from(bodies.transcript!.replace(`"turn_id":"${TURN}","item"`, '"turn_id":"99999999-9999-4999-8999-999999999999","item"')));
     if (mode === 'content') await f.rewrite('segment-1-transcript', Buffer.from(bodies.transcript!.replace('https://example.test/', 'https://changed.test/')));
     if (mode === 'missing-pair') await f.rewrite('segment-1-stream', Buffer.from(bodies.stream!.split('\n').filter(s => !s.includes('"item.started"')).join('\n')));
@@ -55,6 +57,16 @@ test('donor compatibility flags cannot hide foreign turn, content change, unsupp
     await f.sync(); const verdict = await verify();
     assert.equal(verdict.checks[0]!.status, 'inconclusive', mode); assert(verdict.gaps.some(g => g.includes('native-parse-gap')), mode);
   }
+});
+
+test('scalar interpretation cannot waive historical collector parser findings without a separate proved history', async t => {
+  const { f, verify, sync } = await fixture(t, false, true);
+  assert.deepEqual((await verify()).gaps, []);
+  f.recorder.find(r => r.type === 'evidence_collected')!.payload.required_gaps = 3;
+  f.recorder.find(r => r.type === 'evidence_collected')!.payload.complete = false;
+  await sync(); const verdict = await verify();
+  assert(verdict.gaps.some(g => g.includes('additional native coverage loss')));
+  assert.equal(verdict.checks[0]!.status, 'inconclusive');
 });
 
 test('compatibility never manufactures natural completion and old recorder gap loss remains rejected', async t => {

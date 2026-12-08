@@ -31,6 +31,13 @@ export function webBodies(prompt = PROMPT, terminal = true): Record<string, stri
     ].map(line).join(''), stderr: '',
   };
 }
+/** The other observed native scalar-search serialization, still entirely synthetic. */
+export function scalarWebBodies(prompt = PROMPT, terminal = true): Record<string, string> {
+  const bodies = webBodies(prompt, terminal);
+  bodies.stream = bodies.stream!.replace('"action":{"type":"search","queries":["café"]}', '"action":{"type":"search","query":"café"}');
+  bodies.transcript = bodies.transcript!.replace('"action":{"type":"search","queries":["café"],"query":null}', '"action":{"type":"search","query":"café","queries":null}');
+  return bodies;
+}
 export async function webFixture(directory: string, bodies = webBodies()): Promise<EvidenceInventory> {
   const sources = [];
   for (const [format, body] of Object.entries(bodies)) {

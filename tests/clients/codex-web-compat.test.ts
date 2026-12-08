@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseJsonStrict, canonicalJson } from '../../src/contracts/index.js';
 import { readNdjson } from '../../src/evidence/ndjson.js';
-import { corroborateCodexWeb, decodeCodex164WebRecord, readCodexWebSource } from '../../src/clients/codex-web.js';
+import { CODEX_WEB_INTERPRETATION, CODEX_WEB_INTERPRETATION_V1, corroborateCodexWeb, decodeCodex164WebRecord, readCodexWebSource } from '../../src/clients/codex-web.js';
 import { interpretCapturedCodexInventory, normalizeEvidence } from '../../src/clients/evidence.js';
-import { webRecord, webBodies, webFixture, line, ROOT, TURN, EXEC } from './codex-web-fixture.js';
+import { webRecord, webBodies, scalarWebBodies, webFixture, line, ROOT, TURN, EXEC } from './codex-web-fixture.js';
 import { NativeClientAdapter } from '../../src/clients/adapter.js';
 import { FakeClient } from '../../fixtures/core/fake-client.js';
 import { task, SEED } from '../../fixtures/contracts/builders.js';
@@ -43,6 +43,7 @@ test('grammar refuses duplicate tolerance, unknown versions, alternate order, ma
   for (const value of invalid) assert.throws(() => decodeCodex164WebRecord(Buffer.from(value), '0.164.0'));
   for (const version of [undefined, '0.163.0', '0.164.1']) assert.throws(() => decodeCodex164WebRecord(Buffer.from(valid), version));
   assert.throws(() => decodeCodex164WebRecord(Buffer.from(valid), '0.164.0', 4));
+  assert.throws(() => decodeCodex164WebRecord(Buffer.from(valid), '0.164.0', undefined, 'unknown' as typeof CODEX_WEB_INTERPRETATION));
   assert.throws(() => decodeCodex164WebRecord(Buffer.concat([Buffer.from(valid.slice(0, 10)), Buffer.from([0xff]), Buffer.from(valid.slice(10))]), '0.164.0'));
 });
 
@@ -60,6 +61,67 @@ test('paired raw records require strict current owner, prompt, turn and content 
   assert.equal(normalized.events.find(e => e.native_type === 'item.completed:web_search')!.kind, 'tool_result');
   assert.deepEqual(await readFile(original.sources[0]!.path), before);
   assert(normalized.extensions?.codex_web_compatibility);
+});
+
+test('explicit v1 replay stays frozen; v2 accepts only the scalar-search counterpart and retains both raw IDs', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'codex-scalar-')); t.after(() => rm(dir, { recursive: true, force: true }));
+  const inventory = await webFixture(dir, scalarWebBodies()), before = await readFile(inventory.sources[0]!.path);
+  const complete = before.toString().split('\n').find(s => s.includes('"item.completed"'))! + '\n';
+  assert.throws(() => parseJsonStrict(complete), /duplicate/);
+  assert.throws(() => decodeCodex164WebRecord(Buffer.from(complete), '0.164.0', undefined, CODEX_WEB_INTERPRETATION_V1));
+  const decoded = decodeCodex164WebRecord(Buffer.from(complete), '0.164.0');
+  assert.equal(decoded.id_occurrences.length, 2); assert.equal(Object.hasOwn(decoded.value.item as object, 'id'), false);
+  const v1 = await corroborateCodexWeb(inventory.sources, ROOT, '0.164.0', {}, CODEX_WEB_INTERPRETATION_V1);
+  assert.equal(v1.interpretation, CODEX_WEB_INTERPRETATION_V1); assert.equal(v1.pairs.length, 0); assert(v1.rejected.includes('non-compatible-stream-gap'));
+  const v2 = await corroborateCodexWeb(inventory.sources, ROOT, '0.164.0');
+  assert.equal(v2.interpretation, CODEX_WEB_INTERPRETATION); assert.deepEqual(v2.rejected, []); assert.equal(v2.pairs.length, 1);
+  const readable = []; for await (const record of readCodexWebSource(inventory.sources[0]!, v2, { includeRaw: true })) readable.push(record);
+  assert(readable.every(record => record.kind === 'record')); assert.deepEqual(Buffer.concat(readable.map(record => record.raw!)), before);
+  // Relabeling a v2 report cannot make the frozen v1 decoder consume scalar records.
+  const replay = []; for await (const record of readCodexWebSource(inventory.sources[0]!, { ...v2, interpretation: CODEX_WEB_INTERPRETATION_V1 })) replay.push(record);
+  assert.equal(replay.filter(record => record.kind === 'gap').length, 1);
+  const normalized = await normalizeEvidence('codex', await interpretCapturedCodexInventory(inventory));
+  assert.deepEqual(normalized.gaps, []); assert.equal(normalized.sessions[0]!.terminal_observed, true);
+  assert.deepEqual(await readFile(inventory.sources[0]!.path), before);
+  const array = await webFixture(dir, webBodies());
+  const oldArray = await corroborateCodexWeb(array.sources, ROOT, '0.164.0', {}, CODEX_WEB_INTERPRETATION_V1), newArray = await corroborateCodexWeb(array.sources, ROOT, '0.164.0');
+  assert.deepEqual({ ...newArray, interpretation: CODEX_WEB_INTERPRETATION_V1 }, oldArray); assert.equal(oldArray.pairs.length, 1);
+  await assert.rejects(corroborateCodexWeb(inventory.sources, ROOT, '0.164.0', {}, 'unknown' as typeof CODEX_WEB_INTERPRETATION));
+});
+
+test('scalar search rejects mixed, both-populated, wrong-null, extra and ambiguous forms even when both sources match', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'codex-scalar-negative-')); t.after(() => rm(dir, { recursive: true, force: true }));
+  const replace = (b: Record<string, string>, streamAction: unknown, transcriptAction: unknown) => {
+    b.stream = b.stream!.replace('"action":{"type":"search","query":"café"}', `"action":${JSON.stringify(streamAction)}`);
+    b.transcript = b.transcript!.replace('"action":{"type":"search","query":"café","queries":null}', `"action":${JSON.stringify(transcriptAction)}`);
+  };
+  const mutations: [string, (b: Record<string, string>) => void][] = [
+    ['both-populated', b => replace(b, { type: 'search', query: 'café', queries: ['café'] }, { type: 'search', query: 'café', queries: ['café'] })],
+    ['wrong-null', b => replace(b, { type: 'search', query: null }, { type: 'search', query: null, queries: null })],
+    ['omitted-null', b => replace(b, { type: 'search', query: 'café' }, { type: 'search', query: 'café' })],
+    ['array-in-query', b => replace(b, { type: 'search', query: ['café'] }, { type: 'search', query: ['café'], queries: null })],
+    ['extra-null', b => replace(b, { type: 'search', query: 'café', extra: null }, { type: 'search', query: 'café', queries: null, extra: null })],
+    ['stream-null-alternate', b => replace(b, { type: 'search', query: 'café', queries: null }, { type: 'search', query: 'café', queries: null })],
+    ['mixed-array-transcript', b => replace(b, { type: 'search', query: 'café' }, { type: 'search', queries: ['café'], query: null })],
+    ['mixed-scalar-transcript', b => replace(b, { type: 'search', queries: ['café'] }, { type: 'search', query: 'café', queries: null })],
+    ['same-unknown', b => replace(b, { type: 'unknown', query: 'café' }, { type: 'unknown', query: 'café', queries: null })],
+    ['altered-query', b => { b.transcript = b.transcript!.replace('"action":{"type":"search","query":"café"', '"action":{"type":"search","query":"different"'); }],
+    ['nested-duplicate', b => { b.stream = b.stream!.replace('"action":{"type":"search","query":"café"}', '"action":{"type":"search","query":"café","query":"café"}'); }],
+    ['foreign-owner', b => { b.transcript = b.transcript!.replace(`"thread_id":"${ROOT}","turn_id"`, `"thread_id":"${TURN}","turn_id"`); }],
+    ['foreign-turn', b => { b.transcript = b.transcript!.replace(`"turn_id":"${TURN}","item"`, `"turn_id":"${ROOT}","item"`); }],
+    ['altered-results', b => { b.transcript = b.transcript!.replace('Synthetic answer.', 'Different result.'); }],
+  ];
+  for (const [name, mutate] of mutations) {
+    const bodies = scalarWebBodies(); mutate(bodies); const inventory = await webFixture(dir, bodies), result = await corroborateCodexWeb(inventory.sources, ROOT, '0.164.0');
+    assert.equal(result.pairs.length, 0, name); assert(result.rejected.length, name);
+    assert.equal((await interpretCapturedCodexInventory(inventory)).sources[0]!.complete, false, name);
+  }
+  const bodies = scalarWebBodies(), ordered = [{ url: 'https://one.test/', title: 'One' }, { url: 'https://two.test/', title: 'Two' }];
+  bodies.stream = bodies.stream!.replace(bodies.stream!.split('\n').find(record => record.includes('"item.completed"'))! + '\n', webRecord(true, 'item_1', EXEC, { type: 'search', query: 'café' }, ordered));
+  bodies.transcript = bodies.transcript!.split('\n').filter(Boolean).map(record => { const value = JSON.parse(record); if (value.payload?.type === 'item_completed') value.payload.item.results = ordered; return line(value); }).join('');
+  let inventory = await webFixture(dir, bodies); assert.equal((await corroborateCodexWeb(inventory.sources, ROOT, '0.164.0')).pairs.length, 1);
+  bodies.transcript = bodies.transcript!.replace(JSON.stringify(ordered), JSON.stringify([...ordered].reverse()));
+  inventory = await webFixture(dir, bodies); assert.equal((await corroborateCodexWeb(inventory.sources, ROOT, '0.164.0')).pairs.length, 0);
 });
 
 test('openPage conversion is exact; all other content changes and pair/owner ambiguities fail closed', async t => {
@@ -107,7 +169,7 @@ test('openPage conversion is exact; all other content changes and pair/owner amb
 });
 
 test('real local process capture remains complete; only fully corroborated web evidence refines its unknown ending', async t => {
-  for (const malformed of [false, true]) {
+  for (const scalar of [false, true]) for (const malformed of [false, true]) {
     const directory = await realpath(await mkdtemp(join(tmpdir(), 'codex-web-lifecycle-'))); t.after(() => rm(directory, { recursive: true, force: true }));
     const home = join(directory, 'home'), project = join(directory, 'project'), taskDirectory = join(project, 'task'); await mkdir(taskDirectory, { recursive: true });
     const definition = task();
@@ -120,7 +182,7 @@ test('real local process capture remains complete; only fully corroborated web e
       // locally authored fixed-output script, never an installed model client.
       override async assertLaunchReady() {}
       override async prepare(request: PrepareRequest): Promise<LaunchSpec> {
-        const bodies = webBodies(SEED), native = join(home, '.codex', 'sessions'), hookDirectory = join(request.runDirectory, 'private', 'hooks', request.segmentId);
+        const bodies = scalar ? scalarWebBodies(SEED) : webBodies(SEED), native = join(home, '.codex', 'sessions'), hookDirectory = join(request.runDirectory, 'private', 'hooks', request.segmentId);
         await mkdir(native, { recursive: true }); await mkdir(hookDirectory, { recursive: true });
         const transcript = join(native, `rollout-${ROOT}.jsonl`); await writeFile(transcript, bodies.transcript!);
         const hooks = bodies.hooks!.trimEnd().split('\n').map(s => JSON.parse(s));

@@ -4,15 +4,22 @@ import type { EvidenceSource } from '../core/client.js';
 import { hashFile } from '../artifacts/index.js';
 import { readNdjson, type NdjsonItem, type NdjsonOptions } from '../evidence/ndjson.js';
 
-export const CODEX_WEB_INTERPRETATION = 'codex-0.164.0-web-search-duplicate-id-v1';
+export const CODEX_WEB_INTERPRETATION_V1 = 'codex-0.164.0-web-search-duplicate-id-v1';
+export const CODEX_WEB_INTERPRETATION = 'codex-0.164.0-web-search-duplicate-id-v2';
+export type CodexWebInterpretation = typeof CODEX_WEB_INTERPRETATION_V1 | typeof CODEX_WEB_INTERPRETATION;
+const supportedInterpretation = (value: unknown): value is CodexWebInterpretation => value === CODEX_WEB_INTERPRETATION_V1 || value === CODEX_WEB_INTERPRETATION;
 const VERSION = '0.164.0';
 const uuid = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
 const executionId = new RegExp(`^exec-${uuid}$`), turnId = new RegExp(`^${uuid}$`);
 const object = (value: unknown): JsonObject => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as JsonObject : {};
 const same = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
 const keys = (value: JsonObject) => Object.keys(value).sort().join(',');
-function observedAction(value: JsonObject, transcript: boolean): boolean {
-  if (value.type === 'search') return keys(value) === (transcript ? 'queries,query,type' : 'queries,type') && Array.isArray(value.queries) && value.queries.every(query => typeof query === 'string') && (!transcript || value.query === null);
+function observedAction(value: JsonObject, transcript: boolean, interpretation: CodexWebInterpretation): boolean {
+  if (value.type === 'search') {
+    const arraySearch = keys(value) === (transcript ? 'queries,query,type' : 'queries,type') && Array.isArray(value.queries) && value.queries.every(query => typeof query === 'string') && (!transcript || value.query === null);
+    const scalarSearch = interpretation === CODEX_WEB_INTERPRETATION && keys(value) === (transcript ? 'queries,query,type' : 'query,type') && typeof value.query === 'string' && (!transcript || value.queries === null);
+    return arraySearch || scalarSearch;
+  }
   return value.type === (transcript ? 'openPage' : 'open_page') && keys(value) === 'type,url' && typeof value.url === 'string';
 }
 interface Occurrence { occurrence: number; key_offset: number; value_offset: number; value_length: number; value: string }
@@ -23,8 +30,8 @@ export interface DecodedWebRecord { value: JsonObject; transport_id: string; exe
  * are retained with byte coordinates; the derived value deliberately has NO id
  * member, so an ambiguous /item/id can never serve as a source reference.
  */
-export function decodeCodex164WebRecord(input: Uint8Array, version: string | undefined, maxBytes = DEFAULT_LIMITS.ndjson_line_bytes): DecodedWebRecord {
-  if (version !== VERSION || !Number.isSafeInteger(maxBytes) || maxBytes < 1 || input.byteLength > maxBytes) throw new Error('Unsupported Codex web envelope');
+export function decodeCodex164WebRecord(input: Uint8Array, version: string | undefined, maxBytes = DEFAULT_LIMITS.ndjson_line_bytes, interpretation: CodexWebInterpretation = CODEX_WEB_INTERPRETATION): DecodedWebRecord {
+  if (!supportedInterpretation(interpretation) || version !== VERSION || !Number.isSafeInteger(maxBytes) || maxBytes < 1 || input.byteLength > maxBytes) throw new Error('Unsupported Codex web envelope');
   const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(input);
   let at = 0, nodes = 0;
   const fail = (): never => { throw new Error('Unsupported Codex web envelope'); };
@@ -60,7 +67,7 @@ export function decodeCodex164WebRecord(input: Uint8Array, version: string | und
   token(','); key('query'); const query = value(2); if (typeof query !== 'string') fail();
   token(','); key('action'); const action = value(2); if (!action || Array.isArray(action) || typeof action !== 'object') fail();
   const item: JsonObject = { type: 'web_search', query, action };
-  if (type === 'item.completed') { if (!observedAction(object(action), false)) fail(); token(','); key('results'); const results = value(2); if (!Array.isArray(results)) fail(); item.results = results; }
+  if (type === 'item.completed') { if (!observedAction(object(action), false, interpretation)) fail(); token(','); key('results'); const results = value(2); if (!Array.isArray(results)) fail(); item.results = results; }
   else if (query !== '' || !same(action, { type: 'other' })) fail();
   token('}'); token('}'); ws(); if (at !== text.length || nodes > 200_000) fail();
   return { value: { type, item }, transport_id: transport, execution_id: execution, id_occurrences: occurrences };
@@ -70,7 +77,7 @@ interface Location { source_id: string; artifact_sha256: string; record_ordinal:
 interface Candidate { source: EvidenceSource; line: NdjsonItem & { sha256: string }; decoded: DecodedWebRecord }
 export interface CodexWebPair { transport_id: string; execution_id: string; started: Location & { id_occurrences: Occurrence[] }; completed: Location & { id_occurrences: Occurrence[] }; transcript: Location; prompt_hook: Location; request_hook: Location }
 export interface CodexWebCompatibility {
-  interpretation: typeof CODEX_WEB_INTERPRETATION; client_version: string | null; root_session_id: string; turn_id: string | null;
+  interpretation: CodexWebInterpretation; client_version: string | null; root_session_id: string; turn_id: string | null;
   pairs: CodexWebPair[]; rejected: string[];
 }
 const location = (source: EvidenceSource, line: NdjsonItem): Location => ({ source_id: source.id, artifact_sha256: source.sha256, record_ordinal: line.ordinal, offset: line.offset, length: line.length, sha256: line.sha256! });
@@ -79,8 +86,9 @@ const location = (source: EvidenceSource, line: NdjsonItem): Location => ({ sour
  * This first interpretation supports a single current root turn, not descendants,
  * multi-turn stream reuse, or an unfinished web pair.
  */
-export async function corroborateCodexWeb(sources: readonly EvidenceSource[], root: string, version: string | undefined, options: NdjsonOptions = {}): Promise<CodexWebCompatibility> {
-  const result: CodexWebCompatibility = { interpretation: CODEX_WEB_INTERPRETATION, client_version: version ?? null, root_session_id: root, turn_id: null, pairs: [], rejected: [] };
+export async function corroborateCodexWeb(sources: readonly EvidenceSource[], root: string, version: string | undefined, options: NdjsonOptions = {}, interpretation: CodexWebInterpretation = CODEX_WEB_INTERPRETATION): Promise<CodexWebCompatibility> {
+  if (!supportedInterpretation(interpretation)) throw new Error('Unsupported Codex web interpretation');
+  const result: CodexWebCompatibility = { interpretation, client_version: version ?? null, root_session_id: root, turn_id: null, pairs: [], rejected: [] };
   const reject = (why: string) => { if (!result.rejected.includes(why)) result.rejected.push(why); };
   const stream = sources.filter(s => s.format === 'codex:stream');
   if (stream.length !== 1) return result;
@@ -97,7 +105,7 @@ export async function corroborateCodexWeb(sources: readonly EvidenceSource[], ro
     }
     if (line.reason !== 'invalid_json' || !line.raw || !line.sha256) { reject('non-compatible-stream-gap'); continue; }
     if (candidates.length >= 2048 || (indexedBytes += line.length) > 64 * 1024 * 1024) { reject('compatibility-index-limit'); break; }
-    try { const { raw, ...coordinates } = line; candidates.push({ source: stream[0]!, line: { ...coordinates, sha256: line.sha256 }, decoded: decodeCodex164WebRecord(raw, version, options.maxLineBytes) }); if (!streamActive || streamRoot !== root) reject('web-record-outside-stream-turn'); }
+    try { const { raw, ...coordinates } = line; candidates.push({ source: stream[0]!, line: { ...coordinates, sha256: line.sha256 }, decoded: decodeCodex164WebRecord(raw, version, options.maxLineBytes, interpretation) }); if (!streamActive || streamRoot !== root) reject('web-record-outside-stream-turn'); }
     catch { reject('non-compatible-stream-gap'); }
   }
   if (!candidates.length) return result;
@@ -170,10 +178,11 @@ export async function corroborateCodexWeb(sources: readonly EvidenceSource[], ro
     if (group.length !== 2 || !start || !end || start.decoded.value.type !== 'item.started' || end.decoded.value.type !== 'item.completed' || start.decoded.transport_id !== end.decoded.transport_id || !match || match.length !== 1) { reject('unique-paired-web-completion-required'); continue; }
     const { type, kind, id, ...content } = match[0]!.item;
     const originalAction = object(content.action), action = { ...originalAction }, streamItem = object(end.decoded.value.item), streamAction = object(streamItem.action);
-    if (!observedAction(originalAction, true)) { reject('unsupported-web-action'); continue; }
-    // Exactly the two observed transport conversions; no lossy field filtering.
+    if (!observedAction(originalAction, true, interpretation)) { reject('unsupported-web-action'); continue; }
+    // Exact versioned transport conversions; no generic null/field filtering.
     if (action.type === 'openPage') action.type = 'open_page';
     if (action.type === 'search' && action.query === null && !Object.hasOwn(streamAction, 'query')) delete action.query;
+    if (interpretation === CODEX_WEB_INTERPRETATION && action.type === 'search' && action.queries === null && !Object.hasOwn(streamAction, 'queries')) delete action.queries;
     if (!same({ type: 'web_search', ...content, action }, streamItem)) { reject('web-content-mismatch'); continue; }
     if (promptHook && requestHook) result.pairs.push({ transport_id: start.decoded.transport_id, execution_id: exec, started: { ...location(start.source, start.line), id_occurrences: start.decoded.id_occurrences }, completed: { ...location(end.source, end.line), id_occurrences: end.decoded.id_occurrences }, transcript: match[0]!.location, prompt_hook: promptHook, request_hook: requestHook });
   }
@@ -186,7 +195,7 @@ export async function* readCodexWebSource(source: EvidenceSource, report: CodexW
   for await (const line of readNdjson(source.path, { ...options, includeRaw: true })) {
     const ref = accepted.get(line.ordinal);
     if (line.kind === 'gap' && line.reason === 'invalid_json' && line.raw && ref && line.sha256 === ref.sha256 && line.offset === ref.offset && line.length === ref.length) {
-      try { const decoded = decodeCodex164WebRecord(line.raw, report!.client_version ?? undefined, options.maxLineBytes); yield { kind: 'record', ordinal: line.ordinal, offset: line.offset, length: line.length, sha256: ref.sha256, value: decoded.value, ...(options.includeRaw ? { raw: line.raw } : {}) }; continue; } catch { /* Keep the original gap. */ }
+      try { const decoded = decodeCodex164WebRecord(line.raw, report!.client_version ?? undefined, options.maxLineBytes, report!.interpretation); yield { kind: 'record', ordinal: line.ordinal, offset: line.offset, length: line.length, sha256: ref.sha256, value: decoded.value, ...(options.includeRaw ? { raw: line.raw } : {}) }; continue; } catch { /* Keep the original gap. */ }
     }
     yield line;
   }
