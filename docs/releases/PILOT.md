@@ -17,7 +17,7 @@ Read-only checks on 2026-12-07 at 21:37 UTC initially found neither repository. 
 
 Philip is the creator/evaluation owner. The user will run the distinct donor from their own other machine/account; that trial has not happened yet. A separate account is required to test actual fork permissions; a creator submitting to their own repository is not a substitute. The coordinated pilot may include disclosed technical help. It cannot count as the later zero-rescue creator/nontechnical-donor test. Each participant uses their own sign-in; credentials are never copied between machines.
 
-On 2026-12-08 the creator deferred that other-machine test until local work is complete. Finish the kit and its reviewed public setup first. The pilot may advance to the final verified development release through its protected maintenance flow; retain the old release unchanged and bind the eventual donor handoff to the resulting actual pin. Do not substitute a creator-as-donor result or wait for the deferred participant before finishing available work.
+On 2026-12-08 the creator deferred that other-machine test until local work is complete. Finish the kit and its reviewed public setup first. The existing pilot remains fixed to its reviewed dev.3 pin and donor instructions; its protected maintenance checker does not permit a pin upgrade. Publish the final dev.4 kit separately for new creator projects and independent tests, using its exact archive pin. Do not substitute a creator-as-donor result or wait for the deferred participant before finishing available work.
 
 ## Exact publication scope
 
