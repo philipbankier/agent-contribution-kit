@@ -7,22 +7,22 @@ import type { ClientId, JsonObject } from '../contracts/types.js';
 import type { ClientCapabilities, ProbeOptions } from '../core/client.js';
 import { readBounded } from '../shared/io.js';
 
-export const ADAPTER_VERSION = '1.2.0';
+export const ADAPTER_VERSION = '1.3.0';
 // Earlier execution keeps its historical version. This allowlist does not
 // waive raw evidence, recorder, or versioned interpretation requirements.
-export const VERIFIED_ADAPTER_VERSIONS: readonly string[] = ['1.0.0', '1.1.0', ADAPTER_VERSION];
+export const VERIFIED_ADAPTER_VERSIONS: readonly string[] = ['1.0.0', '1.1.0', '1.2.0', ADAPTER_VERSION];
 export const PINNED_CLIENTS = { 'claude-code': '2.1.337', codex: '0.164.0', 'antigravity-cli': '1.5.25' } as const;
 export const EXECUTABLES = { 'claude-code': 'claude', codex: 'codex', 'antigravity-cli': 'agy' } as const;
-export interface ProbeResult { code: number | null; stdout: string; stderr: string; complete: boolean }
+export interface ProbeResult { code: number | null; stdout: string; stderr: string; complete: boolean; spawnError?: string }
 /** Read-only CLI probes are bounded, never invoke a model, and never return raw output to public diagnostics. */
 export async function probeCommand(executable: string, argv: string[], environment: NodeJS.ProcessEnv): Promise<ProbeResult> {
   return new Promise(resolveResult => {
     const child = spawn(executable, argv, { env: environment, shell: false, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     const outputs = { stdout: [] as Buffer[], stderr: [] as Buffer[] };
     let size = 0, complete = true, settled = false;
-    const finish = (code: number | null) => {
+    const finish = (code: number | null, spawnError?: string) => {
       if (settled) return; settled = true; clearTimeout(timer);
-      resolveResult({ code, stdout: Buffer.concat(outputs.stdout).toString('utf8'), stderr: Buffer.concat(outputs.stderr).toString('utf8'), complete });
+      resolveResult({ code, stdout: Buffer.concat(outputs.stdout).toString('utf8'), stderr: Buffer.concat(outputs.stderr).toString('utf8'), complete, ...(spawnError ? { spawnError } : {}) });
     };
     const abort = () => {
       complete = false;
@@ -36,7 +36,7 @@ export async function probeCommand(executable: string, argv: string[], environme
       outputs[which].push(Buffer.from(bytes));
     };
     child.stdout.on('data', bytes => capture('stdout', bytes)); child.stderr.on('data', bytes => capture('stderr', bytes));
-    child.once('error', () => { complete = false; finish(null); });
+    child.once('error', error => { complete = false; finish(null, (error as NodeJS.ErrnoException).code ?? 'UNKNOWN'); });
     child.once('close', finish);
   });
 }
@@ -105,7 +105,16 @@ export async function probeClient(client: ClientId, options: ProbeOptions = {}, 
   const block = (code: string, message: string, next_action: string) => result.blockers.push({ code, message, next_action });
   const version = await execute(executable, ['--version'], environment);
   result.version = (version.stdout + version.stderr).match(/\b\d+\.\d+\.\d+\b/)?.[0] ?? 'unknown';
-  if (!version.complete || version.code !== 0 || result.version !== PINNED_CLIENTS[client]) {
+  if (version.spawnError) {
+    const missing = version.spawnError === 'ENOENT';
+    block(missing ? 'CLIENT_EXECUTABLE_MISSING' : 'CLIENT_EXECUTABLE_UNAVAILABLE', `Cannot launch ${executable} for ${client} ${PINNED_CLIENTS[client]} (${version.spawnError}).`, 'Install the documented exact version and pass its executable path with --client-executable.');
+    return result;
+  }
+  if (!version.complete || version.code !== 0 || result.version === 'unknown') {
+    block('CLIENT_VERSION_UNVERIFIED', `Could not read the version of ${executable}; expected ${client} ${PINNED_CLIENTS[client]}.`, 'Run the selected executable with --version and check its output before retrying doctor.');
+    return result;
+  }
+  if (result.version !== PINNED_CLIENTS[client]) {
     block('CLIENT_VERSION_UNSUPPORTED', `This adapter requires ${client} ${PINNED_CLIENTS[client]}; detected ${result.version}.`, 'Install the documented exact version or use an adapter tested against your version.'); return result;
   }
   const help = await execute(executable, client === 'codex' ? ['exec', '--help'] : ['--help'], environment);

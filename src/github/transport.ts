@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process';
 import { parseJsonStrict, canonicalJson, type JsonValue } from '../contracts/index.js';
 import { hashFile, writeVerifiedFile, type FileDigest } from '../artifacts/index.js';
 import { ContributeError } from '../shared/errors.js';
+import { PublicReads } from './public-reads.js';
 import { GitHubError,reject } from './errors.js';
 import type { ApiOptions,GitHubApi,HttpDriver,Method,WireRequest,WireResponse } from './types.js';
 export const GITHUB_API_VERSION='2026-03-10';
@@ -62,11 +63,19 @@ async function collect(response:WireResponse,maxBytes:number):Promise<Uint8Array
  try{for await(const chunk of response.body){length+=chunk.byteLength;if(length>maxBytes)reject('GITHUB_RESPONSE_LIMIT','GitHub response exceeds its byte ceiling.',5);chunks.push(chunk);}return Buffer.concat(chunks,length);}
  finally{response.cancel();}
 }
-function retryDelay(headers:Record<string,string>):number|null{
- const after=headers['retry-after'];if(after&&/^\d+$/.test(after))return Math.min(30_000,Number(after)*1000);
- const reset=headers['x-ratelimit-reset'];if(reset&&/^\d+$/.test(reset))return Math.min(30_000,Math.max(0,Number(reset)*1000-Date.now()));return null;
+function responseError(response: WireResponse): GitHubError {
+ const { status, headers } = response;
+ const exhausted = headers['x-ratelimit-remaining'] === '0';
+ const retry = headers['retry-after'];
+ const limited = status === 429 || status === 403 && (exhausted || retry !== undefined);
+ const reset = headers['x-ratelimit-reset'];
+ const retryMs = retry && /^\d{1,9}$/.test(retry) ? Number(retry) * 1000 : null;
+ const resetMs = exhausted && reset && /^\d{1,11}$/.test(reset) ? Math.max(0, Number(reset) * 1000 - Date.now()) : null;
+ const delay = resetMs === null ? retryMs : Math.max(resetMs, retryMs ?? 0);
+ return new GitHubError(status, limited ? 'GITHUB_RATE_LIMIT' : status >= 500 ? 'GITHUB_RETRYABLE' : 'GITHUB_REQUEST_FAILED', delay);
 }
 export class GitHubRestApi implements GitHubApi {
+ private readonly publicReads = new PublicReads();
  private readonly driver:HttpDriver;private readonly timeout:number;private readonly transferTimeout:number;private readonly attempts:number;private readonly pause:(ms:number)=>Promise<void>;
  constructor(private readonly options:RestOptions={}){this.driver=options.driver??nodeHttpsDriver;this.timeout=options.timeoutMs??30_000;this.transferTimeout=options.transferTimeoutMs??600_000;this.attempts=options.maxAttempts??3;this.pause=options.pause??(ms=>new Promise(resolve=>setTimeout(resolve,ms)));
   if(!Number.isSafeInteger(this.timeout)||this.timeout<1||this.timeout>120_000||!Number.isSafeInteger(this.transferTimeout)||this.transferTimeout<1||this.transferTimeout>1_800_000||!Number.isSafeInteger(this.attempts)||this.attempts<1||this.attempts>5)reject('INVALID_NETWORK_LIMIT','Network bounds are invalid.',2);
@@ -86,18 +95,40 @@ export class GitHubRestApi implements GitHubApi {
   catch(error){if(error instanceof ContributeError)throw error;reject('GITHUB_UNAVAILABLE','GitHub transfer was interrupted or unavailable.',5);}
  }
  async json(method:Method,path:string,body?:JsonValue,options:ApiOptions={}):Promise<unknown>{
-  const url=this.url(path);const headers=await this.headers(options.anonymous??false,'application/vnd.github+json');const bytes=body===undefined?undefined:Buffer.from(canonicalJson(body));if(bytes){headers['content-type']='application/json';headers['content-length']=String(bytes.length);}
+  const limit = options.maxBytes ?? 16 * 1024 * 1024;
+  const publicGet = method === 'GET' && body === undefined && (options.anonymous === true || !this.options.token);
+  options.signal?.throwIfAborted();
+  if (method !== 'GET') this.publicReads.clear();
+  if (publicGet) {
+   const cached = this.publicReads.get(path, limit);
+   if (cached !== undefined) return cached;
+  }
+  const url=this.url(path);const headers=await this.headers(options.anonymous??false,'application/vnd.github+json');
+  // The 2026 PR representations omit merge_commit_sha. Pin just the reads that
+  // rely on GitHub's merged commit identity; parent checks remain independent.
+  if(method==='GET' && /^\/repos\/[^/]+\/[^/]+\/(?:pulls\/[0-9]+|commits\/(?:[0-9a-f]{40}|[0-9a-f]{64})\/pulls)$/.test(url.pathname))
+   headers['x-github-api-version']='2022-11-28';
+  const bytes=body===undefined?undefined:Buffer.from(canonicalJson(body));if(bytes){headers['content-type']='application/json';headers['content-length']=String(bytes.length);}
   for(let attempt=0;attempt<this.attempts;attempt++){
    let response:WireResponse;
    try{response=await this.perform(method,url,headers,options,bytes);}catch(error){if(method==='GET'&&attempt+1<this.attempts&&!options.signal?.aborted){await this.pause(250*2**attempt);continue;}throw error;}
-   if(response.status>=200&&response.status<300){const content=await collect(response,options.maxBytes??16*1024*1024);return content.length?parseJsonStrict(content,{maxBytes:options.maxBytes??16*1024*1024}):null;}
-   const delay=retryDelay(response.headers);const transient=response.status===429||response.status>=500||(response.status===403&&response.headers['x-ratelimit-remaining']==='0');response.cancel();
-   if(method==='GET'&&transient&&attempt+1<this.attempts){await this.pause(delay??250*2**attempt);continue;}
-   throw new GitHubError(response.status,transient?'GITHUB_RETRYABLE':'GITHUB_REQUEST_FAILED',delay);
+   if(response.status>=200&&response.status<300){
+    const content = await collect(response, limit);
+    const value = content.length ? parseJsonStrict(content, { maxBytes: limit }) : null;
+    if (publicGet) this.publicReads.remember(path, value, content.length);
+    return value;
+   }
+   const failure = responseError(response); response.cancel();
+   const delay = failure.retryAfterMs ?? (failure.code === 'GITHUB_RATE_LIMIT' ? 60_000 : 250 * 2 ** attempt);
+   if (method === 'GET' && (failure.code === 'GITHUB_RETRYABLE' || failure.code === 'GITHUB_RATE_LIMIT') && delay <= 30_000 && attempt + 1 < this.attempts) {
+    await this.pause(delay); continue;
+   }
+   throw failure;
   }
   reject('GITHUB_UNAVAILABLE','GitHub exhausted bounded retry attempts.',5);
  }
  async upload(path:string,file:FileDigest,mediaType:string,options:ApiOptions={}):Promise<unknown>{
+  this.publicReads.clear();
   await hashFile(file.path,{expectedSha256:file.sha256,expectedSizeBytes:file.size_bytes,maxBytes:256*1024*1024});
   if(!/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(mediaType))reject('INVALID_MEDIA_TYPE','The upload media type is invalid.',2);
   const headers=await this.headers(false,'application/vnd.github+json');headers['content-type']=mediaType;headers['content-length']=String(file.size_bytes);
@@ -105,14 +136,16 @@ export class GitHubRestApi implements GitHubApi {
   try{
    const before=await handle.stat();if(!before.isFile()||before.size!==file.size_bytes)reject('UPLOAD_SOURCE_CHANGED','The upload source is not the verified regular file.');
    const response=await this.perform('POST',this.url(path,true),headers,options,handle.createReadStream({autoClose:false}),true);
-   if(response.status<200||response.status>=300){response.cancel();throw new GitHubError(response.status);}
+   if(response.status<200||response.status>=300){const failure=responseError(response);response.cancel();throw failure;}
    const result=parseJsonStrict(await collect(response,1024*1024),{maxBytes:1024*1024});
    const after=await handle.stat();if(before.size!==after.size||before.mtimeMs!==after.mtimeMs||before.ctimeMs!==after.ctimeMs)reject('UPLOAD_SOURCE_CHANGED','The upload source changed while streaming.');
    await hashFile(file.path,{expectedSha256:file.sha256,expectedSizeBytes:file.size_bytes,maxBytes:256*1024*1024});return result;
   }finally{await handle.close();}
  }
  async download(path:string,destination:string,expected:{size_bytes:number;sha256:string},options:ApiOptions={}):Promise<FileDigest>{
-  let url=this.url(path);const headers=await this.headers(options.anonymous??false,'application/octet-stream');const bounded={...options,signal:this.signal(options,true)};
+  let url=this.url(path);
+  if (options.anonymous === true || !this.options.token) url = this.publicReads.assetURL(path) ?? url;
+  const headers=await this.headers(options.anonymous??false,'application/octet-stream');const bounded={...options,signal:this.signal(options,true)};
   for(let redirects=0;redirects<=5;redirects++){
    const forwarded={...headers};if(url.hostname!=='api.github.com')delete forwarded.authorization;
    const response=await this.perform('GET',url,forwarded,bounded,undefined,true);
@@ -120,7 +153,7 @@ export class GitHubRestApi implements GitHubApi {
     response.cancel();if(redirects===5||!response.headers.location)reject('ASSET_REDIRECT_LIMIT','The GitHub asset redirect chain is invalid.',5);
     url=assertAssetUrl(new URL(response.headers.location,url));continue;
    }
-   if(response.status!==200){response.cancel();throw new GitHubError(response.status);}
+   if(response.status!==200){const failure=responseError(response);response.cancel();throw failure;}
    const declared=response.headers['content-length'];if(declared&&(!/^\d+$/.test(declared)||Number(declared)!==expected.size_bytes)){response.cancel();reject('ASSET_SIZE_MISMATCH','The asset response length differs from its declaration.');}
    try{return await writeVerifiedFile(response.body,destination,{expectedSha256:expected.sha256,expectedSizeBytes:expected.size_bytes,maxBytes:256*1024*1024,signal:bounded.signal});}
    finally{response.cancel();}
@@ -129,6 +162,11 @@ export class GitHubRestApi implements GitHubApi {
  }
 }
 /** Credentials remain in memory and are never included in logs, journals or child argv. */
+/** Bind authenticated requests within one CLI command to the same login. */
+export function githubCliSessionToken(): () => Promise<string> {
+ let token: Promise<string> | undefined;
+ return () => token ??= githubCliToken();
+}
 export function githubCliToken():Promise<string>{
  return new Promise((resolve,rejectPromise)=>{
   const child=spawn('gh',['auth','token','--hostname','github.com'],{stdio:['ignore','pipe','ignore'],windowsHide:true});let output='',oversized=false;

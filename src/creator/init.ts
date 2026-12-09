@@ -1,3 +1,4 @@
+import { GitHubError } from '../github/errors.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, writeFile, unlink, rmdir, readdir, realpath, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
@@ -214,6 +215,15 @@ export async function applyProjectInitialization(plan: InitPlan, options: {
     }
 }
 /** Read-only readiness verification. It neither creates a repository nor publishes artifacts. */
+async function checkSetupResource<T>(operation: Promise<T>, label: string): Promise<T> {
+    try { return await operation; }
+    catch (error) {
+        if (error instanceof GitHubError && error.status === 404)
+            fail('SETUP_RESOURCE_MISSING', `GitHub could not find or show ${label} to the current account.`, 4);
+        throw error;
+    }
+}
+
 export async function verifyCreatorSetup(client: GitHubClient, options: {
     project: ProjectV1;
     policy: TrustedPolicy;
@@ -228,12 +238,12 @@ export async function verifyCreatorSetup(client: GitHubClient, options: {
     validateToolchainPin(options.toolchain);
     if (options.project.repository !== options.policy.repository)
         fail('INIT_REPOSITORY', 'Project and workflow repositories differ.');
-    const repo = await client.repository(options.project.repository), user = await client.user();
+    const repo = await checkSetupResource(client.repository(options.project.repository), `repository ${options.project.repository}`), user = await client.user();
     if (repo.private || await client.permission(repo.full_name, user.login) !== 'write')
         fail('CREATOR_PERMISSION', 'Creator setup needs your own public repository with write access.', 4);
-    await assertProtectedBranch(client, repo, options.policy);
+    await checkSetupResource(assertProtectedBranch(client, repo, options.policy), `branch protection for ${repo.full_name}/${repo.default_branch}`);
     for (const path of [options.policy.advisory_workflow_path, options.policy.validator_workflow_path]) {
-        const workflow = await client.workflow(repo.full_name, path);
+        const workflow = await checkSetupResource(client.workflow(repo.full_name, path), `workflow ${path} in ${repo.full_name}`);
         if (workflow.path !== path || workflow.state !== 'active')
             fail('SETUP_WORKFLOW', 'Install the trusted workflows on the default branch before opening contributions.');
     }

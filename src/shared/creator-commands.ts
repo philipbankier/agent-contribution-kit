@@ -3,10 +3,10 @@ import { resolve, join } from 'node:path';
 import { parseJsonStrict, parseRecord } from '../contracts/index.js';
 import { ContributeError } from './errors.js';
 import { readBounded, resolveWithin } from './io.js';
-import { GitHubClient, GitHubRestApi, githubCliToken, parseTrustedPolicy, prepareTrustedContext } from '../github/index.js';
+import { GitHubClient, GitHubRestApi, githubCliSessionToken, parseTrustedPolicy, prepareTrustedContext } from '../github/index.js';
 import { planProjectInitialization, applyProjectInitialization, verifyCreatorSetup, type InitOptions } from '../creator/init.js';
 import { importReference } from '../creator/reference.js';
-import { inspectRun, downloadCanonicalArtifact } from '../creator/inspect.js';
+import { inspectRun, downloadAcceptedRun } from '../creator/inspect.js';
 import { acceptRun } from '../creator/accept.js';
 import { applyImprovement } from '../creator/apply.js';
 import { evaluateRun } from '../creator/evaluate.js';
@@ -14,7 +14,8 @@ import { validateForWorkflow } from '../validation/workflow.js';
 import { publishSite, blindPacket, type PlayerCard, type ToolchainPin } from '../site/index.js';
 
 type Output = (data: unknown, message: string, next?: string | null) => void;
-const client = () => new GitHubClient(new GitHubRestApi({ token: githubCliToken }));
+const client = () => new GitHubClient(new GitHubRestApi({ token: githubCliSessionToken() }));
+const publicClient = () => new GitHubClient(new GitHubRestApi());
 const json = async (path: string, bytes = 16 * 1024 * 1024) => parseJsonStrict(await readBounded(resolve(path), bytes), { maxBytes: bytes });
 async function setup(path: string) {
   const root = resolve(path);
@@ -55,12 +56,15 @@ export function registerCreatorCommands(program: Command, output: Output): void 
     });
   program.command('inspect').description('Verify an accepted run from creator-owned records and retained artifacts')
     .requiredOption('--repository <owner/name>', 'Public contribution repository').requiredOption('--run <uuid>', 'Accepted run UUID').option('--receipt <id>', 'Historical receipt ID')
-    .action(async options => output(await inspectRun(client(), { repository: options.repository, runId: options.run, ...(options.receipt ? { receiptId: options.receipt } : {}) }), 'Canonical receipt and provenance checked.'));
-  program.command('download').description('Download an exact artifact from verified creator custody')
-    .requiredOption('--repository <owner/name>', 'Public contribution repository').requiredOption('--run <uuid>', 'Accepted run UUID').requiredOption('--artifact <id>', 'Artifact ID').requiredOption('--out <path>', 'New destination file')
+    .action(async options => output(await inspectRun(publicClient(), { repository: options.repository, runId: options.run, ...(options.receipt ? { receiptId: options.receipt } : {}) }), 'Canonical receipt and provenance checked.'));
+  program.command('download').description('Download one artifact or the complete verified run from public creator custody')
+    .requiredOption('--repository <owner/name>', 'Public contribution repository').requiredOption('--run <uuid>', 'Accepted run UUID')
+    .addOption(new Option('--artifact <id>', 'Artifact ID, saved to a new file').conflicts('all'))
+    .option('--all', 'Save every artifact under its ID and original filename in a new directory').requiredOption('--out <path>', 'New destination file or directory')
     .action(async options => {
-      const github = client(), accepted = await inspectRun(github, { repository: options.repository, runId: options.run });
-      output(await downloadCanonicalArtifact(github, { accepted, artifactId: options.artifact, destination: resolve(options.out) }), 'Canonical artifact downloaded and hash verified.');
+      if (!options.all && !options.artifact) throw new ContributeError('ARTIFACT_SELECTION_REQUIRED', 'Select an artifact or the complete accepted run.', 2, 'Use --artifact <id> or --all.');
+      const result = await downloadAcceptedRun(publicClient(), { repository: options.repository, runId: options.run, destination: resolve(options.out), ...(options.artifact ? { artifactId: options.artifact } : {}) });
+      output(result, options.all ? 'Canonical artifacts downloaded and hash verified.' : 'Canonical artifact downloaded and hash verified.');
     });
   program.command('apply').description('Prepare a reviewed improvement in a separate worktree for source-project review')
     .requiredOption('--repository <owner/name>', 'Contribution repository').requiredOption('--run <uuid>', 'Accepted improvement run UUID').requiredOption('--source <path>', 'Existing source-project checkout').requiredOption('--out <path>', 'New review worktree').option('--publish', 'Push the candidate and open a source-project PR')

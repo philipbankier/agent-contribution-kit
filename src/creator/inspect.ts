@@ -14,16 +14,17 @@ export interface InspectedRun {
 export interface InspectOptions { repository: string; runId: string; receiptId?: string }
 export interface CanonicalDownloadOptions { accepted: InspectedRun; artifactId: string; destination: string }
 
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, rmdir, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { canonicalJson, parseRecord, recordDigest, sha256Bytes } from '../contracts/index.js';
 import type { GitHubClient } from '../github/client.js';
 import type { Release } from '../github/types.js';
+import { ContributeError } from '../shared/errors.js';
 import { snapshotFile, type FileDigest } from '../artifacts/index.js';
 import { assertRunId, object, reject, sameLogin, safeRepository } from '../validation/shared.js';
 import { loadDefinitions } from '../validation/definitions.js';
-import { downloadArtifact } from '../validation/download.js';
+import { downloadArtifact, downloadArtifacts } from '../validation/download.js';
 import { listReceiptReleases, readReleaseRecord, receiptMarker } from '../validation/releases.js';
 
 export function canonicalArtifact(submission: SubmissionV1, receipt: AcceptanceReceiptV1, artifactId: string): ArtifactV1 {
@@ -40,7 +41,7 @@ async function inspectRelease(client: GitHubClient, repository: Repository, rele
   const marker = receiptMarker(release); if (!marker) reject('RECEIPT_INVALID', 'The release is not a creator acceptance receipt.');
   const raw = await readReleaseRecord(client, repository, release, 'receipt.json', marker.receipt_sha256, marker.receipt_size);
   const receipt = parseRecord('acceptance-receipt', raw.bytes);
-  if (receipt.id !== marker.receipt_id || receipt.run_id !== marker.run_id || receipt.repository_id !== repository.id || recordDigest(receipt) !== marker.receipt_sha256 || !release.tag_name.startsWith(`contribute-receipt-${receipt.run_id}-`)) reject('RECEIPT_BINDING', 'The receipt does not match its creator release identity.');
+  if (receipt.id !== marker.receipt_id || receipt.run_id !== marker.run_id || receipt.repository_id !== repository.id || recordDigest(receipt) !== marker.receipt_sha256 || release.tag_name !== `contribute-receipt-${receipt.run_id}-${receipt.id}`) reject('RECEIPT_BINDING', 'The receipt does not match its creator release identity.');
   const source = object(await client.raw('GET', `/repos/${safeRepository(repository.full_name)}/releases/${release.id}`));
   if (!sameLogin(String(object(source?.author)?.login ?? ''), receipt.actor)) reject('RECEIPT_AUTHOR', 'The receipt actor differs from the creator release author.');
   const report = parseRecord('validation-report', (await readReleaseRecord(client, repository, release, 'report.json', marker.report_sha256, marker.report_size)).bytes);
@@ -73,7 +74,7 @@ async function chooseReceipt(client: GitHubClient, repository: Repository, optio
 }
 export async function inspectRun(client: GitHubClient, options: InspectOptions): Promise<InspectedRun> {
   assertRunId(options.runId); const repository = await client.repository(safeRepository(options.repository), true); if (repository.private) reject('PUBLIC_PROJECT_REQUIRED', 'Accepted records must be publicly readable.');
-  return chooseReceipt(client, repository, options, await listReceiptReleases(client, repository));
+  return chooseReceipt(client, repository, options, await listReceiptReleases(client, repository, false, options.runId));
 }
 export async function listAcceptedRuns(client: GitHubClient, options: { repository: string }): Promise<InspectedRun[]> {
   const repository = await client.repository(safeRepository(options.repository), true); if (repository.private) reject('PUBLIC_PROJECT_REQUIRED', 'Accepted records must be publicly readable.');
@@ -81,9 +82,48 @@ export async function listAcceptedRuns(client: GitHubClient, options: { reposito
   for (const runId of ids) { assertRunId(runId); result.push(await chooseReceipt(client, repository, { repository: repository.full_name, runId }, all)); }
   return result;
 }
+async function downloadOne(client: GitHubClient, accepted: InspectedRun, artifactId: string, destination: string): Promise<FileDigest> {
+  const artifact = canonicalArtifact(accepted.submission, accepted.receipt, artifactId);
+  const directory = await mkdtemp(join(tmpdir(), 'contribute-inspect-'));
+  try {
+    const downloaded = await downloadArtifact(client, artifact, directory, accepted.project.limits);
+    return await snapshotFile(downloaded.path, destination, { expectedSha256: artifact.sha256, expectedSizeBytes: artifact.size_bytes, maxBytes: accepted.project.limits.artifact_total_bytes });
+  } finally { await rm(directory, { recursive: true, force: true }); }
+}
+
 export async function downloadCanonicalArtifact(client: GitHubClient, options: CanonicalDownloadOptions): Promise<FileDigest> {
   const accepted = await inspectRun(client, { repository: options.accepted.repository.full_name, runId: options.accepted.submission.run_id, receiptId: options.accepted.receipt.id });
-  const artifact = canonicalArtifact(accepted.submission, accepted.receipt, options.artifactId), directory = await mkdtemp(join(tmpdir(), 'contribute-inspect-'));
-  try { const downloaded = await downloadArtifact(client, artifact, directory, accepted.project.limits); return await snapshotFile(downloaded.path, options.destination, { expectedSha256: artifact.sha256, expectedSizeBytes: artifact.size_bytes, maxBytes: accepted.project.limits.artifact_total_bytes }); }
-  finally { await rm(directory, { recursive: true, force: true }); }
+  return downloadOne(client, accepted, options.artifactId, options.destination);
+}
+
+/** Resolve the current receipt once, including corrections, then verify every selected byte against it. */
+export async function downloadAcceptedRun(client: GitHubClient, options: InspectOptions & { destination: string; artifactId?: string }): Promise<FileDigest | { receipt_id: string; artifacts: (FileDigest & { id: string })[] }> {
+  const accepted = await inspectRun(client, options);
+  if (options.artifactId !== undefined) return downloadOne(client, accepted, options.artifactId, options.destination);
+
+  const artifacts = accepted.submission.artifacts.map(({ id }) => canonicalArtifact(accepted.submission, accepted.receipt, id));
+  const temporary = await mkdtemp(join(tmpdir(), 'contribute-bundle-'));
+  const outputs: (FileDigest & { id: string })[] = [];
+  const directories: string[] = [];
+  try {
+    const files = await downloadArtifacts(client, artifacts, temporary, accepted.project.limits);
+    // Publish only after all public transfers have verified. Reserve a new destination exclusively.
+    await mkdir(options.destination, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'EEXIST') throw new ContributeError('DESTINATION_EXISTS', 'The selected download directory already exists.', 7, 'Choose a new output directory.');
+      throw error;
+    });
+    directories.push(options.destination);
+    for (const { artifact, path } of files) {
+      const directory = join(options.destination, artifact.id);
+      await mkdir(directory, { mode: 0o700 });
+      directories.push(directory);
+      const file = await snapshotFile(path, join(directory, artifact.name), { expectedSha256: artifact.sha256, expectedSizeBytes: artifact.size_bytes, maxBytes: accepted.project.limits.artifact_total_bytes });
+      outputs.push({ id: artifact.id, ...file });
+    }
+    return { receipt_id: accepted.receipt.id, artifacts: outputs };
+  } catch (error) {
+    for (const file of outputs) await unlink(file.path).catch(() => undefined);
+    for (const directory of directories.reverse()) await rmdir(directory).catch(() => undefined);
+    throw error;
+  } finally { await rm(temporary, { recursive: true, force: true }); }
 }

@@ -24,3 +24,6 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: node node_modules/playwright/cli.js install --with-deps chromium
       - run: npm run verify
+      - name: Check the macOS integration paths
+        if: matrix.os == 'macos-latest' && matrix.node == '22'
+        run: npm run test:integration

@@ -12,7 +12,7 @@ Start with one concrete task and a tiny end-to-end trial. The same kit supports 
 
 The kit uses your donor's fork Releases for staging and your repository's Releases for accepted copies. Large files split into verified parts. GitHub has storage, bandwidth and Actions constraints; configure your per-run budget before people spend allowance. No paid object store is a launch dependency, and GitHub is not a permanent archival guarantee.
 
-The trusted validator reads bounded data from the PR. It never executes submitted source, APKs or PR workflow code. Missing fork association uses an exact-head maintainer dispatch fallback. Maintenance/source PRs need explicit creator review and real ordinary checks; creator-authored evaluation/reference additions use their own schema/permission route. No route automatically merges maintenance.
+The trusted validator reads bounded data from the PR. It never executes submitted source, APKs or PR workflow code. When GitHub omits a fork PR association, the validator requires a unique PR for the fork branch, verifies that it is open and matches the source run’s exact fork, branch, head and current default-branch base. An unresolved association requires an exact-head maintainer dispatch. Maintenance/source PRs need explicit creator review and real ordinary checks; creator-authored evaluation/reference additions use their own schema/permission route. No route automatically merges maintenance.
 
 ## Accept, evaluate, adopt
 
@@ -143,10 +143,13 @@ After reviewing the exact head and the concrete public acceptance action:
 contribute accept --project ./my-project --pr PR_NUMBER --head HEAD_SHA --decision accepted_record --merge-reviewed-head
 contribute inspect --repository OWNER/PROJECT --run RUN_UUID
 contribute download --repository OWNER/PROJECT --run RUN_UUID --artifact ARTIFACT_ID --out ./verified-file.apk
+contribute download --repository OWNER/PROJECT --run RUN_UUID --all --out ./verified-run
 contribute evaluate --repository OWNER/PROJECT --run RUN_UUID --record evaluation.json
 ```
 
 Use `--decision approved_candidate` for an improvement. `--journal` selects its private recovery journal. `--supersedes RECEIPT_ID` is an explicit audit correction: it can update the evidence finding without changing the original trial or custody. `inspect --receipt RECEIPT_ID` selects historical receipt evidence. `inspect` checks provenance; `download` retrieves and reassembles exact canonical bytes.
+
+Anyone can run `inspect` and `download` on a public repository without a GitHub account or the GitHub CLI. Use `--all` to verify the current receipt once and save every submitted artifact at `verified-run/ARTIFACT_ID/ORIGINAL_NAME`. Choose a new directory. The reader verifies public numeric membership through GitHub and checks each part and assembled file against its accepted length and SHA-256. If GitHub exhausts the public metadata quota, `GITHUB_RATE_LIMIT` gives the retry time when the server provides one. Repeat the same command after that time.
 
 `evaluate` checks a complete `EvaluationV1` record against the accepted run and exact artifact hash. It records reviewer, rubric, scores/findings, blindness and creator decision separately from evidence admission. Add `--publish` to open the reviewed evaluation as a creator-data PR; the default checks it without publishing. Recording adoption additionally requires verified source-integration evidence.
 

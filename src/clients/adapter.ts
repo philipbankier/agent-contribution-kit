@@ -10,6 +10,8 @@ import { ContributeError } from '../shared/errors.js';
 import { readBounded, writeAtomic } from '../shared/io.js';
 import { collectEvidence, normalizeEvidence } from './evidence.js';
 import { hookDefinition, hookDefinitionDigest, installWorkspaceHooks } from './hooks.js';
+import { codexSkillDiscovery } from './codex-skills.js';
+import { codexProviderFailure } from './provider-failure.js';
 import { nativeFact } from './native.js';
 import { configurationConflicts, PINNED_CLIENTS, probeClient, probeCommand, object } from './probe.js';
 
@@ -23,6 +25,7 @@ function assertSelection(client: ClientId, request: PrepareRequest): void {
 }
 /** Explicit native /hooks review, not a bypass or substitute for observed hook events. */
 export async function acknowledgeHookReview(runDirectory: string, segmentId: string, reviewer: 'donor' | 'setup-agent' = 'donor'): Promise<void> {
+  if (!/^segment-[1-9]\d*$/.test(segmentId) || !['donor','setup-agent'].includes(reviewer)) throw new ContributeError('INVALID_HOOK_REVIEW', 'The hook review needs a prepared segment and the identity of its actual reviewer.', 2, 'Select the prepared segment and either donor or setup-agent.');
   const path = join(runDirectory, 'private', 'client', segmentId, 'launch.json');
   const spec = object(parseJsonStrict(await readBounded(path, 4 * 1024 * 1024)));
   const metadata = object(spec.metadata);
@@ -32,6 +35,7 @@ export async function acknowledgeHookReview(runDirectory: string, segmentId: str
   await writeAtomic(join(runDirectory, 'private', 'client', segmentId, 'hook-review.json'), `${JSON.stringify({ basis: 'review_declaration', reviewer, reviewed_at: new Date().toISOString(), hooks_sha256: digest, definition_sha256: hookDefinitionDigest('codex') })}\n`);
 }
 export class NativeClientAdapter implements ClientAdapter {
+  private readonly verifiedSkillPolicy = new WeakMap<LaunchSpec,string>();
   private readonly options: ProbeOptions;
   constructor(readonly id: ClientId, options: ProbeOptions = {}) {
     const environment = { ...(options.environment ?? process.env) };
@@ -82,6 +86,7 @@ export class NativeClientAdapter implements ClientAdapter {
       env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1';
     } else if (this.id === 'codex') {
       await this.initializeWorkspace(request.workspace);
+      metadata.task_skill_paths = request.task.instructions.skills.map(s => s.path);
       const hooks = await installWorkspaceHooks(this.id, request.workspace); metadata.hooks_path = hooks.path; metadata.hooks_sha256 = hooks.sha256; metadata.hook_review_required = true; metadata.hook_review_path = join(privateDirectory, 'hook-review.json');
       argv = ['exec', '--json', '--color', 'never', '--model', request.configuration.model, '-c', 'model_provider="openai"', '-c', 'forced_login_method="chatgpt"', '-c', 'memories.use_memories=false', '-c', 'memories.generate_memories=false', '--sandbox', request.accessMode];
       if (effort !== null) argv.push('-c', `model_reasoning_effort=${JSON.stringify(effort)}`);
@@ -111,9 +116,17 @@ export class NativeClientAdapter implements ClientAdapter {
     if (this.id === 'codex') {
       const path = typeof spec.metadata.hook_review_path === 'string' ? spec.metadata.hook_review_path : '';
       let review: JsonObject = {}; try { review = object(parseJsonStrict(await readBounded(path, 16 * 1024))); } catch { /* explicit review required */ }
-      if (review.hooks_sha256 !== spec.metadata.hooks_sha256 || review.definition_sha256 !== hookDefinitionDigest('codex')) throw new ContributeError('HOOK_REVIEW_REQUIRED', 'The prepared Codex recorder hooks need native review before the trial.', 3, 'Open Codex in the prepared workspace, review this recorder in /hooks, exit without starting a task, then acknowledge that review.');
+      if (review.basis !== 'review_declaration' || !['donor','setup-agent'].includes(String(review.reviewer)) || review.hooks_sha256 !== spec.metadata.hooks_sha256 || review.definition_sha256 !== hookDefinitionDigest('codex')) throw new ContributeError('HOOK_REVIEW_REQUIRED', 'The prepared Codex recorder hooks need native review before the trial.', 3, 'Open the selected Codex executable in the prepared workspace. Inspect the installed recorder command in /hooks, then exit without sending a prompt. Acknowledge the review using the actual reviewer.', { executable: spec.executable, workspace: spec.cwd, hooks_file: spec.metadata.hooks_path, hooks_sha256: spec.metadata.hooks_sha256 });
       const currentDigest = typeof spec.metadata.hooks_path === 'string' ? sha256Bytes(await readBounded(spec.metadata.hooks_path, 2 * 1024 * 1024)) : null;
       if (currentDigest !== review.hooks_sha256) throw new ContributeError('HOOK_CONFIG_CHANGED', 'The reviewed hook configuration changed before launch.', 3, 'Prepare and review the current hook configuration before starting.');
+      if (this.verifiedSkillPolicy.get(spec) !== recordDigest(spec)) {
+        const declared = spec.metadata.task_skill_paths;
+        if (!Array.isArray(declared) || !declared.every((path): path is string => typeof path === 'string') || spec.metadata.codex_skill_discovery !== undefined) throw new ContributeError('CODEX_SKILL_DISCOVERY_CHANGED', 'The prepared native skill policy is missing or changed.', 3, 'Prepare a fresh launch from the original declaration.');
+        const policy = await codexSkillDiscovery(spec.executable, spec.cwd, declared, this.options.environment!);
+        if (policy.config) spec.argv.splice(1, 0, '-c', policy.config);
+        spec.metadata.codex_skill_discovery = policy.summary;
+        this.verifiedSkillPolicy.set(spec, recordDigest(spec));
+      }
     }
   }
   async launch(spec: LaunchSpec, options: LaunchOptions) {
@@ -126,15 +139,19 @@ export class NativeClientAdapter implements ClientAdapter {
     const finished = running.finished.then(async result => {
       if (result.termination_reason !== 'unknown' || !result.capture_complete) return result;
       let terminal: TerminationReason = 'unknown';
+      let providerFailure: ReturnType<typeof codexProviderFailure> = null;
       for await (const line of readNdjson(result.stdout_path, { maxTotalBytes: options.maxCaptureBytes })) {
         // Capture completeness describes preserved bytes, not JSON semantics.
         // The full cross-source interpretation happens during collection; an
         // opaque stream here cannot establish a natural terminal by itself.
         if (line.kind === 'gap') return result;
         const fact = nativeFact(this.id, line.value, `${this.id}:stream`);
+        if (this.id === 'codex' && fact.type === 'turn.failed') providerFailure = codexProviderFailure(line.value);
+        if (['turn.started', 'turn.completed', 'thread.started'].includes(fact.type)) providerFailure = null;
         if (fact.terminal) terminal = fact.terminal;
         else if (['turn.started', 'turn.failed', 'result'].includes(fact.type) || ['session_start', 'user_input', 'tool_call', 'agent_spawn', 'assistant_output', 'context_change'].includes(fact.kind)) terminal = 'unknown';
       }
+      if (providerFailure?.code === 'usage_limit_reached') return { ...result, termination_reason: 'quota_exhausted' as const };
       return { ...result, termination_reason: result.exit_code === 0 ? terminal : terminal === 'failed' ? 'failed' as const : 'unknown' as const };
     });
     return { ...running, finished };

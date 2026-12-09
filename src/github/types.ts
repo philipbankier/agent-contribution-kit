@@ -20,7 +20,7 @@ export interface ChangedFile {filename:string;status:string;previous_filename:st
 export interface GitCommit {sha:string;tree_sha:string;parents:string[]}
 export interface GitTreeEntry {path:string;mode:string;type:string;sha:string;size:number|null}
 export interface Workflow {id:number;path:string;state:string}
-export interface WorkflowRun {id:number;run_attempt:number;workflow_id:number;event:string;status:string;conclusion:string|null;head_sha:string;repository_id:number;head_repository_id:number|null;actor:User;triggering_actor:User;pull_requests:{number:number;head_sha:string;base_repository_id:number;head_repository_id:number}[]}
+export interface WorkflowRun {id:number;run_attempt:number;workflow_id:number;event:string;status:string;conclusion:string|null;head_sha:string;head_branch?:string|null;repository_id:number;head_repository_id:number|null;actor:User;triggering_actor:User;pull_requests:{number:number;head_sha:string;base_repository_id:number;head_repository_id:number}[]}
 export interface RequiredCheck {name:string;app_id:number;workflow_id:number}
 export interface TrustedPolicy {
  repository:string;

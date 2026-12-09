@@ -1,3 +1,4 @@
+import { publicationPreview } from './submit-preview.js';
 import { mkdir, rename, lstat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join, relative, resolve } from 'node:path';
@@ -98,7 +99,7 @@ export async function readLocalPackage(packageDirectory: string): Promise<LocalP
   if (!value.metadata || typeof value.metadata !== 'object' || !Object.hasOwn(value.metadata, 'rebuild') || Object.keys(value.metadata).some(key => !['rebuild', 'improvement'].includes(key))) throw new ContributeError('DELIVERY_METADATA_INVALID', 'Package delivery metadata is incomplete.', 8, 'Use the original reviewed package.');
   const plan = parseJsonStrict(await readBounded(await resolveWithin(directory, 'package-plan.json'), 1024 * 1024));
   if (!plan || typeof plan !== 'object' || Array.isArray(plan) || plan.run_id !== run.run_id || plan.seal_sha256 !== run.seal_sha256 || plan.project_sha256 !== recordDigest(value.project) || plan.repository !== value.project.repository || recordDigest(plan.metadata) !== recordDigest(value.metadata)) throw new ContributeError('PACKAGE_PLAN_CHANGED', 'The project destination or metadata differs from the reviewed sealed selection.', 7, 'Use a new package directory and review the destination for changed metadata or repository.');
-  if (run.run_id !== value.run_id || value.normalized.run_id !== run.run_id || resolve(value.export_directory) !== join(directory, 'export')) throw new ContributeError('PACKAGE_RUN_MISMATCH', 'The package does not belong to this sealed run or export.', 8, 'Use the original package directory.');
+  if (run.run_id !== value.run_id || value.normalized.run_id !== run.run_id || resolve(value.export_directory) !== join(directory, 'export')) throw new ContributeError('PACKAGE_RUN_MISMATCH', 'The package does not belong to this sealed run or export.', 8, 'Use the original package directory, or run package --run <original sealed run> --out <new directory> --reviewed with the same --redactions and --metadata selections. A filesystem copy cannot relocate the package.');
   const exported = parseJsonStrict(await readBounded(await resolveWithin(directory, 'export/export.json'), 16 * 1024 * 1024)) as unknown as EvidenceExport;
   if (!exported || exported.run_id !== run.run_id || exported.reviewed !== true || !Array.isArray(exported.files)) throw new ContributeError('PACKAGE_EXPORT_INVALID', 'The reviewed export index is missing or inconsistent.', 8, 'Create a fresh reviewed export.');
   if (exported.files.length !== run.sealed_files.length || new Set(exported.files.map(file => file.id)).size !== exported.files.length || exported.files.some(file => !run.sealed_files.some(sealed => sealed.id === file.id && sealed.role === file.role && sealed.name === file.name))) throw new ContributeError('PACKAGE_EXPORT_CHANGED', 'The export removed or replaced a sealed artifact.', 8, 'Use the complete reviewed seal.');
@@ -152,29 +153,46 @@ export async function validateLocalPackage(bundle: LocalPackage, contributor: st
   return verdict;
 }
 /** Uploads only after local evidence validation; retry resumes transport, never inference. */
-export async function submitPackage(client: GitHubClient, options: { packageDirectory: string; note?: string }) {
+interface SubmitOptions { packageDirectory: string; note?: string; reviewSha256?: string }
+async function prepareSubmission(client: GitHubClient, directory: string, note?: string) {
+  const bundle = await readLocalPackage(directory), run = await getRun(bundle.run_directory), user = await client.user();
+  const verdict = await validateLocalPackage(bundle, user.login);
+  if (verdict.ineligible.length || verdict.gaps.length) throw new ContributeError('LOCAL_ADMISSION_FAILED', 'This package is not ready for benchmark admission.', 6, 'Review the specific evidence findings before uploading.', { gaps: verdict.gaps, violations: verdict.ineligible, checks: verdict.checks });
+  const canonical = await client.repository(bundle.project.repository);
+  if (canonical.private) throw new ContributeError('PUBLIC_PROJECT_REQUIRED', 'The contribution repository must be public.', 3, 'Use the creator’s public project.');
+  if (user.login.toLowerCase() === canonical.owner.login.toLowerCase()) throw new ContributeError('FORK_IDENTITY', 'The active account owns the destination repository.', 4, 'Select the contributor account that will own the public fork.');
+  const base = await client.branchHead(canonical.full_name, canonical.default_branch);
+  const currentProject = parseRecord('project', await client.readFileAt(canonical.full_name, base, 'project.json', 1024 * 1024));
+  const taskPath = `tasks/${run.task.id}/${run.task.revision}/task.json`;
+  const currentTask = parseRecord('task', await client.readFileAt(canonical.full_name, base, taskPath, 1024 * 1024));
+  if (currentProject.id !== bundle.project.id || !currentProject.tasks.includes(taskPath) || recordDigest(currentTask) !== run.task_sha256) throw new ContributeError('TASK_CHANGED', 'The creator’s published task changed after this trial began.', 7, 'Preserve the trial and ask the creator to retain or restore the original revision.');
+  if (note !== undefined && Buffer.byteLength(note) > currentProject.limits.contributor_note_bytes)
+    throw new ContributeError('NOTE_LIMIT', 'The contributor note exceeds the project limit.', 2, 'Shorten the note and preview it again.');
+  const header = submissionHeader(run, bundle, user.login);
+  return { bundle, run, canonical, currentProject, currentTask, header, donorId: user.id };
+}
+
+export async function previewSubmission(client: GitHubClient, options: SubmitOptions) {
+  const { canonical, header, bundle, donorId } = await prepareSubmission(client, resolve(options.packageDirectory), options.note);
+  return publicationPreview(canonical, donorId, header, bundle.artifacts, options.note);
+}
+
+export async function submitPackage(client: GitHubClient, options: SubmitOptions) {
   const directory = resolve(options.packageDirectory);
   return withFileLock(join(directory, '.submit.lock'), async () => {
-    const bundle = await readLocalPackage(directory), run = await getRun(bundle.run_directory), user = await client.user();
-    const verdict = await validateLocalPackage(bundle, user.login);
-    if (verdict.ineligible.length || verdict.gaps.length) throw new ContributeError('LOCAL_ADMISSION_FAILED', 'This package is not ready for benchmark admission.', 6, 'Review the specific evidence findings before uploading.', { gaps: verdict.gaps, violations: verdict.ineligible, checks: verdict.checks });
-    const canonical = await client.repository(bundle.project.repository);
-    if (canonical.private) throw new ContributeError('PUBLIC_PROJECT_REQUIRED', 'The contribution repository must be public.', 3, 'Use the creator’s public project.');
-    const base = await client.branchHead(canonical.full_name, canonical.default_branch);
-    const currentProject = parseRecord('project', await client.readFileAt(canonical.full_name, base, 'project.json', 1024 * 1024));
-    const taskPath = `tasks/${run.task.id}/${run.task.revision}/task.json`;
-    const currentTask = parseRecord('task', await client.readFileAt(canonical.full_name, base, taskPath, 1024 * 1024));
-    if (currentProject.id !== bundle.project.id || !currentProject.tasks.includes(taskPath) || recordDigest(currentTask) !== run.task_sha256) throw new ContributeError('TASK_CHANGED', 'The creator’s published task changed after this trial began.', 7, 'Preserve the trial and ask the creator to retain or restore the original revision.');
-    const fork = await ensureFork(client, canonical);
+    const { bundle, run, canonical, currentProject, currentTask, header, donorId } = await prepareSubmission(client, directory, options.note);
+    if (options.reviewSha256 !== undefined && publicationPreview(canonical, donorId, header, bundle.artifacts, options.note).review_sha256 !== options.reviewSha256)
+      throw new ContributeError('PUBLIC_REVIEW_CHANGED', 'The package, destination, contributor or note differs from the reviewed submission.', 7, 'Run preview-submit again and review the changed publication.');
+    const fork = await ensureFork(client, canonical, { expectedUserId: donorId });
     const staged = await stageArtifacts(client, { canonical, fork, run_id: run.run_id, artifacts: bundle.artifacts, journal_path: join(directory, 'upload-journal.json'), max_total_bytes: run.limits.artifact_total_bytes });
-    const submission: SubmissionV1 = { ...submissionHeader(run, bundle, user.login), artifacts: staged.artifacts };
+    const submission: SubmissionV1 = { ...header, artifacts: staged.artifacts };
     assertRecord('submission', submission, { task: currentTask, limits: currentProject.limits });
     const digest = recordDigest(submission);
     await writeAtomic(join(directory, 'submission.json'), canonicalJson(submission));
     if (run.lifecycle === 'submitted') {
       if (run.submission?.manifest_sha256 !== digest) throw new ContributeError('SUBMISSION_CHANGED', 'This run was already submitted with different bytes.', 7, 'Preserve the original submission; publish a separate run for different results.');
     } else await markPackaged(run.run_directory, digest);
-    const result = await pushRun(client, { canonical, fork, submission, journal_path: join(directory, 'submission-journal.json'), ...(options.note !== undefined ? { note: options.note } : {}) });
+    const result = await pushRun(client, { canonical, fork, submission, reviewed_note: options.reviewSha256 !== undefined, journal_path: join(directory, 'submission-journal.json'), ...(options.note !== undefined ? { note: options.note } : {}) });
     await markSubmitted(run.run_directory, { manifest_sha256: digest, pr_number: result.pr.number, repository: canonical.full_name });
     return { run_id: run.run_id, pr_number: result.pr.number, url: `https://github.com/${canonical.full_name}/pull/${result.pr.number}`, head_sha: result.head_sha, reused: result.reused };
   });
