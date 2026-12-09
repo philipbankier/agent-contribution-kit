@@ -7,17 +7,17 @@ import type { ClientId, JsonObject } from '../contracts/types.js';
 import type { ClientCapabilities, ProbeOptions } from '../core/client.js';
 import { readBounded } from '../shared/io.js';
 
-export const ADAPTER_VERSION = '1.3.0';
+export const ADAPTER_VERSION = '1.4.0';
 // Earlier execution keeps its historical version. This allowlist does not
 // waive raw evidence, recorder, or versioned interpretation requirements.
-export const VERIFIED_ADAPTER_VERSIONS: readonly string[] = ['1.0.0', '1.1.0', '1.2.0', ADAPTER_VERSION];
+export const VERIFIED_ADAPTER_VERSIONS: readonly string[] = ['1.0.0', '1.1.0', '1.2.0', '1.3.0', ADAPTER_VERSION];
 export const PINNED_CLIENTS = { 'claude-code': '2.1.337', codex: '0.164.0', 'antigravity-cli': '1.5.25' } as const;
 export const EXECUTABLES = { 'claude-code': 'claude', codex: 'codex', 'antigravity-cli': 'agy' } as const;
 export interface ProbeResult { code: number | null; stdout: string; stderr: string; complete: boolean; spawnError?: string }
 /** Read-only CLI probes are bounded, never invoke a model, and never return raw output to public diagnostics. */
-export async function probeCommand(executable: string, argv: string[], environment: NodeJS.ProcessEnv): Promise<ProbeResult> {
+export async function probeCommand(executable: string, argv: string[], environment: NodeJS.ProcessEnv, cwd?: string): Promise<ProbeResult> {
   return new Promise(resolveResult => {
-    const child = spawn(executable, argv, { env: environment, shell: false, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(executable, argv, { cwd, env: environment, shell: false, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     const outputs = { stdout: [] as Buffer[], stderr: [] as Buffer[] };
     let size = 0, complete = true, settled = false;
     const finish = (code: number | null, spawnError?: string) => {
@@ -98,7 +98,7 @@ const flags: Record<ClientId, string[]> = {
 export async function probeClient(client: ClientId, options: ProbeOptions = {}, execute = probeCommand): Promise<ClientCapabilities> {
   const environment = options.environment ?? process.env, executable = options.executable ?? EXECUTABLES[client];
   const result: ClientCapabilities = {
-    client, version: 'unknown', adapter_version: ADAPTER_VERSION, executable, supported: false,
+    client, version: 'unknown', adapter_version: client === 'codex' ? ADAPTER_VERSION : '1.3.0', executable, supported: false,
     authentication: { client, provider: null, account_mode: 'unknown', source: 'unavailable', included_plan_declared: options.includedPlanDeclared ?? false, evidence: null },
     capabilities: [], blockers: [],
   };

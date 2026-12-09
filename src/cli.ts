@@ -12,8 +12,11 @@ import type { ClientId, ReportedOutcome } from './contracts/types.js';
 import { NativeClientAdapter, acknowledgeHookReview } from './clients/adapter.js';
 import { doctor, prepareRun, startRun, resumeRun, stopRun, recoverRun, getRun, sealRun, setRunOutcome } from './core/index.js';
 import type { PrepareRunOptions, RunState } from './core/types.js';
+import { auditCodexContext } from './evidence/codex-context.js';
+import { codexSkillDiscovery } from './clients/codex-skills.js';
+import { verifyPreparedWorkspace } from './core/workspace.js';
 import { lastCodexProviderFailure } from './clients/provider-failure.js';
-import { readRedactionRules, reviewPrivacy } from './evidence/privacy-review.js';
+import { assertPublicationPrivacy, readRedactionRules, reviewPrivacy } from './evidence/privacy-review.js';
 import { exportEvidence } from './evidence/export.js';
 import { createOpenPopHardwareCheck, extractOpenPopBaseline, inventoryFingerprint, type OpenPopEnvironment } from './profiles/openpop/preparation.js';
 import { createOpenPopWorkspacePreparation } from './profiles/openpop/materializer.js';
@@ -50,7 +53,9 @@ async function statusSummary(run: RunState) {
       ? await resolveWithin(run.run_directory, `private/captures/${segment.id}/stdout.ndjson`).then(path => lastCodexProviderFailure(path, run.limits.native_export_bytes)).catch(() => null) : null;
     return { ...segment, provider_failure: failure };
   }));
-  return { ...summary, segments };
+  const audit = run.capabilities.client === 'codex' && run.segments.length && !['running','launching'].includes(run.lifecycle)
+    ? await auditCodexContext(run) : undefined;
+  return { ...summary, segments, ...(audit ? { codex_context: audit } : {}) };
 }
 const clientOption = () => new Option('--agent <client>', 'Your signed-in native agent').choices(['claude-code', 'codex', 'antigravity-cli']);
 function commonTask(command: Command): Command {
@@ -139,8 +144,35 @@ commonTask(program.command('start').description('Prepare a fresh whole trial and
       if (!report.ready) process.exitCode = 3; return;
     }
     const run = await prepareRun(prepared);
-    if (options.prepareOnly) { output(runSummary(run), 'Fresh workspace prepared; no model has run.', `Run contribute launch --run ${run.run_directory} --confirm-run.`); return; }
+    if (options.prepareOnly) {
+      output(runSummary(run), 'Fresh workspace prepared; no model has run.', run.capabilities.client === 'codex'
+        ? `Run contribute check-context --run "${run.run_directory}" before hook review and launch.`
+        : `Run contribute launch --run "${run.run_directory}" --confirm-run.`);
+      return;
+    }
     await executePrepared(run, false, options.environment);
+  });
+runCommand('check-context', 'Inspect the pinned Codex skill catalog and rendered prompt without inference')
+  .action(async options => {
+    const run = await getRun(await runPath(options.run, options.project));
+    if (run.capabilities.client !== 'codex' || run.lifecycle !== 'ready' || run.segments.length || run.sealed_at) {
+      throw new ContributeError('CONTEXT_PREPARATION_REQUIRED', 'This check requires a newly prepared Codex workspace.', 3,
+        'Use start --prepare-only first. Inspect completed trials with status or review-privacy.');
+    }
+    await verifyPreparedWorkspace(run);
+    const caps = await adapterFor(run).probe();
+    // A clean account directory can be inspected before sign-in. This command
+    // cannot launch, and the execution path still requires subscription readiness.
+    if (caps.blockers.some(b => b.code !== 'SUBSCRIPTION_SIGN_IN_REQUIRED') ||
+        caps.version !== run.capabilities.version || caps.adapter_version !== run.capabilities.adapter_version) {
+      throw new ContributeError('CLIENT_READINESS_CHANGED', 'The selected Codex client changed or lost readiness.', 3, 'Check doctor before starting.');
+    }
+    const result = await codexSkillDiscovery(caps.executable, run.workspace,
+      run.task.instructions.skills.map(s => s.path), process.env, { ...run.configuration, accessMode: run.access_mode,
+        instructionHashes: run.task.instructions.scoped_files.map(s => s.sha256) });
+    output({ ...result.summary, client_ready: caps.supported }, 'Native skill catalog and prompt inspection complete. No model request was made.',
+      caps.supported ? 'Launch repeats this check after the normal native hook review.'
+        : 'The context check passed without sign-in. Sign in natively and repeat doctor and context review before launch.');
   });
 runCommand('launch', 'Start an already prepared trial').requiredOption('--confirm-run', 'Confirm the prepared conditions').option('--environment <path>', 'Local readiness configuration').action(async options => executePrepared(await getRun(await runPath(options.run, options.project)), false, options.environment));
 runCommand('resume', 'Continue only the exact recorded native session').requiredOption('--confirm-run', 'Confirm continuation under the original conditions').option('--environment <path>', 'Local readiness configuration').action(async options => executePrepared(await getRun(await runPath(options.run, options.project)), true, options.environment));
@@ -163,7 +195,13 @@ runCommand('seal', 'Freeze selected original output files and evidence').require
 program.command('review-privacy').description('Privately inventory sealed originals or the proposed upload and locate possible redaction fields without printing their values')
   .option('--run <path>', 'Sealed run directory').option('--package <path>', 'Reviewed package directory')
   .option('--rules-out <new-file>', 'Save proposed rules privately for the original run only; review each before use')
-  .action(async options => output(await reviewPrivacy(options), 'Local privacy inventory. Open the listed files before consenting to upload.'));
+  .action(async options => {
+    const review = await reviewPrivacy(options);
+    const blocked = review.source === 'package-export' && review.publication_blockers.length > 0;
+    output(review, blocked ? 'Private fields remain in the proposed package. Publication is blocked.'
+      : 'Local privacy inventory. Review the listed files and recorded context before upload.',
+      blocked ? 'Choose redactions from the original seal and repackage in a new directory.' : null);
+  });
 runCommand('export', 'Create reviewed public evidence derivatives').requiredOption('--out <path>', 'New export directory').requiredOption('--reviewed', 'Confirm review of the selected evidence and generated files').option('--redactions <path>', 'Private JSON selection of evidence fields to redact').action(async options => output(await exportEvidence({ runDirectory: await runPath(options.run, options.project), outputDirectory: resolve(options.out), reviewed: options.reviewed === true, rules: await readRedactionRules(options.redactions) }), 'Reviewed export created; required evidence gaps remain visible.'));
 runCommand('package', 'Create resumable chunks from the reviewed sealed trial').requiredOption('--out <path>', 'New package directory').requiredOption('--reviewed', 'Confirm local review of the selected public files').option('--redactions <path>', 'Private JSON selection of evidence fields to redact').option('--metadata <path>', 'Rebuild and improvement metadata JSON').action(async options => {
   const metadata = options.metadata ? parseJsonStrict(await readBounded(resolve(options.metadata), 1024 * 1024)) as unknown as DeliveryMetadata : undefined;
@@ -171,7 +209,9 @@ runCommand('package', 'Create resumable chunks from the reviewed sealed trial').
   output({ run_id: bundle.run_id, repository: bundle.project.repository, package_directory: resolve(options.out), artifacts: bundle.artifacts.map(({ parts, ...artifact }) => ({ ...artifact, parts: parts.length })), evidence_status: bundle.admission }, 'Local package created; nothing has been uploaded.', 'Review the destination and run check-package before submitting.');
 });
 program.command('check-package').description('Recheck local package bytes and native evidence without uploading').requiredOption('--package <path>', 'Local package directory').action(async options => {
-  const verdict = await validateLocalPackage(await readLocalPackage(options.package), 'local-review');
+  const bundle = await readLocalPackage(options.package);
+  await assertPublicationPrivacy(await getRun(bundle.run_directory), bundle);
+  const verdict = await validateLocalPackage(bundle, 'local-review');
   output(verdict, verdict.gaps.length || verdict.ineligible.length ? 'The package needs evidence review.' : 'Local evidence checks passed.');
   if (verdict.gaps.length || verdict.ineligible.length) process.exitCode = 6;
 });

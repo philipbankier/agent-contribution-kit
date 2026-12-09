@@ -156,6 +156,15 @@ export async function exportEvidence(options: ExportOptions): Promise<EvidenceEx
   await writeAtomic(join(options.outputDirectory, 'redactions.json'), canonicalJson(result.redaction_manifest));
   await writeAtomic(join(options.outputDirectory, 'export.json'), canonicalJson(result));
   // Private source digests do not appear in the public redaction manifest.
-  await writeAtomic(join(run.run_directory, 'private', `export-${recordDigest(result)}.json`), canonicalJson({ run_id: run.run_id, files: privateJournal }));
+  // Regenerating an identical export must leave its existing journal intact.
+  const journal = join(run.run_directory, 'private', `export-${recordDigest(result)}.json`);
+  const bytes = Buffer.from(canonicalJson({ run_id: run.run_id, files: privateJournal }));
+  try {
+    const prior = await readBounded(journal, bytes.length);
+    if (!prior.equals(bytes)) throw new ContributeError('EXPORT_JOURNAL_CHANGED', 'The export journal differs from the sealed source mapping.', 7, 'Preserve both records for review.');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    await writeAtomic(journal, bytes);
+  }
   return result;
 }

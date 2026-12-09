@@ -24,6 +24,14 @@ Each scored trial starts in a fresh native session. Claude allocates an explicit
 
 Claude receives the exact seed on stdin and a session settings overlay that disables automatic memory and fallback chains. Codex receives stdin and explicit model/provider/login/memory overrides. Antigravity receives one native `user` stream message whose string is the exact UTF-8 seed; closing stdin lets the current turn finish. Its session overlay sets `useG1Credits:false` and uses the default Google-account provider. Ordinary tools, skills, MCP and native subagents remain available.
 
+## Codex skill controls in adapter 1.4.0
+
+For each Codex segment the adapter removes inherited desktop session and tool-bridge variables. It preserves native account selection, the requested sandbox and normal recorder review. Plugin and app discovery are disabled for the invocation. The adapter checks the native catalog and inspects the model-visible context with `debug prompt-input` before passing the seed on stdin. Creator skill paths must match the task. The preview rejects other catalogs and unpinned local instruction blocks. Raw prompt text stays out of the report.
+
+After a run, `status` and `review-privacy` report what the linked native transcripts show. A successful direct file read requires a recorded nonempty response. The audit can miss indirect reads, unavailable descendants and unrecognized formats. Review any coverage gaps. This is a launch control and evidence check, not a new filesystem sandbox.
+
+Publish a compatible validator before accepting new 1.4.0 submissions. Continue existing trials with their original kit. Previous admission records retain their original versions. Claude Code and Antigravity keep adapter 1.3.0.
+
 ## Recorder review
 
 The recorder hook only stores bounded JSON inputs in the run's private capture directory. It injects no context and never asks the model to continue. Antigravity PreToolUse returns its neutral `decision: allow`, which delegates to the native permission policy without auto-approving tools; other events return empty JSON. No capture files are written when no contribution output directory is set. Existing hooks remain configured.

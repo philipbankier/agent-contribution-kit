@@ -10,7 +10,7 @@ import { ContributeError } from '../shared/errors.js';
 import { readBounded, writeAtomic } from '../shared/io.js';
 import { collectEvidence, normalizeEvidence } from './evidence.js';
 import { hookDefinition, hookDefinitionDigest, installWorkspaceHooks } from './hooks.js';
-import { codexSkillDiscovery } from './codex-skills.js';
+import { codexSkillDiscovery, codexTrialEnvironment } from './codex-skills.js';
 import { codexProviderFailure } from './provider-failure.js';
 import { nativeFact } from './native.js';
 import { configurationConflicts, PINNED_CLIENTS, probeClient, probeCommand, object } from './probe.js';
@@ -40,10 +40,10 @@ export class NativeClientAdapter implements ClientAdapter {
   constructor(readonly id: ClientId, options: ProbeOptions = {}) {
     const environment = { ...(options.environment ?? process.env) };
     if (options.homeDirectory) { environment.HOME = options.homeDirectory; if (process.platform === 'win32') environment.USERPROFILE = options.homeDirectory; }
-    this.options = { ...options, environment };
+    this.options = { ...options, environment: id === 'codex' ? codexTrialEnvironment(environment) : environment };
   }
   probe(options: ProbeOptions = {}) {
-    if (options.environment && !sameEnvironment(options.environment, this.options.environment!)) throw new ContributeError('ENVIRONMENT_CHANGED', 'Readiness and execution must use the same environment.', 3, 'Construct a new adapter with the intended environment before preparing a trial.');
+    if (options.environment && !sameEnvironment(this.id === 'codex' ? codexTrialEnvironment(options.environment) : options.environment, this.options.environment!)) throw new ContributeError('ENVIRONMENT_CHANGED', 'Readiness and execution must use the same environment.', 3, 'Construct a new adapter with the intended environment before preparing a trial.');
     if (options.homeDirectory !== undefined && options.homeDirectory !== this.options.homeDirectory) throw new ContributeError('ENVIRONMENT_CHANGED', 'Readiness cannot switch the native account home after adapter creation.', 3, 'Construct a new adapter with the intended account home.');
     return probeClient(this.id, { ...this.options, ...options, environment: this.options.environment! });
   }
@@ -87,6 +87,8 @@ export class NativeClientAdapter implements ClientAdapter {
     } else if (this.id === 'codex') {
       await this.initializeWorkspace(request.workspace);
       metadata.task_skill_paths = request.task.instructions.skills.map(s => s.path);
+      metadata.codex_access_mode = request.accessMode;
+      metadata.task_instruction_hashes = request.task.instructions.scoped_files.map(s => s.sha256);
       const hooks = await installWorkspaceHooks(this.id, request.workspace); metadata.hooks_path = hooks.path; metadata.hooks_sha256 = hooks.sha256; metadata.hook_review_required = true; metadata.hook_review_path = join(privateDirectory, 'hook-review.json');
       argv = ['exec', '--json', '--color', 'never', '--model', request.configuration.model, '-c', 'model_provider="openai"', '-c', 'forced_login_method="chatgpt"', '-c', 'memories.use_memories=false', '-c', 'memories.generate_memories=false', '--sandbox', request.accessMode];
       if (effort !== null) argv.push('-c', `model_reasoning_effort=${JSON.stringify(effort)}`);
@@ -122,15 +124,24 @@ export class NativeClientAdapter implements ClientAdapter {
       if (this.verifiedSkillPolicy.get(spec) !== recordDigest(spec)) {
         const declared = spec.metadata.task_skill_paths;
         if (!Array.isArray(declared) || !declared.every((path): path is string => typeof path === 'string') || spec.metadata.codex_skill_discovery !== undefined) throw new ContributeError('CODEX_SKILL_DISCOVERY_CHANGED', 'The prepared native skill policy is missing or changed.', 3, 'Prepare a fresh launch from the original declaration.');
-        const policy = await codexSkillDiscovery(spec.executable, spec.cwd, declared, this.options.environment!);
-        if (policy.config) spec.argv.splice(1, 0, '-c', policy.config);
+        const instructionHashes = spec.metadata.task_instruction_hashes;
+        if (!Array.isArray(instructionHashes) || !instructionHashes.every((hash): hash is string => typeof hash === 'string')) {
+          throw new ContributeError('CODEX_INSTRUCTIONS_CHANGED', 'Prepared instruction digests are missing.', 3, 'Check the approved task materials.');
+        }
+        const mode = spec.metadata.codex_access_mode;
+        if (typeof mode !== 'string' || !modes.codex.includes(mode) || spec.argv[spec.argv.indexOf('--sandbox') + 1] !== mode) {
+          throw new ContributeError('CODEX_SANDBOX_CHANGED', 'The sandbox does not match the prepared Codex launch.', 3, 'Check the original access mode.');
+        }
+        const policy = await codexSkillDiscovery(spec.executable, spec.cwd, declared, this.options.environment!,
+          { ...spec.selected_configuration, accessMode: mode, instructionHashes });
+        spec.argv.splice(1, 0, ...policy.argv);
         spec.metadata.codex_skill_discovery = policy.summary;
         this.verifiedSkillPolicy.set(spec, recordDigest(spec));
       }
     }
   }
   async launch(spec: LaunchSpec, options: LaunchOptions) {
-    if (options.environment && !sameEnvironment(options.environment, this.options.environment!)) throw new ContributeError('ENVIRONMENT_CHANGED', 'The launch environment differs from readiness checks.', 3, 'Prepare the trial with one explicit environment.');
+    if (options.environment && !sameEnvironment(this.id === 'codex' ? codexTrialEnvironment(options.environment) : options.environment, this.options.environment!)) throw new ContributeError('ENVIRONMENT_CHANGED', 'The launch environment differs from readiness checks.', 3, 'Prepare the trial with one explicit environment.');
     await this.assertLaunchReady(spec);
     const environment = { ...this.options.environment, ...spec.set_environment };
     for (const name of spec.unset_environment) delete environment[name];

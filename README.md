@@ -34,3 +34,14 @@ Portable tests make no model requests or public writes. Real Linux worker canari
 [Local verification](docs/releases/local-verification.json) records the newer hand format and transfer controls. [Third-party notices](THIRD_PARTY_NOTICES.md) inventory bundled dependencies and publisher-supplied OpenPop material. The manifest records the project's license and publication status separately.
 
 The authored kit code is available under the [MIT License](LICENSE). Bundled dependencies and publisher-supplied benchmark material retain their own terms; see [third-party notices](THIRD_PARTY_NOTICES.md).
+
+## Recheck an existing privacy incident
+
+After building the source, a maintainer with a real sealed Codex run, its rejected local export and its approved package can run a private regression check. Use original package directories on the donor machine. The check requires the specific pattern of a retained workstation snapshot and a recorded plugin skill read. It fails if the evidence is missing or the automatic selection does not reproduce the approved bytes. It makes no model requests or uploads.
+
+```sh
+node scripts/verify-privacy-replay.mjs --run "$RUN" --rejected "$UNSAFE_PACKAGE" \
+  --reviewed "$APPROVED_PACKAGE" --out "$NEW_PRIVATE_DIRECTORY"
+```
+
+For new Codex trials see [the native context check](docs/donor.md#check-the-destination-model-and-recorder).
