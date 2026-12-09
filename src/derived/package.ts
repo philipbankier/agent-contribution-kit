@@ -5,6 +5,7 @@ import type { ProjectV1, SubmissionV1 } from '../contracts/types.js';
 import { chunkFile, hashFile, verifyParts } from '../artifacts/index.js';
 import { readBounded, resolveWithin, withFileLock, writeAtomic } from '../shared/io.js';
 import type { DeliveryMetadata } from '../shared/package.js';
+import { assertPublicationPrivacy } from '../evidence/privacy-review.js';
 import { getRun } from '../core/state.js';
 import { verifyNativeEvidence } from '../validation/evidence.js';
 import { deliveryChecks, validateConditions } from '../validation/conditions.js';
@@ -99,7 +100,9 @@ export async function submitDerivedPackage(client: GitHubClient, options: { pack
   // Verify the physical location before creating even a cooperative lock/journal.
   await readDerivedPackage(directory);
   return withFileLock(join(directory, '.submit.lock'), async () => {
-    const bundle = await readDerivedPackage(directory), view = await readDerivedEvidenceView(bundle.analysis_directory), user = await client.user();
+    const bundle = await readDerivedPackage(directory), view = await readDerivedEvidenceView(bundle.analysis_directory);
+    await assertPublicationPrivacy(await getRun(view.source_run_directory), bundle);
+    const user = await client.user();
     const verdict = await validateDerivedPackage(bundle, user.login);
     if (verdict.gaps.length || verdict.ineligible.length) derivedFailure('independent local admission failed; no upload occurred');
     const canonical = await client.repository(bundle.project.repository); if (canonical.private) derivedFailure('public project required');

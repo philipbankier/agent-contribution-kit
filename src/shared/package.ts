@@ -8,6 +8,7 @@ import { chunkFile, hashFile, verifyParts } from '../artifacts/index.js';
 import type { LocalArtifactInput } from '../github/types.js';
 import { getRun, verifyRunSeal, markPackaged, markSubmitted } from '../core/index.js';
 import type { RunState } from '../core/types.js';
+import { assertPublicationPrivacy } from '../evidence/privacy-review.js';
 import { exportEvidence, type EvidenceExport, type RedactionRule } from '../evidence/export.js';
 import { GitHubClient, ensureFork, stageArtifacts, submitRun as pushRun } from '../github/index.js';
 import { ContributeError } from './errors.js';
@@ -155,7 +156,9 @@ export async function validateLocalPackage(bundle: LocalPackage, contributor: st
 /** Uploads only after local evidence validation; retry resumes transport, never inference. */
 interface SubmitOptions { packageDirectory: string; note?: string; reviewSha256?: string }
 async function prepareSubmission(client: GitHubClient, directory: string, note?: string) {
-  const bundle = await readLocalPackage(directory), run = await getRun(bundle.run_directory), user = await client.user();
+  const bundle = await readLocalPackage(directory), run = await getRun(bundle.run_directory);
+  await assertPublicationPrivacy(run, bundle);
+  const user = await client.user();
   const verdict = await validateLocalPackage(bundle, user.login);
   if (verdict.ineligible.length || verdict.gaps.length) throw new ContributeError('LOCAL_ADMISSION_FAILED', 'This package is not ready for benchmark admission.', 6, 'Review the specific evidence findings before uploading.', { gaps: verdict.gaps, violations: verdict.ineligible, checks: verdict.checks });
   const canonical = await client.repository(bundle.project.repository);

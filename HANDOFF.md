@@ -12,6 +12,10 @@ The creator deferred the other-machine/account pilot until this handoff. Start t
 
 Use Node 22.19 or a newer supported LTS. Git, GitHub CLI and the chosen signed-in native client are external prerequisites; the kit does not include account credentials. Specialized tools are needed only for tasks that declare them. See [compatibility](docs/compatibility.md).
 
+## Codex privacy checks
+
+Use the [donor guide](docs/donor.md) for the prepared-workspace context check and native hook review. Keep raw prompts, command history and private evidence local. Inspect the actual redacted derivative. A prior accepted run can be rechecked with this version without running the model again. Fresh submissions require a compatible creator validator.
+
 ## Extracted ZIP
 
 Extract into a new directory, including a path with spaces for the portability check. Runtime dependencies are bundled; do not reinstall them.
