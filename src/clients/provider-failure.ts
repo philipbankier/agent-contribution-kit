@@ -8,7 +8,7 @@ export function codexProviderFailure(record: JsonValue) {
   if (event.type !== 'turn.failed') return null;
   const message = typeof error.message === 'string' ? error.message : '';
   if (error.code === 'model_not_in_accessible_catalog' || /\bmodel_not_in_accessible_catalog\b/.test(message)) {
-    return { code: 'model_not_in_accessible_catalog', next_action: 'Keep this attempt. Choose a model listed by the signed-in pinned client for a new trial.' };
+    return { code: 'model_not_in_accessible_catalog', next_action: 'Keep this attempt. Choose a model listed by the selected signed-in client for a new trial.' };
   }
   if (error.code === 'usage_limit_reached' || /\b(?:hit|reached|exceeded) your usage limit\b/i.test(message)) {
     return { code: 'usage_limit_reached', next_action: 'Keep the partial output. Check your subscription allowance in the native client before another authorized attempt.' };

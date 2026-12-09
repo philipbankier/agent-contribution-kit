@@ -7,7 +7,17 @@ description: Help a person contribute one complete recorded benchmark trial or i
 
 Use this skill only from the checksum-verified kit selected in the project's joining prompt. It provides onboarding and administration; the scored session must not inherit it.
 
-Run the extracted CLI with `node <absolute-kit-directory>/dist/src/cli.js`. The `contribute` commands below are shorthand for that invocation; no global install or package download is needed. Runtime dependencies are bundled. Read `--help` before choosing flags.
+Run the extracted CLI with `node <absolute-kit-directory>/dist/src/cli.js`. The `contribute` commands below are shorthand for that invocation. No global install or package download is needed. Runtime dependencies are bundled. Read `--help` before choosing flags.
+
+## Existing Mac installations
+
+Start with the installed CLI. The kit looks on PATH, in common Homebrew and user locations, and in supported desktop app bundles. The GUI alone does not supply a recorded CLI session. Use `--client-executable /absolute/path` to select an existing binary. Never replace the user's client or change billing to satisfy a version check.
+
+Adapter 1.5.0 checks Claude Code 2.x and Codex CLI 0.x for the required native features. Each installed release must pass the feature checks. Inspect `doctor` for the selected version, CLI features, sign-in and task prerequisites. Resolve the first blocker before retrying skipped checks. Keep the same executable, version, account, model, settings and kit throughout each run. Existing submissions use their original rules. Antigravity retains its separate version requirement.
+
+For Codex, verify the prepared prompt and review the workspace hooks before inference. For Claude Code, verify native Claude subscription sign-in and inspect the resulting stream, hooks and transcript. Check actual skill and instruction exposure before publication. Keep the kit archive checksum pinned. Do not add a deadline unless the contributor asks or the task requires it.
+
+On a hand task, verify the selected trial sandbox can access the upstream repository and an authorized image tool. A host-shell check alone cannot establish this. Do not broaden permissions automatically. For Claude Code use a model the account offers and omit `--effort` if unsupported. Record any unresolved prerequisite before inference.
 
 ## Before work begins
 
@@ -33,7 +43,7 @@ Explain the resulting state: submitted, evidence eligible, creator accepted, can
 
 ## Stock commands for a reviewed public trial
 
-Confirm the real public receiver before inference. The bundled example/* receivers are local demonstration placeholders. Ask the donor to choose a model their signed-in pinned native client offers. Doctor reports machine readiness, while account model entitlement and remaining allowance stay unverified. Show the actual permission mode and the client's installed skills/instructions that may reach this trial. For Codex, use `start --prepare-only` and `check-context --run <original-run>` before launch. Inspect the native catalog, prompt counts, warnings and client readiness. If local instructions or plugin skills appear, stop. Use a clean, separately signed-in native profile as described in docs/donor.md. Keep the existing profile intact. Do not copy credentials, rules or hook trust. Launch and resume repeat the check.
+Confirm the real public receiver before inference. The bundled example/* receivers are local demonstration placeholders. Ask the donor to choose a model their signed-in installed CLI offers. Doctor reports machine readiness, while account model entitlement and remaining allowance stay unverified. Show the actual permission mode and the client's installed skills/instructions that may reach this trial. For Codex, use `start --prepare-only` and `check-context --run <original-run>` before launch. Inspect the native catalog, prompt counts, warnings and client readiness. If local instructions or plugin skills appear, stop. Use a clean, separately signed-in native profile as described in docs/donor.md. Keep the existing profile intact. Do not copy credentials, rules or hook trust. Launch and resume repeat the check.
 
 Handle Codex's native /hooks gate at the exact executable and workspace shown by the CLI. Inspect the recorder command(s) in that UI without sending a prompt, exit, then record who actually reviewed them using `review-hooks --run <original-run> --reviewed --reviewer setup-agent` (or `donor`). Launch the prepared run. For a continuation review its new segment and repeat `resume`. Do not acknowledge a review before it occurs.
 

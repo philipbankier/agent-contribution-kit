@@ -1,18 +1,26 @@
 # Local hand readiness and source observations
 
-These helpers support the hand benchmark's preparation and evidence review. They do not run its seed, clone upstream code, generate creative references, consume model allowance or publish anything. They do not change either hand task revision.
+Use `cagematch-hand@video-required-v2` for the full video brief or `cagematch-hand@original-seed-v2` for the original brief with optional video. Both accept Apple silicon and Intel Macs and Linux x64. The v1 revisions cover Linux x64 only. All four reserve 20 GiB. Allow additional room for Git history, caches and renders.
 
-Both published hand revisions require Linux x64 and 20 GiB free. The local Blender and video controls also run on other supported desktops. For the video revision, run the media control before spending model time. For a short onboarding trial on macOS, select `impossible-sculpture@desktop-v2` instead.
+The donor selects the task and any trial time limit. Omit `--limit-seconds` for a run without a deadline. Offer the separate `impossible-sculpture@desktop-v2` SVG task only if the donor wants a short trial.
 
 ## Functional readiness
 
-After building the source checkout, run the CLI with your installed tool paths:
+Check the existing Claude Code or Codex CLI with `doctor`. The task also needs Git, a working Blender 5 and authorized access to clone the upstream source and generate references from the scored session. Confirm these before launch. Use the installation paths on that machine. The kit looks in Applications for Blender.app on Mac. If your shell cannot find the correct Blender, set the path for that shell only. Verify Git access within the selected trial sandbox. A successful clone in the setup shell cannot establish that a workspace-write session has network access. If access is missing, pause and request approval for a scoped change. Never silently broaden the sandbox.
 
 ```sh
-node dist/src/cli.js check-hand --out /absolute/new-control-directory --blender /absolute/Blender5/blender --ffmpeg /absolute/ffmpeg --ffprobe /absolute/ffprobe --timeout-seconds 180
+export PATH="/Applications/Blender.app/Contents/MacOS:$PATH"
+command -v blender git
 ```
 
-The parent directory must already exist and its path must be canonical (no redirected ancestors). A failed or incomplete control exits with code 3. These paths are examples, not bundled tool installations.
+Verify Blender can save, render, export and reopen the result. For the video task also check FFmpeg and FFprobe. From the extracted kit directory, run the following in a shell with all three executables on PATH. The command creates a private control directory under an existing, canonical parent. Choose a new output path each time.
+
+```sh
+node dist/src/cli.js check-hand --out "$PWD/hand-control" \
+  --blender "$(command -v blender)" --ffmpeg "$(command -v ffmpeg)" --ffprobe "$(command -v ffprobe)"
+```
+
+Review `readiness.json` and resolve any required tool failure before starting. The control runs locally without a model request. The per-tool timeout applies only to these checks. Verify the scored client’s reference-image access separately. Record the actual tool and authorization used.
 
 `runHandReadiness` creates a **new private directory** and runs explicitly selected trusted local tools:
 

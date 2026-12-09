@@ -7,12 +7,10 @@ import type { ClientId, JsonObject } from '../contracts/types.js';
 import type { ClientCapabilities, ProbeOptions } from '../core/client.js';
 import { readBounded } from '../shared/io.js';
 
-export const ADAPTER_VERSION = '1.4.0';
-// Earlier execution keeps its historical version. This allowlist does not
-// waive raw evidence, recorder, or versioned interpretation requirements.
-export const VERIFIED_ADAPTER_VERSIONS: readonly string[] = ['1.0.0', '1.1.0', '1.2.0', '1.3.0', ADAPTER_VERSION];
-export const PINNED_CLIENTS = { 'claude-code': '2.1.337', codex: '0.164.0', 'antigravity-cli': '1.5.25' } as const;
-export const EXECUTABLES = { 'claude-code': 'claude', codex: 'codex', 'antigravity-cli': 'agy' } as const;
+import { adapterVersion, compatibleClient, PINNED_CLIENTS } from './compatibility.js';
+import { resolveClientExecutable } from './discovery.js';
+export { ADAPTER_VERSION, PINNED_CLIENTS, VERIFIED_ADAPTER_VERSIONS } from './compatibility.js';
+export { EXECUTABLES } from './discovery.js';
 export interface ProbeResult { code: number | null; stdout: string; stderr: string; complete: boolean; spawnError?: string }
 /** Read-only CLI probes are bounded, never invoke a model, and never return raw output to public diagnostics. */
 export async function probeCommand(executable: string, argv: string[], environment: NodeJS.ProcessEnv, cwd?: string): Promise<ProbeResult> {
@@ -96,29 +94,52 @@ const flags: Record<ClientId, string[]> = {
   'antigravity-cli': ['--output-format', '--conversation', '--effort', '--settings', '--input-format'],
 };
 export async function probeClient(client: ClientId, options: ProbeOptions = {}, execute = probeCommand): Promise<ClientCapabilities> {
-  const environment = options.environment ?? process.env, executable = options.executable ?? EXECUTABLES[client];
+  const environment = options.environment ?? process.env, executable = options.executable ?? await resolveClientExecutable(client, environment);
   const result: ClientCapabilities = {
-    client, version: 'unknown', adapter_version: client === 'codex' ? ADAPTER_VERSION : '1.3.0', executable, supported: false,
+    client, version: 'unknown', adapter_version: adapterVersion(client), executable, supported: false,
     authentication: { client, provider: null, account_mode: 'unknown', source: 'unavailable', included_plan_declared: options.includedPlanDeclared ?? false, evidence: null },
     capabilities: [], blockers: [],
   };
   const block = (code: string, message: string, next_action: string) => result.blockers.push({ code, message, next_action });
   const version = await execute(executable, ['--version'], environment);
-  result.version = (version.stdout + version.stderr).match(/\b\d+\.\d+\.\d+\b/)?.[0] ?? 'unknown';
+  result.version = (version.stdout || version.stderr).trim().match(/^(?:(?:codex-cli|codex|claude(?: code)?|agy|antigravity(?: cli)?)\s+)?v?(\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?)(?=\s|$)/im)?.[1] ?? 'unknown';
   if (version.spawnError) {
     const missing = version.spawnError === 'ENOENT';
-    block(missing ? 'CLIENT_EXECUTABLE_MISSING' : 'CLIENT_EXECUTABLE_UNAVAILABLE', `Cannot launch ${executable} for ${client} ${PINNED_CLIENTS[client]} (${version.spawnError}).`, 'Install the documented exact version and pass its executable path with --client-executable.');
+    block(missing ? 'CLIENT_EXECUTABLE_MISSING' : 'CLIENT_EXECUTABLE_UNAVAILABLE', `Cannot launch ${executable} for ${client} (${version.spawnError}).`, 'Select your existing CLI with --client-executable and confirm it runs in this shell.');
     return result;
   }
   if (!version.complete || version.code !== 0 || result.version === 'unknown') {
-    block('CLIENT_VERSION_UNVERIFIED', `Could not read the version of ${executable}; expected ${client} ${PINNED_CLIENTS[client]}.`, 'Run the selected executable with --version and check its output before retrying doctor.');
+    block('CLIENT_VERSION_UNVERIFIED', `Could not read the version of ${executable}; expected a ${client} version string.`, 'Run the selected executable with --version and check its output before retrying doctor.');
     return result;
   }
-  if (result.version !== PINNED_CLIENTS[client]) {
-    block('CLIENT_VERSION_UNSUPPORTED', `This adapter requires ${client} ${PINNED_CLIENTS[client]}; detected ${result.version}.`, 'Install the documented exact version or use an adapter tested against your version.'); return result;
+  if (!compatibleClient(client, result.version, result.adapter_version)) {
+    const family = client === 'codex' ? 'Codex CLI 0.x' : client === 'claude-code' ? 'Claude Code 2.x' : 'Antigravity CLI ' + PINNED_CLIENTS[client];
+    block('CLIENT_VERSION_UNSUPPORTED', 'Detected ' + result.version + '. This adapter supports ' + family + '.',
+      'Check the exact version and select a compatible installed CLI with --client-executable. Keep the current installation intact.');
+    return result;
   }
   const help = await execute(executable, client === 'codex' ? ['exec', '--help'] : ['--help'], environment);
-  if (!help.complete || help.code !== 0 || flags[client].some(flag => !(help.stdout + help.stderr).includes(flag))) block('CLIENT_CAPABILITIES_MISSING', 'The required native CLI flags are unavailable.', 'Check the executable against the pinned client release.');
+  const advertised = new Set((help.stdout + help.stderr).match(/--[a-z][\w-]*/g) ?? []);
+  const required = [...flags[client]];
+  if (client === 'claude-code' && result.version !== PINNED_CLIENTS[client]) {
+    required.push('--print','--input-format','--output-format','--verbose','--model','--permission-mode');
+  }
+  const missing = required.filter(flag => !advertised.has(flag));
+  if (!help.complete || help.code !== 0 || missing.length) {
+    block('CLIENT_CAPABILITIES_MISSING', missing.length ? 'Missing native CLI options: ' + missing.join(', ') : 'The native CLI help check did not complete.',
+      'Check the selected executable. Keep your installation and select another compatible CLI only with permission.');
+    return result;
+  }
+  if (client === 'codex' && result.version !== PINNED_CLIENTS.codex) {
+    for (const args of [['debug','prompt-input','--help'], ['app-server','--help']]) {
+      const probe = await execute(executable, args, environment);
+      if (!probe.complete || probe.code !== 0 || !probe.stdout.includes(args.at(-2)!)) {
+        block('CLIENT_CAPABILITIES_MISSING', 'Cannot inspect the native Codex prompt or skill catalog.',
+          'Select a CLI supporting debug prompt-input and app-server. Context isolation is required before launch.');
+        return result;
+      }
+    }
+  }
   const conflicts = await configurationConflicts(client, options);
   if (conflicts.length) block('AUTH_MODE_CONFLICT', 'Provider credentials or unreadable configuration prevent verifying subscription-only execution.', `Review these configuration sources without sharing credentials: ${conflicts.join(', ')}.`);
   if (!result.blockers.length) {

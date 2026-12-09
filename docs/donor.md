@@ -37,7 +37,7 @@ After outcome review and sealing the selected originals, the helper uses `packag
 
 ## Check the destination, model and recorder
 
-The bundled example receiver `example/starter-benchmark` is a placeholder. For a public contribution use the actual creator project from its joining prompt before starting the trial. Both `doctor` and the start preview show the configured destination. A green doctor checks this machine, exact native client and declared subscription mode. Model entitlement and remaining allowance are unverified. Select the model in the signed-in **pinned executable's** picker. A provider rejection can still occur. A nonzero doctor exit is accompanied by `ok: false`; inspect the structured `data.checks` and client blockers.
+The bundled example receiver `example/starter-benchmark` is a placeholder. For a public contribution use the actual creator project from its joining prompt before starting the trial. Both `doctor` and the start preview show the configured destination. A green doctor checks this machine, exact native client and declared subscription mode. Model entitlement and remaining allowance are unverified. Select the model in the signed-in **selected executable's** picker. A provider rejection can still occur. A nonzero doctor exit is accompanied by `ok: false`; inspect the structured `data.checks` and client blockers.
 
 For a Codex trial, add `--prepare-only` to the reviewed start command. Keep the exact executable, extracted kit and profile for the entire trial. Inspect the new workspace without sending a prompt.
 
@@ -45,7 +45,7 @@ For a Codex trial, add `--prepare-only` to the reviewed start command. Keep the 
 contribute check-context --run "/absolute/original-run"
 ```
 
-Codex 0.164.0 has separate native and plugin skill sources. The kit turns off plugins, app tools and extra skill discovery for this process, checks every enabled catalog path against the task, then inspects the native pre-seed prompt. Undeclared skills, missing expected skills, unapproved instruction blocks and unreadable prompt output stop the trial. The renderer returns counts only. The check runs again at launch and on continuation.
+Codex has separate native and plugin skill sources. The kit turns off plugins, app tools and extra skill discovery for this process, checks every enabled catalog path against the task, then inspects the native pre-seed prompt. Undeclared skills, missing expected skills, unapproved instruction blocks and unreadable prompt output stop the trial. The renderer returns counts only. The check runs again at launch and on continuation.
 
 If your account's global instructions appear, leave them in place. Use a separate private Codex home for the benchmark. Set the same `CODEX_HOME` in your shell for the kit, native sign-in and hook review. For example, in a POSIX shell you can run `export CODEX_HOME="$(mktemp -d)"` before setup. Keep this directory safe for as long as you need the run. Sign in using the selected client's normal login, then run doctor and prepare a new workspace in that profile. Never copy authentication files or trusted hook settings. A context preview can pass before sign-in with `client_ready: false`. Execution still requires the signed-in account.
 
@@ -70,3 +70,7 @@ Use `status --run` after the session and inspect `codex_context` in the privacy 
 On Codex snapshots, inspect the proposed replacement for the complete workstation state. Approved command prefixes can contain private command history even when they contain no recognizable paths. Review the whole selection before export. Package checks, submission previews and submissions stop with `PRIVACY_REVIEW_REQUIRED` (exit 3) if sensitive state remains. Inspect the original and create a separate derivative. Keep required evidence and the original trial intact. The marker count does not cover every possible secret, opaque record, generated deliverable or contributor note.
 
 A package index binds its private paths. To move, re-export from the original sealed run into a fresh directory with the same delivery metadata and reviewed rules. The model does not run again.
+
+## Existing Mac installations
+
+Try your installed CLI first. Use `--client-executable /absolute/path` if the automatically selected CLI is wrong. Check [native client compatibility](clients.md#existing-mac-installations) before changing any software. Keep the same CLI version for continuation.

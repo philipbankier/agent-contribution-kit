@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { assertRecord, assertSafeRelativePath, assertUniquePaths, canonicalJson, recordDigest } from '../contracts/index.js';
 import { resolveWithin } from '../shared/io.js';
+import { PINNED_CLIENTS } from '../clients/compatibility.js';
 import { ContributeError } from '../shared/errors.js';
 import { hashFile } from './files.js';
 import type { ClientCapabilities } from './client.js';
@@ -70,7 +71,7 @@ function safeCapabilities(capabilities: ClientCapabilities): ClientCapabilities 
 export async function doctor(options: PrepareRunOptions): Promise<DoctorReport> {
   assertRecord('task', options.task, options.limits ? { limits: options.limits } : {});
   const task = options.task;
-  const report: DoctorReport = { model_access: { model: options.configuration.model, verification: 'unverified', guidance: 'Select a model shown by this signed-in, pinned native client. This local check makes no inference and cannot verify model entitlement or remaining allowance.' }, ready: false, checks: [], capabilities: null, task_sha256: recordDigest(task), files: [], inputs: [], available_bytes: null };
+  const report: DoctorReport = { model_access: { model: options.configuration.model, verification: 'unverified', guidance: 'Select a model shown by this selected signed-in native client. This local check makes no inference and cannot verify model entitlement or remaining allowance.' }, ready: false, checks: [], capabilities: null, task_sha256: recordDigest(task), files: [], inputs: [], available_bytes: null };
   const check = (id: string, ok: boolean, message: string, next: string) => report.checks.push({ id, status: ok ? 'pass' : 'fail', message, next_action: ok ? null : next });
   const file = async (source: string, path: string, sha256: string | null, expectedBytes: number | null, role: PreparedFile['role']) => {
     assertSafeRelativePath(path);
@@ -80,12 +81,32 @@ export async function doctor(options: PrepareRunOptions): Promise<DoctorReport> 
     return actual;
   };
   check('platform', task.prerequisites.platforms.some(p => p.os === process.platform && p.arch === process.arch), 'Operating system and architecture checked.', 'Use one of the task’s published supported environments.');
+  const skipped = (id: string) => report.checks.push({ id, status: 'not_run', message: 'Skipped because the client check did not pass.', next_action: null });
   try {
     const caps = safeCapabilities(await options.adapter.probe(options.probeOptions)); report.capabilities = caps;
-    check('client', caps.client === options.adapter.id && caps.supported && caps.blockers.length === 0, 'Selected client and version checked.', caps.blockers[0]?.next_action ?? 'Install a supported client version.');
-    check('subscription', caps.authentication.client === options.adapter.id && caps.authentication.account_mode === 'subscription' && caps.authentication.included_plan_declared && caps.authentication.source !== 'unavailable', 'Included-plan account mode checked or explicitly declared.', 'Sign in to your existing subscription and confirm included-plan use; remove conflicting API billing configuration.');
-    for (const required of task.condition.required_capabilities) check(`capability-${required}`, caps.capabilities.some(c => c.id === required && c.available), 'Required client capability checked.', `Use a client supporting ${required}.`);
-  } catch { check('client', false, 'The selected client could not be checked safely.', 'Install or sign in to the supported client and retry doctor.'); }
+    const authCodes = new Set(['AUTH_MODE_CONFLICT', 'SUBSCRIPTION_SIGN_IN_REQUIRED']);
+    const blocker = caps.blockers.find(b => !authCodes.has(b.code));
+    const usable = caps.client === options.adapter.id && !blocker && (caps.supported || caps.blockers.some(b => authCodes.has(b.code)));
+    const advisory = caps.version === PINNED_CLIENTS[caps.client] ? '' : ' Compatibility is based on native interface checks. Live evidence must still pass validation.';
+    check('client', usable, blocker?.message ?? (caps.client + ' ' + caps.version + ' CLI checked.' + advisory),
+      blocker?.next_action ?? 'Check the installed CLI and choose a supported executable.');
+    const authProblem = caps.blockers.find(b => authCodes.has(b.code));
+    if (!usable) skipped('subscription');
+    else {
+      const eligible = caps.authentication.client === options.adapter.id && caps.authentication.account_mode === 'subscription' && caps.authentication.source !== 'unavailable';
+      check('subscription', caps.supported && eligible && caps.authentication.included_plan_declared,
+        authProblem?.message ?? (eligible ? 'Subscription sign-in checked.' : 'Could not confirm native subscription sign-in.'),
+        authProblem?.next_action ?? (eligible ? 'Confirm included-plan use with --included-plan after reviewing your allowance.' : 'Sign in through the selected native client with your own subscription.'));
+    }
+    for (const required of task.condition.required_capabilities) {
+      if (!usable) skipped('capability-' + required);
+      else check('capability-' + required, caps.capabilities.some(c => c.id === required && c.available), 'Required client capability checked.', 'Choose a client supporting ' + required + '.');
+    }
+  } catch {
+    check('client', false, 'The selected client could not be checked safely.', 'Check the selected CLI path and permissions, then retry doctor.');
+    skipped('subscription');
+    for (const required of task.condition.required_capabilities) skipped('capability-' + required);
+  }
   check('surface', task.condition.allowed_surfaces.includes('cli'), 'Native CLI execution is permitted by this condition.', 'Choose a task revision that allows the native CLI surface.');
   check('configuration', task.condition.settings !== 'fixed' || canonicalJson(task.condition.fixed_configuration) === canonicalJson(options.configuration), 'Selected model and effort match the task policy.', 'Use the task’s published model and effort.');
   const limit = options.limit ?? { kind: 'none' as const };
@@ -132,7 +153,7 @@ export async function doctor(options: PrepareRunOptions): Promise<DoctorReport> 
     const root = options.workspaceRoot ?? defaultWorkspaceRoot();
     const bytes = await freeBytes(root); report.available_bytes = bytes;
     const needed = report.files.reduce((n, f) => n + f.size_bytes, task.prerequisites.disk_reserve_bytes);
-    check('disk', Number.isSafeInteger(needed) && bytes >= needed, 'Free disk capacity checked for inputs and the task reserve.', 'Free enough disk space for the published input and build reserve.');
+    check('disk', Number.isSafeInteger(needed) && bytes >= needed, 'Available bytes ' + bytes + ', required bytes ' + needed + '.', 'Choose a workspace volume with at least ' + Math.ceil(needed / 1048576) + ' MiB free, including the task reserve.');
     const project = await realpath(options.projectDirectory); const canonicalRoot = await canonicalFuturePath(root);
     const relative = canonicalRoot.slice(project.length);
     check('separate-workspace', canonicalRoot !== project && !(canonicalRoot.startsWith(project) && (relative.startsWith('/') || relative.startsWith('\\'))), 'Task workspace is separate from the contribution repository.', 'Choose a workspace root outside the contribution repository.');

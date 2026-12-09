@@ -45,3 +45,7 @@ node scripts/verify-privacy-replay.mjs --run "$RUN" --rejected "$UNSAFE_PACKAGE"
 ```
 
 For new Codex trials see [the native context check](docs/donor.md#check-the-destination-model-and-recorder).
+
+## Existing Mac installations
+
+Start with your installed Claude Code or Codex CLI. On Mac the kit also looks in common app bundles, Homebrew and user locations. Run `doctor` to check your CLI features, sign-in and task requirements. [Client rules and limits](docs/clients.md#existing-mac-installations).
