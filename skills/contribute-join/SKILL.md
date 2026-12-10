@@ -1,50 +1,33 @@
 ---
 name: contribute-join
-description: Help a person contribute one complete recorded benchmark trial or improvement attempt using their own installed agent and subscription.
+description: Help someone run and review a contribution with their own signed-in agent.
 ---
 
 # Join a contribution project
 
-Use this skill only from the checksum-verified kit selected in the project's joining prompt. It provides onboarding and administration; the scored session must not inherit it.
+Use `node "/absolute/kit/dist/src/cli.js" --json` for each command below. Use the archive after verifying the exact SHA-256 in the creator's JOIN.md. Never install a replacement client, alter global settings or copy credentials. Use a local folder outside the project for private evidence.
 
-Run the extracted CLI with `node <absolute-kit-directory>/dist/src/cli.js`. The `contribute` commands below are shorthand for that invocation. No global install or package download is needed. Runtime dependencies are bundled. Read `--help` before choosing flags.
+## Check first
 
-## Existing Mac installations
+Read project.json, the selected task and its seed. Use the current agent. For Claude's Code tab choose `--agent claude-code --surface desktop`, for Terminal use `--agent claude-code`, and for Codex use `--agent codex`. Run `doctor --project <project> --task <id@revision>` with that selection before spending any model allowance. The helper checks the active app identity itself. App sign-in is independent of Claude CLI login. Doctor checks GitHub separately. A contributor needs their own GitHub account and a signed-in gh session for submission. The destination owner cannot be the donor. Never change accounts silently.
 
-Start with the installed CLI. The kit looks on PATH, in common Homebrew and user locations, and in supported desktop app bundles. The GUI alone does not supply a recorded CLI session. Use `--client-executable /absolute/path` to select an existing binary. Never replace the user's client or change billing to satisfy a version check.
+For a task with `extensions.participation`, retain local skills, instructions, plugins and connectors by default. Explain any missing capabilities, creator restrictions and remaining uncertainty in one sentence. Advisory findings count toward the attempt. Do not require an image generator, a particular client version, a 20 GiB reserve or a separate profile unless the task explicitly requires it. For historical tasks follow their frozen prerequisites, access and isolation rules in docs/donor.md.
 
-Adapter 1.5.0 checks Claude Code 2.x and Codex CLI 0.x for the required native features. Each installed release must pass the feature checks. Inspect `doctor` for the selected version, CLI features, sign-in and task prerequisites. Resolve the first blocker before retrying skipped checks. Keep the same executable, version, account, model, settings and kit throughout each run. Existing submissions use their original rules. Antigravity retains its separate version requirement.
+Ask one question covering setup, model and authorization to run with included access. Suggest the current model and existing setup if permitted. Use the chosen model identifier and optional effort. Never enable API billing, paid overflow, permission bypass or a default deadline. Explain any actual sign-in or trust blocker separately. No tokens in chat.
 
-For Codex, verify the prepared prompt and review the workspace hooks before inference. For Claude Code, verify native Claude subscription sign-in and inspect the resulting stream, hooks and transcript. Check actual skill and instruction exposure before publication. Keep the kit archive checksum pinned. Do not add a deadline unless the contributor asks or the task requires it.
+## Run once
 
-On a hand task, verify the selected trial sandbox can access the upstream repository and an authorized image tool. A host-shell check alone cannot establish this. Do not broaden permissions automatically. For Claude Code use a model the account offers and omit `--effort` if unsupported. Record any unresolved prerequisite before inference.
+Use `start` with the same project, task, client and surface, plus `--model <id> --included-plan` after confirmation. A trial always starts fresh. Keep this discussion and other submissions out of the scored session. Never coach, repair the work, or switch models on failure.
 
-## Before work begins
+- Claude app — use `--prepare-only`. Open one new Code session in the exact returned workspace, without a worktree or inherited conversation. Use the returned background separately and pass the exact seed, including line endings. Give only the returned reply for creative questions. Never use it to approve permissions, sign-ins, spending, data sharing or other consequential actions. When the session ends, run `collect --run <run_directory>`. If discovery is ambiguous, identify the exact session with `--session-id` or `--transcript`. Preserve the evidence label and reported gaps. No CLI sign-in or CLI fallback.
+- Claude Terminal — choose `--confirm-run` in the ordinary native mode. Use `--mode auto` only if selected and supported. Record tool denial as an outcome. An expired login requires native sign-in before a new trial.
+- Codex — use `--prepare-only`, then `check-context --run <run_directory>` and `launch --run <run_directory> --confirm-run`. Existing-profile counts are disclosure. If native trust is missing, inspect only this recorder in /hooks in the exact indicated workspace and profile without a prompt, then use `review-hooks --run <run_directory> --reviewed --reviewer setup-agent` only for a real review. Retry the same launch. Never copy a trust file.
+- Dedicated — only if selected or required, use the CLI surface. Run `create-profile --agent <client>`. Add `--setup dedicated --profile <returned-path>` to doctor and start. If needed, have the person run `login-profile --agent <client> --profile <returned-path>` privately in Terminal. Claude uses a one-time setup-token saved to macOS Keychain. Codex uses its own profile login. Remove the disposable profile with `remove-profile --profile <path> --confirm-delete` after evidence is secured and the contributor has agreed to disposal. Do not remove the person's normal profile or Keychain item.
 
-Read the creator-controlled project and task definitions. Show the person the available task, its hardware condition, supported local environment, approximate downloads/disk needs and human sign-in/license steps. Help them choose one task, supported client, model and effort. Explain the published continuation and wall-time policies. Do not invent a supported client version or a successful device check.
+## Preserve, review and submit
 
-Use `contribute doctor --project "<project>" --task <id@revision> --agent <client> --model <model>` before inference. Add `--included-plan` only for the person's declared eligible included-plan use and `--acknowledge-setup` after completing the displayed human prerequisites; readiness deliberately blocks missing declarations. Sign-in stays in the native Claude Code, Codex or Antigravity CLI and GitHub CLI. Never ask the person to paste tokens into chat. Do not copy credential folders, switch to an API key, enable paid overflow or purchase credits. Where subscription mode is declared rather than independently observed, say so.
+Use `status --run <run>`, then `outcome --run <run> --report <json>` and `seal --run <run> --artifacts <json>`. Use original workspace files. See docs/participation.md for formats. When a required deliverable is missing, record an unsuccessful outcome and the specific permitted reason for each missing role. An honest failure counts. Never declare completion on quota exhaustion or invent evidence.
 
-Explain the concrete execution access and get the person's authorization before starting the model or granting access. Do not select a permission-bypass flag. Preserve existing files and personal data.
+Run `review-privacy --run <run> --rules-out <new-file>`. Inspect the actual private findings, outputs and proposed rules. Withhold personal context, connector details, workstation information and skill contents. Confirm that the original evidence remains intact. Use `package --run <run> --out <new-dir> --reviewed --redactions <reviewed-file>`. Omit --share-skills by default. Only at explicit contributor request, use the exact reviewed path and digest list in docs/participation.md.
 
-## Run one whole attempt
-
-Use the kit's start operation to create the sealed declaration, recorder and a fresh native session. Feed it the exact versioned seed and approved materials. Do not fork the onboarding conversation into the scored agent. Exclude other results, legacy references, judged galleries and unrelated history. Do not coach the creative work during the trial.
-
-If the person stops the run or the allowance runs out, preserve evidence. A quota interruption is not completion. Resume the same run only if its unchanged task/condition/model and native continuation policy permit it; otherwise explain why a fresh trial is needed. Do not rerun inference to repair an upload.
-
-## Review and submit
-
-Package original outputs and only the linked native sessions. Show the person the export inventory and redaction summary before upload. Never fabricate a trace, repair a model's work, hide an unsuccessful trial, or upload secrets or unrelated sessions. Explain any missing evidence plainly.
-
-Use the helper's submission operation to stage verified parts in the person's fork and open the single-run PR. Resume transfer on failure. A result PR may add only its new manifest and optional note. A skin candidate carries target-only change artifacts; it does not automatically modify the source project.
-
-Explain the resulting state: submitted, evidence eligible, creator accepted, candidate approved and adopted are different. A faithful poor result is useful. No green check or successful process exit alone proves a playable map.
-
-## Stock commands for a reviewed public trial
-
-Confirm the real public receiver before inference. The bundled example/* receivers are local demonstration placeholders. Ask the donor to choose a model their signed-in installed CLI offers. Doctor reports machine readiness, while account model entitlement and remaining allowance stay unverified. Show the actual permission mode and the client's installed skills/instructions that may reach this trial. For Codex, use `start --prepare-only` and `check-context --run <original-run>` before launch. Inspect the native catalog, prompt counts, warnings and client readiness. If local instructions or plugin skills appear, stop. Use a clean, separately signed-in native profile as described in docs/donor.md. Keep the existing profile intact. Do not copy credentials, rules or hook trust. Launch and resume repeat the check.
-
-Handle Codex's native /hooks gate at the exact executable and workspace shown by the CLI. Inspect the recorder command(s) in that UI without sending a prompt, exit, then record who actually reviewed them using `review-hooks --run <original-run> --reviewed --reviewer setup-agent` (or `donor`). Launch the prepared run. For a continuation review its new segment and repeat `resume`. Do not acknowledge a review before it occurs.
-
-After preserving and sealing the originals, run `review-privacy --run <run> --rules-out <new-private-rules.json>`. Inspect the actual files, tool calls and outputs locally. Edit the proposed rules to cover private context while preserving the original evidence. Review codex_context for listed skills, attempted reads, confirmed reads and incomplete coverage. Disclose observed extra skill or instruction use even if its influence is uncertain. Check that the workstation state, including command approvals, is withheld. Regenerate any blocked derivative from the same seal. Package the same run using `package --run <run> --out <new-package> --reviewed --redactions <reviewed-rules.json>`, then run `review-privacy --package <package>` and `check-package --package <package>`. Copying this directory changes its bound paths; package from the original seal for a new location. Show the donor the exact derivative inventory, any remaining gaps, redactions, note, identities and destination from `preview-submit --package <package> [--note <file>]` before using `submit --review-sha256 <preview digest> --publish-reviewed-files` with the identical note and package. Never paste private trace content into public issues to explain a failure.
+Run `review-privacy --package <dir>`, `check-package --package <dir>`, then `preview-submit --package <dir> [--note <file>]`. Show the actual redacted files, who and what will be identifiable, observed tools and skills, omissions, note, hashes, PR title and body, fork and creator destinations. Stop on leaks or unresolved risk. Wait for explicit approval of these exact bytes. Then use `submit --package <dir> --review-sha256 <review_sha256> --publish-reviewed-files` with the identical note if any. A change requires a fresh preview. Retry transfers from the same package. Distinguish submitted, independently validated, accepted and downloaded.

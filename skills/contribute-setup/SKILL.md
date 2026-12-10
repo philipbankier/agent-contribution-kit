@@ -3,6 +3,8 @@ name: contribute-setup
 description: Configure another creator's contribution project from versioned task data and an exact reviewed kit release, without editing the shared implementation.
 ---
 
+For a new project start with [participation defaults](../../docs/participation.md). Use `configure-task` on the approved seed bundle to create a new revision. Allow existing setups by default and dedicated profiles by choice, any supported Claude Code or Codex model and both the native CLI and Claude app routes. List all actual constraints and tell the creator which stricter options you enabled. Use --strict only for restrictions the creator chose. Keep immutable historical definitions intact. Put the preferred new task first and verify the generated JOIN prompt. The rest of this guide also covers older and hardware-specific projects.
+
 # Set up a creator project
 
 Run the checksum-verified extracted CLI with `node <absolute-kit-directory>/dist/src/cli.js`. The guides use `contribute` as shorthand for that invocation. Runtime dependencies are bundled; no global installation is required.

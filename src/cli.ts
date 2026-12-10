@@ -1,4 +1,8 @@
 #!/usr/bin/env node
+import { participationPolicy, runProbe } from './core/participation.js';
+import type { NativeParticipation, ProbeOptions } from './core/client.js';
+import { createDedicatedProfile, dedicatedEnvironment, dedicatedLogin, removeDedicatedProfile } from './clients/dedicated.js';
+import { prepareDesktop, collectDesktop } from './desktop/index.js';
 import { previewSubmission } from './shared/package.js';
 import { readContributorNote } from './shared/submit-preview.js';
 import { Command, Option } from 'commander';
@@ -50,7 +54,7 @@ function output(data: unknown, message: string, next: string | null = null): voi
   else { process.stdout.write(`${message}\n${JSON.stringify(data, null, 2)}\n`); if (next) process.stdout.write(`Next: ${next}\n`); }
 }
 function runSummary(run: RunState) {
-  return { run_id: run.run_id, run_directory: run.run_directory, workspace: run.workspace, lifecycle: run.lifecycle, task: `${run.task.id}@${run.task.revision}`, condition: run.task.condition.id, client: run.capabilities.client, configuration: run.configuration, limit: run.execution_declaration.limit, segments: run.segments.map(s => ({ id: s.id, native_session_id: s.native_session_id, started_at: s.started_at, ended_at: s.ended_at, terminal_reason: s.terminal_reason, evidence_complete: s.evidence_complete })), outcome: run.outcome, sealed_at: run.sealed_at, blockers: run.blockers };
+  return { run_id: run.run_id, run_directory: run.run_directory, workspace: run.workspace, lifecycle: run.lifecycle, task: `${run.task.id}@${run.task.revision}`, condition: run.task.condition.id, client: run.capabilities.client, configuration: run.configuration, participation: run.execution_declaration.extensions?.participation, limit: run.execution_declaration.limit, segments: run.segments.map(s => ({ id: s.id, native_session_id: s.native_session_id, started_at: s.started_at, ended_at: s.ended_at, terminal_reason: s.terminal_reason, evidence_complete: s.evidence_complete })), outcome: run.outcome, sealed_at: run.sealed_at, blockers: run.blockers };
 }
 async function statusSummary(run: RunState) {
   const summary = runSummary(run);
@@ -68,6 +72,9 @@ const clientOption = () => new Option('--agent <client>', 'Your signed-in native
 function commonTask(command: Command): Command {
   return command.requiredOption('--project <url-or-path>', 'Public repository URL or local contribution project')
     .requiredOption('--task <id@revision>', 'Exact published task revision').addOption(clientOption().makeOptionMandatory())
+    .addOption(new Option('--setup <setup>', 'Your existing setup or an isolated profile').choices(['existing','dedicated']))
+    .addOption(new Option('--surface <surface>', 'Use desktop for a fresh Claude app session').choices(['cli','desktop']))
+    .option('--profile <path>', 'Private directory from create-profile')
     .option('--model <identifier>', 'Explicit native model identifier').option('--effort <level>', 'Native reasoning effort')
     .option('--mode <mode>', 'Task-permitted native access mode').option('--client-executable <path>', 'Path to your existing CLI (otherwise detected automatically)')
     .option('--included-plan', 'Declare use of your own included subscription allowance')
@@ -77,7 +84,7 @@ function commonTask(command: Command): Command {
     .option('--openpop-baseline <path>', 'Verified extracted OpenPop baseline outside the trial workspace')
     .option('--run-root <path>', 'Private run records directory').option('--limit-seconds <seconds>', 'Elapsed limit declared before execution');
 }
-interface TaskOptions { project: string; task: string; agent: ClientId; model?: string; effort?: string; mode?: string; clientExecutable?: string; includedPlan?: boolean; acknowledgeSetup?: boolean; input?: string[]; workspaceRoot?: string; runRoot?: string; limitSeconds?: string; confirmRun?: boolean; prepareOnly?: boolean; environment?: string; openpopBaseline?: string }
+interface TaskOptions { setup?: NativeParticipation['setup']; surface?: NativeParticipation['surface']; profile?: string; project: string; task: string; agent: ClientId; model?: string; effort?: string; mode?: string; clientExecutable?: string; includedPlan?: boolean; acknowledgeSetup?: boolean; input?: string[]; workspaceRoot?: string; runRoot?: string; limitSeconds?: string; confirmRun?: boolean; prepareOnly?: boolean; environment?: string; openpopBaseline?: string }
 async function hardwareChecks(path?: string): Promise<PrepareRunOptions['hardwareChecks']> {
   if (!path) return undefined;
   const value = parseJsonStrict(await readBounded(resolve(path), 64 * 1024));
@@ -97,11 +104,17 @@ async function preparation(options: TaskOptions): Promise<PrepareRunOptions & Pi
   }
   const configuration = options.model ? { model: options.model, effort: options.effort ?? null } : selected.task.condition.fixed_configuration ?? { model: 'select-before-start', effort: null };
   const defaults: Record<ClientId, string> = { 'claude-code': 'acceptEdits', codex: 'workspace-write', 'antigravity-cli': 'accept-edits' };
-  const accessMode = options.mode ?? defaults[options.agent];
+  const policy = participationPolicy(selected.task);
+  if (!policy && (options.setup || options.surface || options.profile)) throw new ContributeError('FROZEN_CONDITION', 'This revision uses its original setup.', 3, 'Select a participation-enabled task or omit the new setup flags.');
+  const setup = options.setup ?? policy?.setups[0] ?? 'existing';
+  if ((setup === 'dedicated') !== !!options.profile) throw new ContributeError('PROFILE_REQUIRED', 'A dedicated setup needs a private profile. Existing setups use no profile flag.', 3, 'Use create-profile and supply --setup dedicated --profile <path>.');
+  const accessMode = options.mode ?? (policy && options.agent === 'claude-code' && setup === 'existing' && selected.task.condition.allowed_access.includes('native') ? 'native' : defaults[options.agent]);
   if (!selected.task.condition.allowed_access.includes(accessMode)) throw new ContributeError('ACCESS_MODE_UNSUPPORTED', 'The task does not permit this access mode.', 3, `Select --mode from: ${selected.task.condition.allowed_access.join(', ')}.`);
   const seconds = options.limitSeconds === undefined ? null : Number(options.limitSeconds);
   if (seconds !== null && (!Number.isSafeInteger(seconds) || seconds < 1)) throw new ContributeError('INVALID_LIMIT', 'The elapsed limit must be a positive whole number of seconds.', 2, 'Use --limit-seconds 3600, or omit a limit.');
-  const probeOptions = { includedPlanDeclared: options.includedPlan === true, ...(options.clientExecutable ? { executable: options.clientExecutable } : {}) };
+  const probeOptions: ProbeOptions = {
+    ...(policy ? { participation: { setup, surface: options.surface ?? 'cli', access: accessMode, network: selected.task.condition.allowed_tools.includes('network') } } : {}),
+    ...(options.profile ? { profileDirectory: resolve(options.profile) } : {}), includedPlanDeclared: options.includedPlan === true, ...(options.clientExecutable ? { executable: options.clientExecutable } : {}) };
   const checks = await hardwareChecks(options.environment);
   const workspacePreparation = createOpenPopWorkspacePreparation(selected.task, options.openpopBaseline ? resolve(options.openpopBaseline) : '');
   if (workspacePreparation && !options.openpopBaseline) throw new ContributeError('OPENPOP_BASELINE_REQUIRED', 'OpenPop needs its verified extracted baseline before a fresh trial can be prepared.', 3, 'Run contribute prepare-openpop --cache <pinned-inputs-directory> --out <new-baseline-directory>, then add --openpop-baseline with that directory.');
@@ -112,7 +125,7 @@ async function runPath(value: string, project?: string): Promise<string> {
   return resolve(value);
 }
 function runCommand(name: string, description: string): Command { return program.command(name).description(description).requiredOption('--run <id-or-path>', 'Run UUID in the current project or absolute run directory').option('--project <path>', 'Local contribution project for a run UUID'); }
-function adapterFor(run: RunState) { return new NativeClientAdapter(run.capabilities.client, { executable: run.capabilities.executable, includedPlanDeclared: run.capabilities.authentication.included_plan_declared }); }
+function adapterFor(run: RunState) { return new NativeClientAdapter(run.capabilities.client, runProbe(run)); }
 async function executePrepared(run: RunState, resume: boolean, environment?: string): Promise<void> {
   const adapter = adapterFor(run);
   const checks = await hardwareChecks(environment);
@@ -122,15 +135,44 @@ async function executePrepared(run: RunState, resume: boolean, environment?: str
   } catch (error) {
     if (error instanceof ContributeError) {
       const reviewArgs = [process.execPath, resolve(process.argv[1]!), 'review-hooks', '--run', run.run_directory, '--reviewed', '--reviewer', '<donor-or-setup-agent>'];
-      const next = error.code === 'HOOK_REVIEW_REQUIRED' ? `${error.nextAction} Executable: ${run.capabilities.executable}. Workspace: ${run.workspace}. Acknowledgement argument list: ${JSON.stringify(reviewArgs)}. Then use ${resume ? 'resume' : 'launch'} --run with this same run directory and --confirm-run.` : error.nextAction;
+      const profile = run.profile_directory ? ' Use this private profile for native review only: HOME=' + JSON.stringify(run.profile_directory) + ' CODEX_HOME=' + JSON.stringify(join(run.profile_directory, '.codex')) + '.' : '';
+      const next = error.code === 'HOOK_REVIEW_REQUIRED' ? `${error.nextAction} Executable: ${run.capabilities.executable}. Workspace: ${run.workspace}.${profile} Acknowledgement argument list: ${JSON.stringify(reviewArgs)}. Then use ${resume ? 'resume' : 'launch'} --run with this same run directory and --confirm-run.` : error.nextAction;
       throw new ContributeError(error.code, error.message, error.exitCode, next, { run: runSummary(await getRun(run.run_directory)), details: error.details });
     }
     throw error;
   }
 }
+async function submissionReadiness(repository: string) {
+  if (repository.startsWith('example/')) return { ready: false, repository, reason: 'Local example only.' };
+  try {
+    const client = new GitHubClient(new GitHubRestApi({ token: githubCliSessionToken() }));
+    const user = await client.user();
+    const own = repository.split('/')[0]?.toLowerCase() === user.login.toLowerCase();
+    const project = await client.repository(repository);
+    return { ready: !own && !project.private, repository, contributor: user.login,
+      reason: own ? 'The owner cannot fork their own project. Use a separate contributor account for submission.' :
+        project.private ? 'A public destination is required.' : 'GitHub identity and public destination verified. Write access remains untested.' };
+  } catch {
+    return { ready: false, repository, reason: 'GitHub identity or destination could not be verified. Check gh auth status before a public contribution. Local trials remain available.' };
+  }
+}
+program.command('create-profile').description('Create a private dedicated profile').addOption(clientOption().makeOptionMandatory())
+  .action(async o => output({ profile: await createDedicatedProfile(o.agent) }, 'Private profile created.', 'Use login-profile only if sign-in is needed.'));
+program.command('login-profile').description('Sign in interactively using your native subscription').addOption(clientOption().makeOptionMandatory())
+  .requiredOption('--profile <path>').option('--client-executable <path>').action(async o => {
+    await dedicatedLogin(o.agent, resolve(o.profile), o.clientExecutable);
+    output({ agent: o.agent }, 'Native sign-in step ended. Check the dedicated setup with doctor.');
+  });
+program.command('remove-profile').description('Delete only a kit-created disposable profile after evidence is secured')
+  .requiredOption('--profile <path>').requiredOption('--confirm-delete').action(async o => {
+    await removeDedicatedProfile(resolve(o.profile)); output({}, 'Disposable profile removed.');
+  });
 commonTask(program.command('doctor').description('Check setup and pinned inputs without running a model')).action(async (options: TaskOptions) => {
   const prepared = await preparation(options), report = await doctor(prepared);
-  output({ ...report, repository: prepared.project.repository, destination_kind: prepared.project.repository.startsWith('example/') ? 'local-example-placeholder' : 'configured', task: `${prepared.task.id}@${prepared.task.revision}`, human_steps: prepared.task.prerequisites.human_steps, input_requirements: prepared.task.inputs }, report.ready ? 'Setup checks passed.' : 'Setup needs attention.', report.checks.find(check => check.status === 'fail')?.next_action ?? 'Choose the model and access mode before starting.');
+  const submission = prepared.probeOptions?.participation ? await submissionReadiness(prepared.project.repository) : undefined;
+  output({ ...report, ...(prepared.probeOptions?.participation ? {
+    participation: prepared.probeOptions.participation, submission
+  } : {}), repository: prepared.project.repository, destination_kind: prepared.project.repository.startsWith('example/') ? 'local-example-placeholder' : 'configured', task: `${prepared.task.id}@${prepared.task.revision}`, human_steps: prepared.task.prerequisites.human_steps, input_requirements: prepared.task.inputs }, report.ready ? (submission && !submission.ready ? 'Local checks passed. GitHub submission needs attention.' : 'Setup checks passed.') : 'Setup needs attention.', report.checks.find(check => check.status === 'fail')?.next_action ?? 'Choose the model and access mode before starting.');
   if (!report.ready) process.exitCode = 3;
 });
 program.command('prepare-openpop').description('Verify the complete pinned OpenPop archives and extract a reusable baseline')
@@ -150,6 +192,12 @@ commonTask(program.command('start').description('Prepare a fresh whole trial and
       output({ ready: report.ready, client_version: report.capabilities?.version, repository: prepared.project.repository, destination_kind: prepared.project.repository.startsWith('example/') ? 'local-example-placeholder' : 'configured', model_access: report.model_access, checks: report.checks, task: `${prepared.task.id}@${prepared.task.revision}`, condition: prepared.task.condition, configuration: prepared.configuration, access_mode: prepared.accessMode, limit: prepared.limit, human_steps: prepared.task.prerequisites.human_steps }, 'Review this trial before spending your allowance.', 'Resolve setup checks, then repeat with --confirm-run; use --prepare-only to prepare without inference.');
       if (!report.ready) process.exitCode = 3; return;
     }
+    if (prepared.probeOptions?.participation?.surface === 'desktop') {
+      if (!options.prepareOnly) throw new ContributeError('APP_PREPARATION_REQUIRED', 'The Claude app starts its own session.', 2, 'Use --prepare-only and open the exact workspace in a fresh Code tab.');
+      const {run, seed, background, reply} = await prepareDesktop(prepared);
+      output({ ...runSummary(run), seed, background, reply }, 'Ready for one fresh Claude app session.', 'Use this folder directly with the exact background and seed. Only use the published reply for creative questions. Stop for sign-in, payments, permissions or data sharing. Run collect after the session ends.');
+      return;
+    }
     const run = await prepareRun(prepared);
     if (options.prepareOnly) {
       output(runSummary(run), 'Fresh workspace prepared; no model has run.', run.capabilities.client === 'codex'
@@ -158,6 +206,12 @@ commonTask(program.command('start').description('Prepare a fresh whole trial and
       return;
     }
     await executePrepared(run, false, options.environment);
+  });
+runCommand('collect', 'Capture the completed Claude app trial from its exact project folder')
+  .option('--transcript <path>', 'Explicit native session JSONL').option('--session-id <id>', 'Specific native session UUID')
+  .action(async o => {
+    const run = await collectDesktop({ runDirectory: await runPath(o.run, o.project), ...(o.transcript ? { transcript: resolve(o.transcript) } : {}), ...(o.sessionId ? {sessionId: o.sessionId} : {}) });
+    output(runSummary(run), 'Desktop evidence captured. Review the original outputs and record the outcome.');
   });
 runCommand('check-context', 'Inspect the selected Codex skill catalog and rendered prompt without inference')
   .action(async options => {
@@ -175,10 +229,11 @@ runCommand('check-context', 'Inspect the selected Codex skill catalog and render
       throw new ContributeError('CLIENT_READINESS_CHANGED', 'The selected Codex client changed or lost readiness.', 3, 'Check doctor before starting.');
     }
     const result = await codexSkillDiscovery(caps.executable, run.workspace,
-      run.task.instructions.skills.map(s => s.path), process.env, { ...run.configuration, accessMode: run.access_mode,
+      run.task.instructions.skills.map(s => s.path), run.profile_directory ? dedicatedEnvironment(run.profile_directory, 'codex', process.env) : process.env, { ...run.configuration, accessMode: run.access_mode,
+        ...(runProbe(run).participation ? { participation: runProbe(run).participation! } : {}),
         instructionHashes: run.task.instructions.scoped_files.map(s => s.sha256) });
     output({ ...result.summary, client_ready: caps.supported }, 'Native skill catalog and prompt inspection complete. No model request was made.',
-      caps.supported ? 'Launch repeats this check after the normal native hook review.'
+      caps.supported ? 'Launch checks native trust and repeats the context check.'
         : 'The context check passed without sign-in. Sign in natively and repeat doctor and context review before launch.');
   });
 runCommand('launch', 'Start an already prepared trial').requiredOption('--confirm-run', 'Confirm the prepared conditions').option('--environment <path>', 'Local readiness configuration').action(async options => executePrepared(await getRun(await runPath(options.run, options.project)), false, options.environment));
@@ -210,9 +265,9 @@ program.command('review-privacy').description('Privately inventory sealed origin
       blocked ? 'Choose redactions from the original seal and repackage in a new directory.' : null);
   });
 runCommand('export', 'Create reviewed public evidence derivatives').requiredOption('--out <path>', 'New export directory').requiredOption('--reviewed', 'Confirm review of the selected evidence and generated files').option('--redactions <path>', 'Private JSON selection of evidence fields to redact').action(async options => output(await exportEvidence({ runDirectory: await runPath(options.run, options.project), outputDirectory: resolve(options.out), reviewed: options.reviewed === true, rules: await readRedactionRules(options.redactions) }), 'Reviewed export created; required evidence gaps remain visible.'));
-runCommand('package', 'Create resumable chunks from the reviewed sealed trial').requiredOption('--out <path>', 'New package directory').requiredOption('--reviewed', 'Confirm local review of the selected public files').option('--redactions <path>', 'Private JSON selection of evidence fields to redact').option('--metadata <path>', 'Rebuild and improvement metadata JSON').action(async options => {
+runCommand('package', 'Create resumable chunks from the reviewed sealed trial').requiredOption('--out <path>', 'New package directory').requiredOption('--reviewed', 'Confirm local review of the selected public files').option('--redactions <path>', 'Private JSON selection of evidence fields to redact').option('--share-skills <path>', 'Reviewed list of exact SKILL.md paths and digests to include').option('--metadata <path>', 'Rebuild and improvement metadata JSON').action(async options => {
   const metadata = options.metadata ? parseJsonStrict(await readBounded(resolve(options.metadata), 1024 * 1024)) as unknown as DeliveryMetadata : undefined;
-  const bundle = await packageRun({ runDirectory: await runPath(options.run, options.project), outputDirectory: resolve(options.out), reviewed: options.reviewed === true, rules: await readRedactionRules(options.redactions), ...(metadata ? { metadata } : {}) });
+  const bundle = await packageRun({ ...(options.shareSkills ? { shareSkillsPath: resolve(options.shareSkills) } : {}), runDirectory: await runPath(options.run, options.project), outputDirectory: resolve(options.out), reviewed: options.reviewed === true, rules: await readRedactionRules(options.redactions), ...(metadata ? { metadata } : {}) });
   output({ run_id: bundle.run_id, repository: bundle.project.repository, package_directory: resolve(options.out), artifacts: bundle.artifacts.map(({ parts, ...artifact }) => ({ ...artifact, parts: parts.length })), evidence_status: bundle.admission }, 'Local package created; nothing has been uploaded.', 'Review the destination and run check-package before submitting.');
 });
 program.command('check-package').description('Recheck local package bytes and native evidence without uploading').requiredOption('--package <path>', 'Local package directory').action(async options => {

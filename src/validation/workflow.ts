@@ -33,6 +33,10 @@ export async function validateSubmission(context: TrustedContext, client: GitHub
   const definitions = await loadDefinitions(client, context.repository.full_name, context.base_sha, submission);
   if (canonicalJson(definitions.project) !== canonicalJson(context.project)) reject('TRUSTED_PROJECT_CHANGED', 'The creator project differs from the pinned trusted base.');
   const condition = validateConditions(submission, definitions.task), checks = [...condition.checks, ...deliveryChecks(submission, definitions.task)], gaps = [...condition.gaps], ineligible = [...condition.ineligible];
+  if (definitions.task.extensions?.participation) {
+    for (const item of checks) if (item.id.startsWith('delivery-') && item.status === 'fail')
+      gaps.push('Delivery does not agree with the declared outcome: ' + item.id + '.');
+  }
   for (const descriptor of definitions.task.checks.filter(item => item.stage === 'admission')) if (!['native-evidence-v1', 'initial-conditions-v1', 'artifact-integrity-v1', 'schema-v1'].includes(descriptor.implementation_id)) { gaps.push(`Unsupported trusted admission implementation: ${descriptor.implementation_id}.`); checks.push(check(descriptor.id, 'inconclusive', 'No executable or donor-provided fallback is permitted.')); }
   for (const deliverable of definitions.task.deliverables) if (deliverable.required_for_success && !submission.artifacts.some(artifact => artifact.role === deliverable.role) && !submission.outcome.missing_deliverables.some(absence => absence.role === deliverable.role && deliverable.allowed_absence_reasons.includes(absence.reason))) gaps.push(`Required delivery role is missing without a permitted observed-absence reason: ${deliverable.role}.`);
   const directory = await validationDirectory(options.workspace), baselineRefs = submission.rebuild?.mode === 'baseline_delta' ? submission.rebuild.baseline_refs : [];

@@ -1,5 +1,6 @@
+import { desktopProtocol } from '../desktop/capabilities.js';
 import { verifyDerivedHistory } from '../derived/proof.js';
-import { DEFAULT_LIMITS, parseJsonStrict } from '../contracts/index.js';
+import { DEFAULT_LIMITS, parseJsonStrict, canonicalJson, recordDigest } from '../contracts/index.js';
 import type { NormalizedEvidenceV1, TerminationReason } from '../contracts/types.js';
 import { inspectRecorder } from '../core/recorder.js';
 import { proveRecorderLimit, addRecorderLimitTerminal, type RecorderLimitContext } from '../core/limit.js';
@@ -47,6 +48,31 @@ export async function verifyRecordedBoundaries(options: EvidenceOptions, records
         if (manifest.required_evidence_redacted) missing('Required evidence was removed during privacy export.');
       }
     }
+  }
+  if (submission.harness.surface === 'desktop') {
+    // An app run records preparation and collection. A synthetic process exit,
+    // stdout stream, deadline, continuation or extra app session is never proof.
+    const [prepared, collected, sealed] = recorder.events;
+    const segment = submission.segments[0]!, desktop = object(merged.extensions?.desktop);
+    if (derived || !desktop || recorder.count !== 3 || !prepared || !collected || !sealed ||
+        recorder.events.some(event => event.segment_id !== segment.id) ||
+        prepared.type !== 'prepared' || prepared.seq !== segment.recorder_seq_start ||
+        prepared.payload.surface !== 'desktop' || prepared.payload.declaration_sha256 !== submission.execution_declaration_sha256 ||
+        prepared.payload.task_sha256 !== submission.execution_declaration.task_definition_sha256 ||
+        prepared.payload.seed_sha256 !== submission.seed_sha256 || prepared.payload.protocol_sha256 !== recordDigest(desktopProtocol(task)) ||
+        collected.type !== 'desktop_collected' || collected.seq !== segment.recorder_seq_end ||
+        collected.payload.declaration_sha256 !== submission.execution_declaration_sha256 ||
+        collected.payload.native_session_id !== segment.native_session_id ||
+        collected.payload.started_at !== segment.started_at || collected.payload.ended_at !== segment.ended_at ||
+        canonicalJson(collected.payload.desktop ?? null) !== canonicalJson(desktop) ||
+        typeof desktop.earliest !== 'string' || typeof desktop.latest !== 'string' ||
+        Date.parse(prepared.timestamp) < Date.parse(submission.execution_declaration.sealed_at) ||
+        Date.parse(desktop.earliest) < Date.parse(prepared.timestamp) || Date.parse(desktop.latest) > Date.parse(collected.timestamp) ||
+        segment.termination_reason !== 'completed' || submission.outcome.terminal_reason !== 'completed' ||
+        sealed.type !== 'checkpoint' || sealed.payload.stage !== 'sealing' || sealed.payload.native_descendants_settled !== true ||
+        sealed.payload.outcome_sha256 !== recordDigest(submission.outcome))
+      missing('App preparation, prompt, timing, native collection or sealing records contradict the trial.');
+    return;
   }
   for (const segment of submission.segments) {
     const events = recorder.events.filter(event => event.segment_id === segment.id);

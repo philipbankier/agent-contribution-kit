@@ -4,19 +4,22 @@ import { randomUUID } from 'node:crypto';
 import { canonicalJson, parseJsonStrict, recordDigest, sha256Bytes } from '../contracts/index.js';
 import type { ClientId, JsonObject, TerminationReason } from '../contracts/types.js';
 import type { ClientAdapter, LaunchOptions, LaunchSpec, PrepareRequest, ProbeOptions, ResumeRequest } from '../core/client.js';
+import { participationPolicy, participationProblems } from '../core/participation.js';
 import { launchProcess } from '../core/process.js';
 import { readNdjson } from '../evidence/ndjson.js';
 import { ContributeError } from '../shared/errors.js';
 import { readBounded, writeAtomic } from '../shared/io.js';
 import { collectEvidence, normalizeEvidence } from './evidence.js';
-import { hookDefinition, hookDefinitionDigest, installWorkspaceHooks } from './hooks.js';
-import { codexSkillDiscovery, codexTrialEnvironment } from './codex-skills.js';
+import { hookDefinition, hookDefinitionDigest, installWorkspaceHooks, recorderHookCommand } from './hooks.js';
+import { claudeSubscriptionEnvironment, dedicatedEnvironment, verifyDedicatedProfile } from './dedicated.js';
+import { codexSkillDiscovery, codexTrialEnvironment, nativeRecorderTrusted } from './codex-skills.js';
+import { withoutSubmissionCredentials } from './discovery.js';
 import { compatibleClient } from './compatibility.js';
 import { codexProviderFailure } from './provider-failure.js';
 import { nativeFact } from './native.js';
-import { configurationConflicts, probeClient, probeCommand, object } from './probe.js';
+import { claudeTrialEnvironment, configurationConflicts, probeClient, probeCommand, object } from './probe.js';
 
-const modes: Record<ClientId, string[]> = { 'claude-code': ['default', 'acceptEdits', 'auto', 'plan'], codex: ['read-only', 'workspace-write', 'danger-full-access'], 'antigravity-cli': ['accept-edits', 'auto', 'plan'] };
+const modes: Record<ClientId, string[]> = { 'claude-code': ['native', 'default', 'acceptEdits', 'auto', 'plan'], codex: ['read-only', 'workspace-write', 'danger-full-access'], 'antigravity-cli': ['accept-edits', 'auto', 'plan'] };
 const efforts: Record<ClientId, string[]> = { 'claude-code': ['low', 'medium', 'high', 'xhigh', 'max'], codex: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'ultra'], 'antigravity-cli': ['low', 'medium', 'high', 'xhigh', 'max'] };
 function assertSelection(client: ClientId, request: PrepareRequest): void {
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,199}$/.test(request.configuration.model)) throw new ContributeError('MODEL_REQUIRED', 'Choose an explicit native model identifier.', 3, 'Use the model identifier available in your signed-in client.');
@@ -24,6 +27,39 @@ function assertSelection(client: ClientId, request: PrepareRequest): void {
   if (!modes[client].includes(request.accessMode) || !request.task.condition.allowed_access.includes(request.accessMode)) throw new ContributeError('ACCESS_MODE_UNSUPPORTED', 'This task does not permit the selected native execution mode.', 3, 'Choose a native mode listed in the task condition.');
   if (!request.capabilities.supported || request.capabilities.client !== client || !compatibleClient(client, request.capabilities.version, request.capabilities.adapter_version)) throw new ContributeError('CLIENT_NOT_READY', 'The native client has not passed readiness checks.', 3, 'Run doctor and resolve the listed blockers.');
 }
+function clientEnvironment(client: ClientId, options: ProbeOptions, source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (options.participation?.setup === 'dedicated') {
+    if (!options.profileDirectory) throw new ContributeError('DEDICATED_PROFILE_REQUIRED',
+      'The selected dedicated profile is missing.', 3, 'Pass the directory returned by create-profile.');
+    return dedicatedEnvironment(options.profileDirectory, client, source);
+  }
+  if (options.profileDirectory) throw new ContributeError('UNEXPECTED_PROFILE',
+    'An existing setup cannot use a dedicated directory.', 3, 'Use --setup dedicated with this profile.');
+  return client === 'codex' ? codexTrialEnvironment(source) : client === 'claude-code' ? claudeTrialEnvironment(source) : withoutSubmissionCredentials(source);
+}
+
+function explicitClaudeTools(request: PrepareRequest, dedicated: boolean): string[] {
+  const allowed = new Set(request.task.condition.allowed_tools);
+  const tools = ['Read', 'Glob', 'Grep'], grants = [...tools];
+  if (allowed.has('filesystem')) { tools.push('Write', 'Edit'); grants.push('Write', 'Edit'); }
+  if (allowed.has('shell')) {
+    tools.push('Bash');
+    grants.push('Bash(git status *)', 'Bash(git rev-parse *)', 'Bash(git ls-files *)', 'Bash(python3 *)');
+    const upstream = participationPolicy(request.task)?.upstream;
+    if (allowed.has('network') && upstream) {
+      grants.push('Bash(git clone ' + upstream + ')', 'Bash(git clone ' + upstream + ' *)');
+    }
+    if (allowed.has('blender')) grants.push('Bash(blender *)');
+    for (const name of ['ffmpeg','ffprobe']) {
+      if (request.task.prerequisites.commands.some(c => c.executable === name)) grants.push('Bash(' + name + ' *)');
+    }
+  }
+  if (allowed.has('network')) { tools.push('WebFetch', 'WebSearch'); grants.push('WebFetch', 'WebSearch'); }
+  if (!dedicated) return ['--allowedTools', ...grants];
+  return ['--restricted', '--strict-mcp-config', '--disable-slash-commands',
+    '--tools', tools.join(','), '--allowedTools', ...grants];
+}
+
 /** Explicit native /hooks review, not a bypass or substitute for observed hook events. */
 export async function acknowledgeHookReview(runDirectory: string, segmentId: string, reviewer: 'donor' | 'setup-agent' = 'donor'): Promise<void> {
   if (!/^segment-[1-9]\d*$/.test(segmentId) || !['donor','setup-agent'].includes(reviewer)) throw new ContributeError('INVALID_HOOK_REVIEW', 'The hook review needs a prepared segment and the identity of its actual reviewer.', 2, 'Select the prepared segment and either donor or setup-agent.');
@@ -36,15 +72,22 @@ export async function acknowledgeHookReview(runDirectory: string, segmentId: str
   await writeAtomic(join(runDirectory, 'private', 'client', segmentId, 'hook-review.json'), `${JSON.stringify({ basis: 'review_declaration', reviewer, reviewed_at: new Date().toISOString(), hooks_sha256: digest, definition_sha256: hookDefinitionDigest('codex') })}\n`);
 }
 export class NativeClientAdapter implements ClientAdapter {
+  private readonly preparedSpecs = new WeakMap<LaunchSpec,string>();
   private readonly verifiedSkillPolicy = new WeakMap<LaunchSpec,string>();
   private readonly options: ProbeOptions;
   constructor(readonly id: ClientId, options: ProbeOptions = {}) {
     const environment = { ...(options.environment ?? process.env) };
     if (options.homeDirectory) { environment.HOME = options.homeDirectory; if (process.platform === 'win32') environment.USERPROFILE = options.homeDirectory; }
-    this.options = { ...options, environment: id === 'codex' ? codexTrialEnvironment(environment) : environment };
+    this.options = { ...options, ...(options.participation ? { participation: { ...options.participation } } : {}),
+      ...(options.profileDirectory ? { homeDirectory: options.profileDirectory } : {}),
+      environment: clientEnvironment(id, options, environment) };
   }
   probe(options: ProbeOptions = {}) {
-    if (options.environment && !sameEnvironment(this.id === 'codex' ? codexTrialEnvironment(options.environment) : options.environment, this.options.environment!)) throw new ContributeError('ENVIRONMENT_CHANGED', 'Readiness and execution must use the same environment.', 3, 'Construct a new adapter with the intended environment before preparing a trial.');
+    if (options.environment && !sameEnvironment(clientEnvironment(this.id, this.options, options.environment), this.options.environment!)) throw new ContributeError('ENVIRONMENT_CHANGED', 'Readiness and execution must use the same environment.', 3, 'Construct a new adapter with the intended environment before preparing a trial.');
+    if ((options.participation && canonicalJson(options.participation) !== canonicalJson(this.options.participation ?? null)) ||
+        (options.profileDirectory !== undefined && options.profileDirectory !== this.options.profileDirectory)) {
+      throw new ContributeError('PARTICIPATION_CHANGED', 'The selected profile or permissions changed.', 3, 'Prepare with the original setup.');
+    }
     if (options.homeDirectory !== undefined && options.homeDirectory !== this.options.homeDirectory) throw new ContributeError('ENVIRONMENT_CHANGED', 'Readiness cannot switch the native account home after adapter creation.', 3, 'Construct a new adapter with the intended account home.');
     return probeClient(this.id, { ...this.options, ...options, environment: this.options.environment! });
   }
@@ -67,6 +110,12 @@ export class NativeClientAdapter implements ClientAdapter {
   }
   private async prepareSpec(request: PrepareRequest, resumeId: string | null): Promise<LaunchSpec> {
     assertSelection(this.id, request);
+    const mode = this.options.participation;
+    const problems = participationProblems(request.task, mode, this.id, 'cli', request.capabilities.version, request.configuration.model);
+    if (problems.length || (mode ? request.accessMode !== mode.access : request.accessMode === 'native')) {
+      throw new ContributeError('PARTICIPATION_CHANGED', 'The client setup and permissions differ from the task.', 3, 'Prepare with the original setup and access mode.');
+    }
+    if (mode?.setup === 'dedicated') await verifyDedicatedProfile(this.options.profileDirectory!, this.id);
     const paths = this.id === 'codex' ? [join(request.workspace, '.codex', 'config.toml')] : this.id === 'claude-code' ? [join(request.workspace, '.claude', 'settings.json'), join(request.workspace, '.claude', 'settings.local.json')] : [join(request.workspace, '.gemini', 'settings.json')];
     if ((await configurationConflicts(this.id, this.options, paths)).length) throw new ContributeError('AUTH_MODE_CONFLICT', 'Workspace or account configuration can override subscription execution.', 3, 'Review provider settings and run doctor again.');
     const privateDirectory = join(request.runDirectory, 'private', 'client', request.segmentId), hookDirectory = join(request.runDirectory, 'private', 'hooks', request.segmentId);
@@ -75,23 +124,35 @@ export class NativeClientAdapter implements ClientAdapter {
     try { previous = parseJsonStrict(await readBounded(join(privateDirectory, 'launch.json'), 4 * 1024 * 1024)) as unknown as LaunchSpec; }
     catch (error) { if (object(error).code !== 'ENOENT') throw error; }
     const metadata: JsonObject = { client: this.id, version: request.capabilities.version, hook_definition_sha256: hookDefinitionDigest(this.id), memory_control: this.id === 'antigravity-cli' ? 'declared-rules-and-skills-inventory' : 'disabled-cross-trial-memory', original_seed_sha256: sha256Bytes(await readBounded(request.seedPath, 16 * 1024 * 1024)), resume: resumeId !== null };
+    if (mode) metadata.participation = { ...mode };
+    if (mode?.setup === 'dedicated') metadata.profile_sha256 = sha256Bytes(this.options.profileDirectory!);
+    if (mode?.setup === 'existing') metadata.memory_control = 'existing-profile';
     let argv: string[], input = request.seedPath, sessionId = resumeId ?? previous?.native_session_id ?? null;
     const env: Record<string, string> = { CONTRIBUTE_HOOK_DIRECTORY: hookDirectory };
     const effort = request.configuration.effort;
     if (this.id === 'claude-code') {
       sessionId ??= randomUUID();
       const settingsPath = join(privateDirectory, 'settings.json');
-      await writeAtomic(settingsPath, `${JSON.stringify({ ...hookDefinition(this.id), autoMemoryEnabled: false, switchModelsOnFlag: false, fallbackModel: [] })}\n`);
-      argv = ['-p', '--input-format', 'text', '--output-format', 'stream-json', '--verbose', '--include-hook-events', '--forward-subagent-text', resumeId ? '--resume' : '--session-id', sessionId, '--model', request.configuration.model, '--permission-mode', request.accessMode, '--settings', settingsPath];
+      await writeAtomic(settingsPath, `${JSON.stringify({ ...hookDefinition(this.id),
+        ...(mode?.setup === 'existing' ? {} : { autoMemoryEnabled: false }),
+        ...(mode?.setup === 'dedicated' ? { claudeMdExcludes: ['**/CLAUDE.md', '**/CLAUDE.local.md', '**/.claude/rules/**'] } : {}),
+        switchModelsOnFlag: false, fallbackModel: [] })}\n`);
+      argv = ['-p', '--input-format', 'text', '--output-format', 'stream-json', '--verbose', '--include-hook-events', '--forward-subagent-text', resumeId ? '--resume' : '--session-id', sessionId, '--model', request.configuration.model];
+      if (request.accessMode !== 'native') argv.push('--permission-mode', request.accessMode);
+      if (mode?.access === 'acceptEdits') argv.push(...explicitClaudeTools(request, mode.setup === 'dedicated'));
+      argv.push('--settings', settingsPath);
+      if (mode) metadata.settings_sha256 = sha256Bytes(await readBounded(settingsPath, 1024 * 1024));
       if (effort !== null) argv.push('--effort', effort);
-      env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1';
+      if (mode?.setup !== 'existing') env.CLAUDE_CODE_DISABLE_AUTO_MEMORY = '1';
     } else if (this.id === 'codex') {
       await this.initializeWorkspace(request.workspace);
       metadata.task_skill_paths = request.task.instructions.skills.map(s => s.path);
       metadata.codex_access_mode = request.accessMode;
       metadata.task_instruction_hashes = request.task.instructions.scoped_files.map(s => s.sha256);
       const hooks = await installWorkspaceHooks(this.id, request.workspace); metadata.hooks_path = hooks.path; metadata.hooks_sha256 = hooks.sha256; metadata.hook_review_required = true; metadata.hook_review_path = join(privateDirectory, 'hook-review.json');
-      argv = ['exec', '--json', '--color', 'never', '--model', request.configuration.model, '-c', 'model_provider="openai"', '-c', 'forced_login_method="chatgpt"', '-c', 'memories.use_memories=false', '-c', 'memories.generate_memories=false', '--sandbox', request.accessMode];
+      argv = ['exec', '--json', '--color', 'never', '--model', request.configuration.model, '-c', 'model_provider="openai"', '-c', 'forced_login_method="chatgpt"', '--sandbox', request.accessMode];
+      if (mode?.setup !== 'existing') argv.push('-c', 'memories.use_memories=false', '-c', 'memories.generate_memories=false');
+      if (mode) argv.push('-c', 'sandbox_workspace_write.network_access=' + String(mode.network));
       if (effort !== null) argv.push('-c', `model_reasoning_effort=${JSON.stringify(effort)}`);
       if (resumeId) argv.push('resume', resumeId);
       argv.push('-');
@@ -111,17 +172,35 @@ export class NativeClientAdapter implements ClientAdapter {
     const spec: LaunchSpec = { executable: request.capabilities.executable, argv, cwd: request.workspace, stdin_path: input, set_environment: env, unset_environment: this.id === 'claude-code' ? ['CLAUDE_CODE_SESSION_ID', 'CLAUDECODE'] : [], selected_configuration: request.configuration, native_session_id: sessionId, declaration_sha256: request.declarationDigest, metadata };
     if (previous && canonicalJson(previous) !== canonicalJson(spec)) throw new ContributeError('PREPARED_LAUNCH_CHANGED', 'The prepared native launch differs from this request.', 3, 'Restore the original configuration or prepare a new trial.');
     if (!previous) await writeAtomic(join(privateDirectory, 'launch.json'), `${JSON.stringify(spec, null, 2)}\n`);
+    if (mode) this.preparedSpecs.set(spec, recordDigest(spec));
     return spec;
   }
   async assertLaunchReady(spec: LaunchSpec): Promise<void> {
+    const selected = this.options.participation;
+    // Pin every argument and environment override, not just the first matching
+    // flag. A second option can otherwise silently override the displayed mode.
+    if (canonicalJson(spec.metadata.participation ?? null) !== canonicalJson(selected ?? null) ||
+        (selected && this.preparedSpecs.get(spec) !== recordDigest(spec))) {
+      throw new ContributeError('PARTICIPATION_CHANGED', 'The prepared native setup changed.', 3, 'Restore the declared client, permissions and profile.');
+    }
+    if (this.id === 'claude-code' && selected &&
+        sha256Bytes(await readBounded(spec.argv[spec.argv.indexOf('--settings') + 1]!, 1024 * 1024)) !== spec.metadata.settings_sha256) {
+      throw new ContributeError('HOOK_CONFIG_CHANGED', 'The prepared Claude settings changed.', 3, 'Prepare the original settings again.');
+    }
     const current = await this.probe({ executable: spec.executable });
     if (!current.supported || current.version !== spec.metadata.version) throw new ContributeError('CLIENT_READINESS_CHANGED', 'The native client changed or lost subscription readiness before launch.', 3, 'Run doctor again before using any model capacity.');
     if (this.id === 'codex') {
       const path = typeof spec.metadata.hook_review_path === 'string' ? spec.metadata.hook_review_path : '';
       let review: JsonObject = {}; try { review = object(parseJsonStrict(await readBounded(path, 16 * 1024))); } catch { /* explicit review required */ }
-      if (review.basis !== 'review_declaration' || !['donor','setup-agent'].includes(String(review.reviewer)) || review.hooks_sha256 !== spec.metadata.hooks_sha256 || review.definition_sha256 !== hookDefinitionDigest('codex')) throw new ContributeError('HOOK_REVIEW_REQUIRED', 'The prepared Codex recorder hooks need native review before the trial.', 3, 'Open the selected Codex executable in the prepared workspace. Inspect the installed recorder command in /hooks, then exit without sending a prompt. Acknowledge the review using the actual reviewer.', { executable: spec.executable, workspace: spec.cwd, hooks_file: spec.metadata.hooks_path, hooks_sha256: spec.metadata.hooks_sha256 });
-      const currentDigest = typeof spec.metadata.hooks_path === 'string' ? sha256Bytes(await readBounded(spec.metadata.hooks_path, 2 * 1024 * 1024)) : null;
-      if (currentDigest !== review.hooks_sha256) throw new ContributeError('HOOK_CONFIG_CHANGED', 'The reviewed hook configuration changed before launch.', 3, 'Prepare and review the current hook configuration before starting.');
+      const hooksPath = spec.metadata.hooks_path;
+      if (typeof hooksPath !== 'string' || sha256Bytes(await readBounded(hooksPath, 2 * 1024 * 1024)) !== spec.metadata.hooks_sha256) {
+        throw new ContributeError('HOOK_CONFIG_CHANGED', 'The recorder configuration changed before launch.', 3, 'Prepare and review the current hook configuration before starting.');
+      }
+      const reviewed = review.basis === 'review_declaration' && ['donor','setup-agent'].includes(String(review.reviewer)) &&
+        review.hooks_sha256 === spec.metadata.hooks_sha256 && review.definition_sha256 === hookDefinitionDigest('codex');
+      const trusted = !reviewed && selected && await nativeRecorderTrusted(spec.executable, spec.cwd, this.options.environment!,
+        hooksPath, recorderHookCommand(), current.version);
+      if (!reviewed && !trusted) throw new ContributeError('HOOK_REVIEW_REQUIRED', 'The prepared Codex recorder hooks need native review before the trial.', 3, 'Open the selected Codex executable in the prepared workspace. Inspect the installed recorder command in /hooks, then exit without sending a prompt. Acknowledge the review using the actual reviewer.', { executable: spec.executable, workspace: spec.cwd, hooks_file: spec.metadata.hooks_path, hooks_sha256: spec.metadata.hooks_sha256 });
       if (this.verifiedSkillPolicy.get(spec) !== recordDigest(spec)) {
         const declared = spec.metadata.task_skill_paths;
         if (!Array.isArray(declared) || !declared.every((path): path is string => typeof path === 'string') || spec.metadata.codex_skill_discovery !== undefined) throw new ContributeError('CODEX_SKILL_DISCOVERY_CHANGED', 'The prepared native skill policy is missing or changed.', 3, 'Prepare a fresh launch from the original declaration.');
@@ -134,20 +213,31 @@ export class NativeClientAdapter implements ClientAdapter {
           throw new ContributeError('CODEX_SANDBOX_CHANGED', 'The sandbox does not match the prepared Codex launch.', 3, 'Check the original access mode.');
         }
         const policy = await codexSkillDiscovery(spec.executable, spec.cwd, declared, this.options.environment!,
-          { ...spec.selected_configuration, accessMode: mode, instructionHashes });
+          { ...spec.selected_configuration, accessMode: mode, instructionHashes, ...(selected ? { participation: selected } : {}) });
         spec.argv.splice(1, 0, ...policy.argv);
         spec.metadata.codex_skill_discovery = policy.summary;
         this.verifiedSkillPolicy.set(spec, recordDigest(spec));
+        if (selected) this.preparedSpecs.set(spec, recordDigest(spec));
       }
     }
   }
   async launch(spec: LaunchSpec, options: LaunchOptions) {
-    if (options.environment && !sameEnvironment(this.id === 'codex' ? codexTrialEnvironment(options.environment) : options.environment, this.options.environment!)) throw new ContributeError('ENVIRONMENT_CHANGED', 'The launch environment differs from readiness checks.', 3, 'Prepare the trial with one explicit environment.');
+    if (options.environment && !sameEnvironment(clientEnvironment(this.id, this.options, options.environment), this.options.environment!)) throw new ContributeError('ENVIRONMENT_CHANGED', 'The launch environment differs from readiness checks.', 3, 'Prepare the trial with one explicit environment.');
     await this.assertLaunchReady(spec);
     const environment = { ...this.options.environment, ...spec.set_environment };
     for (const name of spec.unset_environment) delete environment[name];
     if ((await configurationConflicts(this.id, { ...this.options, environment })).length) throw new ContributeError('AUTH_MODE_CONFLICT', 'The effective launch environment can override subscription execution.', 3, 'Remove provider overrides and prepare again.');
-    const running = await launchProcess(spec, { ...options, environment: this.options.environment! });
+    let childEnvironment = this.options.environment!;
+    if (this.options.participation?.setup === 'dedicated') {
+      await verifyDedicatedProfile(this.options.profileDirectory!, this.id);
+      if (this.id === 'claude-code') {
+        const authenticated = await claudeSubscriptionEnvironment(childEnvironment);
+        if (!authenticated) throw new ContributeError('SUBSCRIPTION_SIGN_IN_REQUIRED',
+          'Dedicated Claude sign-in is unavailable.', 3, 'Renew the setup token using login-profile.');
+        childEnvironment = authenticated;
+      }
+    }
+    const running = await launchProcess(spec, { ...options, environment: childEnvironment });
     const finished = running.finished.then(async result => {
       if (result.termination_reason !== 'unknown' || !result.capture_complete) return result;
       let terminal: TerminationReason = 'unknown';

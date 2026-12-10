@@ -1,3 +1,4 @@
+import { configureTask } from '../creator/participation.js';
 import { Command, Option } from 'commander';
 import { resolve, join } from 'node:path';
 import { parseJsonStrict, parseRecord } from '../contracts/index.js';
@@ -25,6 +26,12 @@ function positive(value: string): number {
   const number = Number(value); if (!Number.isSafeInteger(number) || number < 1) throw new ContributeError('INVALID_PR_NUMBER', 'Choose a positive pull request number.', 2, 'Use the PR number shown on GitHub.'); return number;
 }
 export function registerCreatorCommands(program: Command, output: Output): void {
+  program.command('configure-task').description('Create a new easy-entry task revision and report any explicit restrictions')
+    .requiredOption('--task-file <path>').requiredOption('--revision <id>').requiredOption('--out <new-directory>')
+    .option('--strict <path>', 'Creator restrictions JSON').action(async o => {
+      const result = await configureTask(resolve(o.taskFile), o.revision, resolve(o.out), o.strict ? await json(o.strict) : {});
+      output(result, 'Created a local task revision. Check the seed, boundaries and retained requirements before adding it to project.json.');
+    });
   program.command('init').description('Preview or apply a creator project configuration locally')
     .requiredOption('--config <path>', 'Creator setup JSON with project, tasks, toolchain, policy and readiness')
     .option('--apply <preview-sha256>', 'Apply exactly the displayed preview digest')

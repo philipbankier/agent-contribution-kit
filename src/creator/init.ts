@@ -9,6 +9,7 @@ import { GitHubClient, parseTrustedPolicy, assertProtectedBranch, type TrustedPo
 import { extractArchive } from '../artifacts/index.js';
 import { tmpdir } from 'node:os';
 import { mkdtemp } from 'node:fs/promises';
+import { participationPolicy } from '../core/participation.js';
 import { createJoinPrompt } from '../site/join.js';
 import { fail, validateToolchainPin } from '../site/safety.js';
 import type { ToolchainPin } from '../site/types.js';
@@ -94,6 +95,7 @@ export async function planProjectInitialization(options: InitOptions): Promise<I
     for (const bundle of options.tasks) {
         assertRecord('task', bundle.definition);
         const task = bundle.definition;
+        participationPolicy(task);
         if (bundle.path !== `tasks/${task.id}/${task.revision}/task.json` || !options.project.tasks.includes(bundle.path) || generated.has(bundle.path))
             fail('INIT_TASK_PATH', 'Task definitions must use their exact immutable ID and revision path.');
         if (typeof bundle.seed !== 'string')
@@ -138,7 +140,7 @@ export async function planProjectInitialization(options: InitOptions): Promise<I
     generated.set('.github/contribute/toolchain.json', canonicalJson(options.toolchain));
     generated.set('.github/contribute/policy.json', canonicalJson(options.policy));
     generated.set('creator-setup.json', canonicalJson({ schema_version: 1, ...ready, status: 'configured_not_verified', next_action: 'Verify the released kit, public repository, workflows and protected branch before opening contributions.' }));
-    generated.set('JOIN.md', `# Contribute with your agent\n\nCopy the text below into your agent.\n\n\`\`\`text\n${createJoinPrompt(options.project, options.toolchain)}\`\`\`\n`);
+    generated.set('JOIN.md', `# Contribute with your agent\n\nCopy the text below into your agent.\n\n\`\`\`text\n${createJoinPrompt(options.project, options.toolchain, options.tasks.find(b => b.path === options.project.tasks[0] && b.definition.extensions?.participation)?.definition)}\`\`\`\n`);
     const root = resolve(options.directory), exists = await regularRoot(root);
     if (exists && await realpath(root) !== root)
         fail('INIT_PATH', 'Project destination cannot cross symbolic links.');

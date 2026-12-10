@@ -1,5 +1,7 @@
 # Contribute one useful attempt
 
+**For tasks with participation choices, use [the current helper flow](../skills/contribute-join/SKILL.md).** It covers a fresh session with existing settings, dedicated profiles by choice, exact upload review and optional skill sharing. The instructions below apply to earlier and explicitly restricted setups.
+
 Open the project's page and choose **Contribute with your agent**. Paste its joining prompt into your agent. It identifies the project and an exact kit archive/checksum, so your agent can handle the technical setup.
 
 1. Choose a task and supported model. The task card explains hardware, disk and account requirements. Headset and no-headset conditions are separate.

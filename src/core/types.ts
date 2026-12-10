@@ -1,7 +1,7 @@
 import type { ExecutionDeclarationV1, Lifecycle, Limits, ReportedOutcome, SelectedConfiguration, TaskV1, TerminationReason } from '../contracts/types.js';
 import type { ClientAdapter, ClientCapabilities, LaunchSpec, ProbeOptions, ProcessResult } from './client.js';
 
-export interface ReadinessCheck { id: string; status: 'pass' | 'fail' | 'not_run'; message: string; next_action: string | null }
+export interface ReadinessCheck { id: string; status: 'pass' | 'fail' | 'not_run' | 'advisory'; message: string; next_action: string | null }
 export interface PreparedFile { source: string; path: string; sha256: string; size_bytes: number; role: 'seed' | 'input' | 'skill' | 'instruction' | 'stock_reference' }
 export interface WorkspacePreparation {
   /** Trusted, installed implementation only. Task data must never supply executable preparation code. */
@@ -35,6 +35,7 @@ export interface RunSegment {
 export interface SealedFile { id: string; role: string; name: string; path: string; sha256: string; size_bytes: number }
 export interface RunState {
   schema_version: 1; run_id: string; lifecycle: Lifecycle; revision: number; created_at: string; updated_at: string;
+  profile_directory?: string;
   project_directory: string; task_directory: string; run_directory: string; workspace: string;
   task: TaskV1; limits: Limits; task_sha256: string; seed_sha256: string; input_paths: Record<string, string>;
   prepared_files: PreparedFile[]; inputs: DoctorReport['inputs']; capabilities: ClientCapabilities;

@@ -1,13 +1,14 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { userInfo } from 'node:os';
-import { parseJsonStrict, parseRecord, canonicalJson } from '../contracts/index.js';
+import { parseJsonStrict, parseRecord, canonicalJson, sha256Bytes } from '../contracts/index.js';
 import type { JsonValue } from '../contracts/types.js';
 import { getRun } from '../core/state.js';
 import { verifyRunSeal } from '../core/seal.js';
 import { readBounded, resolveWithin } from '../shared/io.js';
 import type { LocalPackage } from '../shared/package.js';
 import type { RunState } from '../core/types.js';
+import { isPublicTool, observedUsage } from './usage.js';
 import { auditCodexContext } from './codex-context.js';
 import { ContributeError } from '../shared/errors.js';
 import { evidenceNeedsPrivacyChange, type EvidenceExport, type RedactionRule } from './export.js';
@@ -17,6 +18,9 @@ const categories = ['secret', 'account', 'home_path', 'unrelated', 'other'] as c
 const homePath = /(?:\/(?:Users|home)\/[^/\s"']+\/|[a-z]:[\\/]+Users[\\/][^\\/\s"']+[\\/]|~\/[.](?:codex|agents)\/)/i;
 const skillFile = /(?:^|[\\/])SKILL\.md\b/i;
 const ambientText = /<user_instructions>|<environment_context>|<app-context>|<skills_instructions>|# AGENTS\.md instructions|<developer_instructions>/i;
+const localGuidance = /(?:^|[^a-z0-9_.-])(?:SKILL|CLAUDE(?:\.local)?|AGENTS(?:\.override)?)\.md\b|<(?:INSTRUCTIONS|system-reminder)>|[/\\]\.(?:codex|agents|claude)[/\\](?:plugins|skills|rules|memory)[/\\]/i;
+const privateCatalog = new Set(['tools','skills','agents','slash_commands','mcp_servers','plugins','mcpServers','dynamic_tools','tool_definitions','installed_plugins','active_plugins','user_instructions','memory','plugin_metadata','customInstructions','instructions','permission_suggestions','permissions','permission_denials','systemPrompt','system_prompt']);
+const sensitiveEnv = /(?:^|\b)(?:ANTHROPIC_AUTH_TOKEN|ANTHROPIC_API_KEY|OPENAI_API_KEY|CLAUDE_CODE_OAUTH_TOKEN|CODEX_ACCESS_TOKEN|GITHUB_TOKEN|GH_TOKEN)\s*[=:]\s*["']?[^\s"']+/i;
 const accountField = /^(?:creator_(?:user|account)_id|account_id|user_email|email_address)$/i;
 const privateContext = new Set(['base_instructions','developer_instructions','system_instructions','internal_chat_message_metadata_passthrough','runtime_workspace_roots','turn_attribution','disabled_plugin_ids','rate_limits','permission_profile','sandbox_policy','file_system_sandbox_policy','collaboration_mode','encrypted_content','reasoning_content','cyber_access_program']);
 const escapePointer = (key: string) => key.replaceAll('~', '~0').replaceAll('/', '~1');
@@ -91,7 +95,9 @@ export async function reviewPrivacy(options: { run?: string; package?: string; r
   const { report, rules } = await scanPrivacy(run, bundle);
   const codex_context = await auditCodexContext(run);
   if (options.rulesOut) await writeFile(resolve(options.rulesOut), canonicalJson(rules), { flag:'wx', mode:0o600 });
-  return { ...report, codex_context, suggested_rules_file:options.rulesOut ? resolve(options.rulesOut) : null };
+  const usage = bundle?.usage ?? await observedUsage(run);
+  const shared_skills = (bundle?.artifacts ?? []).filter(file => file.role === 'shared-skill').map(({ id, size_bytes, sha256 }) => ({ id, size_bytes, sha256 }));
+  return { ...report, codex_context, usage, shared_skills, suggested_rules_file:options.rulesOut ? resolve(options.rulesOut) : null };
 }
 
 /** Run on verified derivative bytes before either a remote preview or an upload. */
@@ -104,10 +110,11 @@ export async function assertPublicationPrivacy(run: RunState, bundle: ScanPackag
   }
 }
 
-async function scanPrivacy(run: RunState, bundle: ScanPackage | null) {
+async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalScan = false) {
   const root = bundle?.export_directory ?? run.run_directory;
   const exported = bundle ? parseJsonStrict(await readBounded(await resolveWithin(root, 'export.json'), 16 * 1024**2)) as unknown as EvidenceExport : null;
-  const files = exported ? [...exported.files, ...bundle!.artifacts.filter(a => a.id === 'redactions').map(a => ({ ...a, path: 'redactions.json' }))] : run.sealed_files;
+  const participation = Boolean(run.task.extensions?.participation);
+  const files = exported ? [...exported.files, ...bundle!.artifacts.filter(a => a.id === 'redactions' || (participation && a.role === 'shared-skill')).map(a => ({ ...a, path: a.id === 'redactions' ? 'redactions.json' : a.name }))] : run.sealed_files;
   const norm = files.find(f => f.id === 'normalized');
   const evidence = norm ? parseRecord('normalized-evidence', await readBounded(await resolveWithin(root, norm.path), 16 * 1024**2)) : null;
   let localAccount: string | null = null;
@@ -120,7 +127,9 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null) {
     let opaqueRecords = 0;
     const role = file.role, format = evidence?.sources.find(s => s.artifact_id === file.id)?.format;
     const structured = role === 'native-evidence' || role === 'recorder';
-    const skillCalls = new Set<string>();
+    const skillCalls = new Set<string>(), childCalls = new Set<string>();
+    const privacy = participation && role === 'native-evidence';
+    const claude = privacy && run.capabilities.client === 'claude-code';
     const add = (ordinal: number, pointer: string, category: RedactionRule['category'], reason?: BlockerReason) => {
       counts[category] = (counts[category] ?? 0) + 1;
       if (rules.length >= 100_000) throw new ContributeError('PRIVACY_REVIEW_LIMIT', 'The scan exceeded its bounded number of findings.', 8, 'Inspect the sealed files locally before considering an export.');
@@ -135,7 +144,7 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null) {
           const text = line.raw.toString('utf8');
           if (redacted.test(text)) continue;
           if (evidenceNeedsPrivacyChange(text)) add(line.ordinal, '', 'secret', 'secret');
-          else add(line.ordinal, '', homePath.test(text) ? 'home_path' : 'other');
+          else add(line.ordinal, '', homePath.test(text) ? 'home_path' : 'other', privacy ? 'workstation_state' : undefined);
         } else opaqueRecords++;
         continue;
       }
@@ -143,9 +152,62 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null) {
       const worldSnapshot = [record.type, payload.type].some(type => type === 'world_state' || type === 'worldState');
       const call = typeof payload.call_id === 'string' ? payload.call_id : null;
       const args = typeof payload.arguments === 'string' ? payload.arguments : typeof payload.input === 'string' ? payload.input : '';
-      if (call && (payload.type === 'function_call' || payload.type === 'custom_tool_call') && skillFile.test(args)) skillCalls.add(call);
+      const privateCall = (name: JsonValue | undefined, input: JsonValue | undefined) =>
+        name === 'Skill' || (typeof name === 'string' && !isPublicTool(name)) || localGuidance.test(JSON.stringify(input ?? ''));
+      if (call && (payload.type === 'function_call' || payload.type === 'custom_tool_call') &&
+          (skillFile.test(args) || (privacy && privateCall(payload.name, args)))) skillCalls.add(call);
+      if (call && (payload.name === 'spawn_agent' || payload.name === 'collaboration.spawn_agent')) childCalls.add(call);
+      const message = obj(record.message);
+      if (claude && record.type === 'assistant' && Array.isArray(message.content)) for (const value of message.content) {
+        const part = obj(value);
+        if (part.type === 'tool_use' && typeof part.id === 'string' && privateCall(part.name, part.input)) skillCalls.add(part.id);
+      }
+      const privateResult = claude && Array.isArray(message.content) && message.content.some(value => {
+        const part = obj(value);
+        return part.type === 'tool_result' && typeof part.tool_use_id === 'string' && skillCalls.has(part.tool_use_id);
+      });
+      const hook = format?.endsWith(':hooks') ? payload : record;
+      const privateHook = privacy && typeof hook.tool_name === 'string' && privateCall(hook.tool_name, hook.tool_input);
       function visit(value: JsonValue, pointer: string, key: string, parent: Record<string,JsonValue>) {
         if (value === null || value === '' || typeof value === 'string' && redacted.test(value)) return;
+        if (privacy && typeof value === 'string' && ['text','message','content','prompt','background'].includes(key)) {
+          const protocol = obj(run.task.extensions?.participation);
+          if (sha256Bytes(value) === run.seed_sha256 || value === protocol.desktop_reply || value === protocol.desktop_background) return;
+        }
+        if (privacy && key === 'cwd' && typeof value === 'string') {
+          if (value !== '[REDACTED:home_path]/' + run.run_id) add(line.ordinal, pointer, 'home_path', 'workstation_state');
+          return;
+        }
+        // Keep every user text block, session ID, tool ID and ordering witness intact.
+        // Only mask private tool arguments, responses and duplicate metadata.
+        const toolBlock = parent.type === 'tool_use' || parent.type === 'function_call' || parent.type === 'custom_tool_call';
+        const privateName = privacy && ((key === 'name' && toolBlock) || key === 'tool_name') &&
+          typeof value === 'string' && !isPublicTool(value);
+        const privateInput = claude && parent.type === 'tool_use' && key === 'input' && privateCall(parent.name, value);
+        // Output can be a nested text block, indirect shell read, a multiline script's
+        // result, or a duplicate carried by hooks. Its content need not mention the
+        // source file at all. Preserve IDs and tool-result structure, not these bytes.
+        const privateOutput = privacy && (
+          (claude && ((parent.type === 'tool_result' && key === 'content') ||
+            ['toolUseResult','tool_use_result'].includes(key) || (privateResult && key === 'result'))) ||
+          (format?.endsWith(':hooks') && ['tool_response','tool_result'].includes(key)) ||
+          (run.capabilities.client === 'codex' && (
+            (['function_call_output','custom_tool_call_output'].includes(String(parent.type)) &&
+              key === 'output' && !(call && childCalls.has(call))) ||
+            ['aggregated_output','stdout','stderr','formatted_output'].includes(key) ||
+            (['exec_command_end','command_execution','CommandExecution'].includes(String(parent.type)) && key === 'output'))));
+        const privateMetadata = privacy && (privateCatalog.has(key) || ['gitBranch','userType','account','organization','userId','email','apiKeySource',
+          'projectPath','transcript_path','transcriptPath','agent_transcript_path','projectDirectory','assistantSettings','thinking','signature',
+          'customTitle','summary','lastPrompt','fileHistorySnapshot','snapshot','mcp_server','server_name'].includes(key) ||
+          (parent.type === 'mcp_tool_call' && ['server','tool','arguments','result','error'].includes(key)) ||
+          (privateHook && ['tool_input','tool_response','tool_result'].includes(key)) ||
+          (parent.type === 'command_execution' && ['command','aggregated_output'].includes(key) && localGuidance.test(JSON.stringify(parent.command ?? ''))) ||
+          (key === 'aggregated_output' && localGuidance.test(JSON.stringify(parent.command ?? ''))) ||
+          (typeof value === 'string' && localGuidance.test(value) && key !== 'prompt' && parent.role !== 'user' && record.type !== 'user'));
+        if (privateInput || privateName || privateOutput || privateMetadata) {
+          if (hasContent(value)) add(line.ordinal, pointer, 'unrelated', 'private_instructions');
+          return;
+        }
         const privateMessage = (parent.role === 'system' || parent.role === 'developer') && (key === 'content' || key === 'text');
         const privateTools = payload.type === 'additional_tools' && key === 'tools';
         const privateGuidance = typeof value === 'string' && ambientText.test(value);
@@ -158,13 +220,16 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null) {
         }
         let category: RedactionRule['category'] | undefined;
         if (typeof value === 'object' && !Object.keys(value).length) return;
-        if (accountField.test(key)) category = 'account';
+        if (privacy && /^(?:[A-Za-z0-9_]+_)?(?:access_token|auth_token|api_key|oauth_token|private_key|client_secret|password)$/i.test(key)) category = 'secret';
+        else if (accountField.test(key)) category = 'account';
         else if (pointer.startsWith('/payload/') && record.type === 'session_meta' && ['cwd','git','originator','source'].includes(key)) category = 'unrelated';
         else if (record.type === 'turn_context' && key === 'cwd') category = 'unrelated';
         else if (['reasoning','Reasoning'].includes(String(parent.type)) && ['raw_content','summary_text','summary'].includes(key)) category = 'unrelated';
         else if (privateContext.has(key)) category = 'unrelated';
         else if (typeof value === 'string') {
-          if (skillFile.test(value)) category = 'unrelated';
+          if (privacy && (sensitiveEnv.test(value) || evidenceNeedsPrivacyChange(value))) category = 'secret';
+          else if (privacy && /\b[^\s<>@]+@[^\s<>@]+\.[A-Za-z]{2,}\b/.test(value)) category = 'account';
+          else if (skillFile.test(value)) category = 'unrelated';
           else if (homePath.test(value) || value.includes(run.workspace) || value.includes(run.run_directory)) category = 'home_path';
           else if (localAccount && localAccount.length >= 3 && ['aggregated_output','output','text'].includes(key) && value.split(/[^a-zA-Z0-9_.-]+/).includes(localAccount)) category = 'account';
           else if (evidenceNeedsPrivacyChange(value) || /^(?:api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|private[_-]?key)$/i.test(key)) category = 'secret';
@@ -173,7 +238,8 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null) {
           if (!hasContent(value)) return;
           let reason: BlockerReason | undefined;
           if (category === 'secret') reason = 'secret';
-          if (category === 'account' && accountField.test(key)) reason = 'account_identifier';
+          if (category === 'account' && (privacy || accountField.test(key))) reason = 'account_identifier';
+          if (privacy && category === 'home_path') reason = 'workstation_state';
           add(line.ordinal, pointer, category, reason);
           return;
         }
@@ -184,6 +250,23 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null) {
     }
     inventory.push({ id:file.id, role, name:file.name, path:file.path, size_bytes:file.size_bytes, sha256:file.sha256,
       scan:structured ? 'native-record-markers' : 'manual-file-review', marker_counts:counts, opaque_records:opaqueRecords });
+  }
+  if (!originalScan && participation && exported && bundle) {
+    // Masking a call's name or arguments can make its result look harmless on
+    // a second scan. Require coverage for the original findings as well. Never
+    // disclose the original values or paths, even when reporting a missing rule.
+    const original: { report: { publication_blockers: PrivacyBlocker[] } } = await scanPrivacy(run, null, true);
+    const changed = new Set<string>();
+    for (const file of exported.redaction_manifest.files) for (const change of file.changes)
+      changed.add(JSON.stringify([file.artifact_id, change.record_ordinal, change.json_pointer]));
+    const identified = new Set(blockers.map(item => JSON.stringify([item.artifact_id, item.record_ordinal, item.json_pointer])));
+    for (const item of original.report.publication_blockers) {
+      const identity = (pointer: string) => JSON.stringify([item.artifact_id, item.record_ordinal, pointer]);
+      if (identified.has(identity(item.json_pointer))) continue;
+      let pointer = item.json_pointer;
+      while (pointer && !changed.has(identity(pointer))) pointer = pointer.slice(0, pointer.lastIndexOf('/'));
+      if (!changed.has(identity(pointer))) blockers.push(item);
+    }
   }
   const report = { run_id:run.run_id, destination:bundle?.project.repository ?? null, local_root:root, files:inventory,
     source:bundle ? 'package-export' : 'sealed-originals', marker_findings:rules.length,

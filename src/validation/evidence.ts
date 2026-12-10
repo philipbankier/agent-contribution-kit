@@ -5,12 +5,15 @@ import { mergeEvidence } from '../core/seal.js';
 import { readBounded } from '../shared/io.js';
 import { hashFile } from '../artifacts/index.js';
 import { readNdjson } from '../evidence/ndjson.js';
+import { publicSharedSkillsValid } from '../evidence/shared-skills.js';
 import { nativeFact } from '../clients/native.js';
 import { corroborateCodexWeb, readCodexWebSource } from '../clients/codex-web.js';
 import { normalizeEvidence } from '../clients/evidence.js';
 import { check, object } from './shared.js';
 import type { EvidenceOptions, EvidenceVerdict } from './types.js';
 import { verifyRecordedBoundaries } from './recorded.js';
+import { inspectDesktopEvidence } from '../desktop/evidence.js';
+import { ContributeError } from '../shared/errors.js';
 
 interface Source extends EvidenceSource { segment: string; public_id: string; public_artifact_id: string; count: number; owner: string | null }
 const safeSession = (value: string) => /^[a-zA-Z0-9_./:-]{1,256}$/.test(value) && !value.includes('..');
@@ -29,6 +32,10 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
   const { task, submission, artifacts } = options, gaps: string[] = [], ineligible: string[] = [];
   const missing = (message: string) => { if (!gaps.includes(message)) gaps.push(message); };
   const reject = (message: string) => { if (!ineligible.includes(message)) ineligible.push(message); };
+  if (task.extensions?.participation && !publicSharedSkillsValid(submission, artifacts))
+    reject('Shared skill files must match the separately disclosed supplemental inventory.');
+  if (submission.harness.surface !== 'desktop' && submission.extensions?.desktop !== undefined)
+    reject('A CLI submission cannot claim an app evidence summary.');
   const normalizedFile = artifacts.find(artifact => artifact.id === submission.evidence.normalized);
   if (!normalizedFile) return { evidence: null, checks: [check('native-evidence', 'inconclusive', 'Normalized evidence is absent.')], gaps: ['Normalized evidence is absent.'], ineligible };
   let claimed: NormalizedEvidenceV1;
@@ -53,6 +60,33 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
   for (const segment of submission.segments) {
     const selected = sources.filter(source => source.segment === segment.id), sessions = new Map<string, EvidenceInventory['sessions'][number]>(), aliases = new Map<string, string>(), pending = new Map<string, string>(), locators = new Map<string, Set<string>>();
     const inventory: EvidenceInventory = { clientVersion: submission.harness.client_version, runId: submission.run_id, segmentId: segment.id, rootSessionId: root, sources: selected, sessions: [], gaps: [] };
+    if (submission.harness.surface === 'desktop') {
+      const mode = object(submission.execution_declaration.extensions?.participation);
+      if (submission.harness.client !== 'claude-code' || submission.harness.adapter_version !== '1.6.0' ||
+          mode?.setup !== 'existing' || mode.surface !== 'desktop' || mode.access !== 'native' ||
+          submission.execution_declaration.limit.kind !== 'none' || submission.segments.length !== 1 ||
+          segment.id !== 'segment-1' || segment.parent_session_id !== null || !task.condition.allowed_surfaces.includes('desktop'))
+        reject('App evidence requires one fresh, untimed, existing Claude Code desktop trial with native permissions.');
+      if (submission.evidence.transcripts.length !== 1 || selected.some(source => source.format.endsWith(':transcript') && source.owner !== root) ||
+          submission.evidence.native_streams.length !== selected.filter(item => item.format === 'claude-code:hooks').length)
+        missing('App transcript and optional hook roles do not identify the same trial.');
+      try {
+        const observed = await inspectDesktopEvidence({ task, seed: options.seed, inventory });
+        const summary = { evidence: observed.desktop.evidence, replies: observed.desktop.replies };
+        if (canonicalJson(submission.extensions?.desktop ?? null) !== canonicalJson(summary))
+          reject('The public app evidence label or follow-up count differs from the native record.');
+        if (observed.version !== submission.harness.client_version) reject('The app client version differs from the native transcript.');
+        if (observed.first !== segment.started_at || observed.last !== segment.ended_at)
+          missing('App segment times differ from the native trial boundary.');
+        inventory.sessions = observed.evidence.sessions;
+        inventories.push({ segmentId: segment.id, inventory });
+        records.push({ segmentId: segment.id, evidence: observed.evidence });
+      } catch (error) {
+        missing(error instanceof ContributeError && error.code === 'DESKTOP_EVIDENCE' ? error.message : 'The app transcript cannot be independently validated.');
+      }
+      continue;
+    }
+    if (claimed.extensions?.desktop !== undefined) reject('CLI evidence cannot claim desktop collection.');
     // Recompute from submitted hash-checked raw bytes; donor compatibility annotations are never consulted.
     const compatibility = submission.harness.client === 'codex' ? await corroborateCodexWeb(selected, root, submission.harness.client_version) : null;
     const gap = (code: string, session: string | null = null, source: string | null = null) => { if (!inventory.gaps.some(item => item.code === code && item.session_id === session && item.source_id === source)) inventory.gaps.push({ code, description: `Independent native evidence check: ${code}.`, session_id: session, source_id: source, required: true }); };
@@ -71,7 +105,7 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
         for await (const line of readNdjson(source.path, { maxLineBytes: DEFAULT_LIMITS.ndjson_line_bytes, maxTotalBytes: 1024 * 1024 * 1024 })) {
           if (line.kind !== 'record') break;
           const value = object(line.value), payload = object(value?.payload), fact = nativeFact('codex', line.value, source.format);
-          if (submission.harness.adapter_version === '1.5.0' && payload?.cli_version !== submission.harness.client_version)
+          if (['1.5.0', '1.6.0'].includes(submission.harness.adapter_version) && payload?.cli_version !== submission.harness.client_version)
             gap('transcript-client-version-mismatch', source.owner, source.id);
           if (value?.type !== 'session_meta' || fact.session !== source.owner || (typeof payload?.parent_thread_id === 'string' && payload.parent_thread_id !== fact.parent)) {
             gap('transcript-owning-metadata-mismatch', source.owner, source.id); break;
@@ -125,11 +159,11 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
         source.count++;
         if (source.count > 100_000 || line.kind === 'gap') { source.complete = false; gap('native-parse-gap', active, source.id); if (source.count > 100_000) break; continue; }
         const value = object(line.value), fact = nativeFact(submission.harness.client, line.value, source.format);
-        if (submission.harness.adapter_version === '1.5.0' && submission.harness.client === 'claude-code' &&
+        if (['1.5.0', '1.6.0'].includes(submission.harness.adapter_version) && submission.harness.client === 'claude-code' &&
             source.format.endsWith(':stream') && value?.type === 'system' && value.subtype === 'init' &&
             value.claude_code_version !== undefined && value.claude_code_version !== submission.harness.client_version)
           gap('stream-client-version-mismatch', active, source.id);
-        if (submission.harness.adapter_version === '1.5.0' && submission.harness.client === 'claude-code' &&
+        if (['1.5.0', '1.6.0'].includes(submission.harness.adapter_version) && submission.harness.client === 'claude-code' &&
             source.format.endsWith(':transcript') && (value?.type === 'assistant' || value?.type === 'user') &&
             value.version !== undefined && value.version !== submission.harness.client_version)
           gap('transcript-client-version-mismatch', active, source.id);
@@ -209,6 +243,11 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
   if (records.length !== submission.segments.length) return { evidence: null, checks: [check('native-evidence', 'inconclusive', gaps.join(' '))], gaps, ineligible };
   let evidence: NormalizedEvidenceV1;
   try { evidence = mergeEvidence(records); } catch { return { evidence: null, checks: [check('native-evidence', 'inconclusive', 'Contradictory native session graph.')], gaps: [...gaps, 'Contradictory native session graph.'], ineligible }; }
+  if (submission.harness.surface === 'desktop') {
+    // Redaction updates source digests and references. Compare all independently
+    // derived facts after rebuilding those references from the exported bytes.
+    if (canonicalJson(claimed) !== canonicalJson(evidence)) missing('The exported app index differs from the independently reconstructed evidence.');
+  }
   await verifyRecordedBoundaries(options, records, inventories, evidence, missing);
   for (const gap of evidence.gaps.filter(item => item.required)) missing(`${gap.code}${gap.session_id ? ` (${gap.session_id})` : ''}.`);
   for (const gap of claimed.gaps.filter(item => item.required)) {
@@ -226,7 +265,7 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
   const requested = submission.configuration.requested.model;
   // The CLI may echo a selected alias in hooks and emit the resolved ID on
   // assistant turns. A second resolved ID still counts as a model switch.
-  const alias = submission.harness.adapter_version === '1.5.0' && submission.harness.client === 'claude-code' &&
+  const alias = ['1.5.0', '1.6.0'].includes(submission.harness.adapter_version) && submission.harness.client === 'claude-code' &&
     task.condition.settings === 'contributor_selected' && ['haiku', 'sonnet', 'opus'].includes(requested);
   const resolved = new Set(models.map(item => item.value!).filter(name => name !== requested));
   if (models.some(item => item.value!.includes('[REDACTED:'))) missing('A required model identity was redacted.');

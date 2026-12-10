@@ -1,7 +1,10 @@
 import { spawn } from 'node:child_process';
 import { isAbsolute, resolve } from 'node:path';
 import { parseJsonStrict, recordDigest, sha256Bytes } from '../contracts/index.js';
+import type { JsonObject } from '../contracts/types.js';
+import type { NativeParticipation } from '../core/client.js';
 import { ContributeError } from '../shared/errors.js';
+import { withoutSubmissionCredentials } from './discovery.js';
 import { object, probeCommand } from './probe.js';
 
 interface Skill { path: string; scope: string; enabled: boolean }
@@ -9,13 +12,14 @@ interface Catalog { skills: Skill[]; warning_count: number; warnings_digest: str
 const MAX_BYTES = 4 * 1024 * 1024;
 const blocked = () => new ContributeError('CODEX_SKILL_DISCOVERY_UNVERIFIED', 'The selected Codex client could not confirm the task skill allowlist for this workspace.', 3, 'Check that the selected CLI supports app-server skills/list and that all task skills are enabled. Keep the prepared run. No model request was made by this check.');
 
-/** A local stdio metadata exchange. The only RPCs are initialize, initialized and skills/list. */
-async function listSkills(executable: string, cwd: string, env: NodeJS.ProcessEnv, settings: string[]): Promise<Catalog> {
+/** A bounded, read-only native metadata request. Never create a thread or turn. */
+async function listNative(executable: string, cwd: string, env: NodeJS.ProcessEnv, settings: string[],
+  method: 'skills/list' | 'hooks/list'): Promise<JsonObject> {
   return new Promise((done, reject) => {
     const args = [...configArgs(settings), 'app-server'];
     const child = spawn(executable, args, { cwd, env, shell:false, detached:process.platform !== 'win32', windowsHide:true, stdio:['pipe','pipe','ignore'] });
     let settled = false, initialized = false, total = 0, pending = '';
-    const finish = (data?: Catalog) => {
+    const finish = (data?: JsonObject) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
@@ -46,21 +50,13 @@ async function listSkills(executable: string, cwd: string, env: NodeJS.ProcessEn
             if (!message.result || message.error) { finish(); return; }
             initialized = true;
             send({ method:'initialized' });
-            send({ id:2, method:'skills/list', params:{ cwds:[cwd], forceReload:true } });
+            send({ id:2, method, params:{ cwds:[cwd], ...(method === 'skills/list' ? { forceReload:true } : {}) } });
           } else if (message.id === 2 && initialized) {
             const data = object(message.result).data;
             if (message.error || !Array.isArray(data) || data.length !== 1) { finish(); return; }
             const entry = object(data[0]);
-            if (entry.cwd !== cwd || !Array.isArray(entry.skills) || entry.skills.length > 2048 ||
-                !Array.isArray(entry.errors) || entry.errors.length > 2048) { finish(); return; }
-            const skills: Skill[] = [];
-            for (const value of entry.skills) {
-              const row = object(value);
-              if (typeof row.path !== 'string' || !isAbsolute(row.path) || /[\x00-\x1f]/.test(row.path) ||
-                  typeof row.scope !== 'string' || typeof row.enabled !== 'boolean') { finish(); return; }
-              skills.push({ path:row.path, scope:row.scope, enabled:row.enabled });
-            }
-            finish({ skills, warning_count:entry.errors.length, warnings_digest:recordDigest(entry.errors) });
+            if (entry.cwd !== cwd || !Array.isArray(entry.errors) || entry.errors.length > 2048) { finish(); return; }
+            finish(entry);
           }
         } catch { finish(); }
       }
@@ -68,11 +64,43 @@ async function listSkills(executable: string, cwd: string, env: NodeJS.ProcessEn
   });
 }
 
+async function listSkills(executable: string, cwd: string, env: NodeJS.ProcessEnv, settings: string[]): Promise<Catalog> {
+  const entry = await listNative(executable, cwd, env, settings, 'skills/list');
+  if (!Array.isArray(entry.skills) || entry.skills.length > 2048 || !Array.isArray(entry.errors)) throw blocked();
+  const skills: Skill[] = [];
+  for (const value of entry.skills) {
+    const row = object(value);
+    if (typeof row.path !== 'string' || !isAbsolute(row.path) || /[\x00-\x1f]/.test(row.path) ||
+        typeof row.scope !== 'string' || typeof row.enabled !== 'boolean') throw blocked();
+    skills.push({ path:row.path, scope:row.scope, enabled:row.enabled });
+  }
+  return { skills, warning_count:entry.errors.length, warnings_digest:recordDigest(entry.errors) };
+}
+
+/** Native trust is scoped by the installed client. Never write its trust store,
+ * transfer approval across profiles or infer approval from an old kit receipt. */
+export async function nativeRecorderTrusted(executable: string, cwd: string, env: NodeJS.ProcessEnv,
+  path: string, command: string, version: string): Promise<boolean> {
+  try {
+    const entry = await listNative(executable, cwd, env, [], 'hooks/list');
+    if (!Array.isArray(entry.errors) || entry.errors.length || !Array.isArray(entry.hooks)) return false;
+    const required = new Set(['sessionStart','sessionEnd','userPromptSubmit','subagentStart','subagentStop','stop','interrupt']);
+    if (!version.startsWith('0.161.')) { required.add('preModelRequest'); required.add('postModelRequest'); }
+    for (const item of entry.hooks) {
+      const hook = object(item);
+      if (hook.sourcePath !== path || hook.command !== command) continue;
+      if (hook.source !== 'project' || hook.handlerType !== 'command' || hook.enabled !== true || hook.trustStatus !== 'trusted' ||
+          typeof hook.eventName !== 'string' || !required.delete(hook.eventName)) return false;
+    }
+    return required.size === 0;
+  } catch { return false; }
+}
+
 /** Keep account location and authentication checks intact. A scored child is not a
  * continuation of the desktop session that happened to launch the donor CLI. */
 export function codexTrialEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(env).filter(([key]) =>
-    !/^CODEX_(?:INTERNAL_ORIGINATOR_OVERRIDE|APP_.*|MCP_.*|SESSION_ID|THREAD_ID|TOOL_CALL_ID|SAGE_.*|TASK_WORKSPACE_.*)$/i.test(key)));
+  return Object.fromEntries(Object.entries(withoutSubmissionCredentials(env)).filter(([key]) =>
+    !/^CLAUDE(?:CODE|_.*)$/i.test(key) && !/^CODEX_(?:INTERNAL_ORIGINATOR_OVERRIDE|APP_.*|MCP_.*|SESSION_ID|THREAD_ID|TOOL_CALL_ID|SAGE_.*|TASK_WORKSPACE_.*)$/i.test(key)));
 }
 
 const configArgs = (settings: string[]) => settings.flatMap(value => ['-c', value]);
@@ -80,7 +108,7 @@ const promptBlocked = () => new ContributeError('CODEX_PROMPT_UNVERIFIED',
   'The native Codex prompt could not be verified free of undeclared skill guidance.', 3,
   'Keep the prepared run. Check that the selected CLI supports debug prompt-input. Review plugins and local instruction files privately. Use a clean signed-in Codex profile if needed. No model request was made by this check.');
 
-interface NativeSelection { model: string; effort: string | null; accessMode: string; instructionHashes: string[] }
+interface NativeSelection { model: string; effort: string | null; accessMode: string; instructionHashes: string[]; participation?: NativeParticipation }
 
 /** Inspect native context before the seed is appended. Never put prompt or skill
  * contents on the command line, in the recorder or in an error message. */
@@ -143,6 +171,50 @@ export async function codexSkillDiscovery(executable: string, cwd: string, taskS
   environment: NodeJS.ProcessEnv, selection: NativeSelection) {
   const env = codexTrialEnvironment(environment);
   const declared = new Set(taskSkills.map(path => resolve(cwd, path)));
+  // debug prompt-input defaults to interactive permissions. Mirror noninteractive
+  // exec's approval policy only in this render, leaving actual sandbox flags intact.
+  const renderSettings = [
+    `model=${JSON.stringify(selection.model)}`, `sandbox_mode=${JSON.stringify(selection.accessMode)}`,
+    'model_provider="openai"', 'forced_login_method="chatgpt"', 'approval_policy="never"',
+    ...(selection.participation?.setup === 'existing' ? [] : ['memories.use_memories=false', 'memories.generate_memories=false']),
+    ...(selection.participation ? ['sandbox_workspace_write.network_access=' + String(selection.participation.network)] : []),
+    ...(selection.effort === null ? [] : [`model_reasoning_effort=${JSON.stringify(selection.effort)}`]),
+  ];
+  if (selection.participation?.setup === 'existing') {
+    // This lane intentionally leaves skills, plugins and local guidance in place.
+    // An older CLI missing an introspection API is an observation, not a veto.
+    const catalog = await listSkills(executable, cwd, env, []).catch(() => null);
+    const result = await probeCommand(executable, ['debug','prompt-input',...configArgs(renderSettings)], env, cwd);
+    let prompt = null;
+    if (result.code === 0 && result.complete) {
+      try {
+        const rows = parseJsonStrict(result.stdout, { maxBytes: MAX_BYTES });
+        if (Array.isArray(rows)) {
+          const messages = rows.map(object).flatMap(row => row.type === 'message' && Array.isArray(row.content) ?
+            row.content.map(part => object(part).text).filter((v): v is string => typeof v === 'string') : []);
+          const contents = messages.join('\n');
+          const instructions = [...contents.matchAll(/<(INSTRUCTIONS|user_instructions)>([\s\S]*?)<\/\1>/gi)];
+          const unapproved = instructions.filter(match => {
+            const body = match[2]!.replace(/^\r?\n/, '');
+            return ![body, body.replace(/\r?\n$/, '')].some(value => selection.instructionHashes.includes(sha256Bytes(value)));
+          });
+          if (messages.length) prompt = { rendered_messages: messages.length,
+            skill_blocks: (contents.match(/<skills_instructions>/gi) ?? []).length,
+            instruction_blocks: instructions.length, undeclared_instruction_blocks: unapproved.length,
+            plugin_indicators: (contents.match(/<recommended_plugins>|[\\/]plugins[\\/]cache[\\/]/gi) ?? []).length };
+        }
+      } catch { /* Only a bounded, parseable preview is reported. */ }
+    }
+    const ambient = catalog?.skills.filter(s => s.enabled && !declared.has(s.path)).length ?? null;
+    return { argv: [] as string[], summary: {
+      policy:'existing-profile', source:'codex-app-server-skills-list-and-debug-prompt-input',
+      native_catalog_warnings:catalog?.warning_count ?? null, catalog_observed:!!catalog,
+      enabled_ambient_skills_before:ambient, enabled_ambient_skills_after:ambient,
+      enabled_task_skill_paths:catalog?.skills.filter(s => s.enabled && declared.has(s.path)).length ?? null,
+      plugins_enabled:null, prompt,
+      scope:'Native settings retained. Counts are observations only. Missing previews are unknown. Review the recorded trial before sharing.'
+    } };
+  }
   const settings = [
     'features.plugins=false', 'features.remote_plugin=false', 'features.apps=false',
     'features.recommended_plugins=false', 'features.skill_search=false',
@@ -165,14 +237,6 @@ export async function codexSkillDiscovery(executable: string, cwd: string, taskS
       [...expected].some(([path,s]) => observed.get(path)?.enabled !== s.enabled || observed.get(path)?.scope !== s.scope)) throw blocked();
 
   const argv = configArgs(settings);
-  // debug prompt-input defaults to interactive permissions. Mirror noninteractive
-  // exec's approval policy only in this render, leaving actual sandbox flags intact.
-  const renderSettings = [
-    `model=${JSON.stringify(selection.model)}`, `sandbox_mode=${JSON.stringify(selection.accessMode)}`,
-    'model_provider="openai"', 'forced_login_method="chatgpt"', 'approval_policy="never"',
-    'memories.use_memories=false', 'memories.generate_memories=false',
-    ...(selection.effort === null ? [] : [`model_reasoning_effort=${JSON.stringify(selection.effort)}`]),
-  ];
   const result = await probeCommand(executable, ['debug','prompt-input',...argv,...configArgs(renderSettings)], env, cwd);
   if (result.code !== 0 || !result.complete) throw promptBlocked();
   let prompt;

@@ -9,7 +9,7 @@ import { readBounded, resolveWithin, writeAtomic } from '../shared/io.js';
 import { getRun } from '../core/state.js';
 import { verifyRunSeal } from '../core/seal.js';
 import { hashFile, copyVerifiedFile } from '../core/files.js';
-import type { SealedFile } from '../core/types.js';
+import type { RunState, SealedFile } from '../core/types.js';
 import { readNdjson } from './ndjson.js';
 
 export interface RedactionRule { artifact_id: string; record_ordinal: number; json_pointer: string; category: 'secret' | 'account' | 'home_path' | 'unrelated' | 'other'; required?: boolean }
@@ -37,17 +37,23 @@ function cleanString(value: string, secrets: string[]): { value: string; changed
   for (const secret of secrets) if (secret) next = next.split(secret).join('[REDACTED:secret]');
   return { value: next, changed: next !== value };
 }
-function redact(value: JsonValue, pointer: string, ordinal: number, rules: RedactionRule[], secrets: string[], required: (pointer: string) => boolean, changes: RedactionChange[], matched: Set<RedactionRule>, key = ''): JsonValue {
+function redact(value: JsonValue, pointer: string, ordinal: number, rules: RedactionRule[], secrets: string[], required: (pointer: string) => boolean, changes: RedactionChange[], matched: Set<RedactionRule>, key = '', desktop?: Pick<RunState, 'workspace' | 'run_id'>): JsonValue {
   const rule = rules.find(r => r.record_ordinal === ordinal && r.json_pointer === pointer);
-  if (rule) { matched.add(rule); changes.push({ record_ordinal: ordinal, json_pointer: pointer, category: rule.category, affects_required_evidence: rule.required === true || required(pointer) }); return `[REDACTED:${rule.category}]`; }
+  if (rule) { matched.add(rule); changes.push({ record_ordinal: ordinal, json_pointer: pointer, category: rule.category, affects_required_evidence: rule.required === true || required(pointer) });
+    // Desktop admission binds the exact workspace to this run. Keep only the public run ID,
+    // never a donor-supplied replacement or any private directory component.
+    if (desktop && key === 'cwd' && rule.category === 'home_path' && value === desktop.workspace && desktop.workspace.endsWith('/' + desktop.run_id))
+      return '[REDACTED:home_path]/' + desktop.run_id;
+    return `[REDACTED:${rule.category}]`;
+  }
   if (secretKey.test(key) && value !== null && value !== '') { changes.push({ record_ordinal: ordinal, json_pointer: pointer, category: 'secret', affects_required_evidence: required(pointer) }); return '[REDACTED:secret]'; }
   if (typeof value === 'string') {
     const cleaned = cleanString(value, secrets); if (cleaned.changed) changes.push({ record_ordinal: ordinal, json_pointer: pointer, category: 'secret', affects_required_evidence: required(pointer) }); return cleaned.value;
   }
-  if (Array.isArray(value)) return value.map((entry, index) => redact(entry, `${pointer}/${index}`, ordinal, rules, secrets, required, changes, matched));
+  if (Array.isArray(value)) return value.map((entry, index) => redact(entry, `${pointer}/${index}`, ordinal, rules, secrets, required, changes, matched, '', desktop));
   if (value && typeof value === 'object') {
     const result: { [key: string]: JsonValue } = Object.create(null) as { [key: string]: JsonValue };
-    for (const [name, entry] of Object.entries(value)) result[name] = redact(entry, `${pointer}/${escaped(name)}`, ordinal, rules, secrets, required, changes, matched, name);
+    for (const [name, entry] of Object.entries(value)) result[name] = redact(entry, `${pointer}/${escaped(name)}`, ordinal, rules, secrets, required, changes, matched, name, desktop);
     return result;
   }
   return value;
@@ -64,6 +70,7 @@ export async function exportEvidence(options: ExportOptions): Promise<EvidenceEx
   const run = await getRun(options.runDirectory); await verifyRunSeal(run);
   const normalizedFile = run.sealed_files.find(f => f.id === 'normalized'); if (!normalizedFile) throw new ContributeError('MISSING_EVIDENCE', 'The sealed bundle has no normalized index.', 6, 'Preserve the incomplete run.');
   const evidence = parseRecord('normalized-evidence', await readBounded(await resolveWithin(run.run_directory, normalizedFile.path), 16 * 1024 * 1024));
+  const desktop = evidence.extensions?.desktop ? run : undefined;
   const nativeSources: EvidenceSource[] = [];
   for (const source of evidence.sources.filter(s => s.format !== 'kit:recorder')) {
     const file = run.sealed_files.find(f => f.id === source.artifact_id);
@@ -110,7 +117,7 @@ export async function exportEvidence(options: ExportOptions): Promise<EvidenceEx
           }
           const required = (pointer: string) => file.role === 'recorder' || prefixHashes.has(file.sha256) || critical.some(r => r.artifact_sha256 === file.sha256 && r.record_ordinal === item.ordinal && overlaps(r.json_pointer, pointer));
           const beforeChanges = changes.length;
-          const cleaned = redact(item.value, '', item.ordinal, fileRules, secrets, required, changes, matched);
+          const cleaned = redact(item.value, '', item.ordinal, fileRules, secrets, required, changes, matched, '', desktop);
           if (protectedWeb && changes.length !== beforeChanges) throw new ContributeError('WEB_PROOF_REDACTION', 'Privacy review requires changing a web compatibility source.', 6, 'Keep this evidence private; its exact-byte compatibility proof is revoked.');
           await target.writeFile(changes.length === beforeChanges ? item.raw! : `${JSON.stringify(cleaned)}\n`);
         }

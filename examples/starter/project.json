@@ -1,7 +1,7 @@
 {
   "description": "A small first contribution with no game, headset or downloaded assets. Local template; no live run is claimed.",
   "id": "starter-example",
-  "kit_version": "0.1.0-dev.7",
+  "kit_version": "0.1.0-dev.8",
   "limits": {
     "archive_entries": 100000,
     "artifact_count": 128,
@@ -24,6 +24,7 @@
   "repository": "example/starter-benchmark",
   "schema_version": 1,
   "tasks": [
+    "tasks/impossible-sculpture/desktop-v3/task.json",
     "tasks/impossible-sculpture/desktop-v2/task.json",
     "tasks/impossible-sculpture/v1/task.json"
   ],

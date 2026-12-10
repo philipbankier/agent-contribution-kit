@@ -1,4 +1,4 @@
-import { relative, resolve } from 'node:path';
+import { basename, dirname, relative, resolve } from 'node:path';
 import { parseJsonStrict, parseRecord, sha256Bytes, type JsonObject, type JsonValue } from '../contracts/index.js';
 import { hashFile } from '../core/files.js';
 import { validateEvidenceInventory } from '../core/inventory.js';
@@ -77,7 +77,7 @@ function parseObject(value: string): JsonObject {
 
 // Only direct reader commands can confirm a read. A reference in a prompt, listing,
 // search pattern or echoed command gives no evidence that file contents were opened.
-function readerPath(command: string): string | undefined {
+export function readerPath(command: string): string | undefined {
   const match = /^\s*(?:\S*[/\\])?(?:cat|head|tail|more|less|type|get-content|sed)\s+([^|;&<>\n]+)$/i.exec(command);
   if (!match) return;
   const args = match[1]!.trim().match(/"[^"]*"|'[^']*'|\S+/g);
@@ -113,7 +113,9 @@ function successfulOutput(value: JsonValue | undefined): boolean {
 interface Attempt { path: string; confirmed: boolean; executionSeen: boolean }
 
 /** Return evidence classifications only. A catalog entry does not establish execution or influence. */
-export async function auditCodexContext(run: RunState): Promise<CodexContextAudit> {
+export async function auditCodexContext(run: RunState, observed?: {
+  tool(name: string): void; skill(name: string): void; catalog(): void;
+}): Promise<CodexContextAudit> {
   const counts = emptyCounts();
   const findings: string[] = [];
   if (run.capabilities.client !== 'codex') return { status: 'not_applicable', source: 'none', counts, findings };
@@ -128,6 +130,7 @@ export async function auditCodexContext(run: RunState): Promise<CodexContextAudi
   function observeMessage(message: string) {
     if (!message || sha256Bytes(message) === run.seed_sha256) return;
     if (/<skills_instructions>|^#{1,6} Available skills\s*$/im.test(message)) {
+      observed?.catalog();
       const roots = new Map<string, string>();
       for (const match of message.matchAll(/^- [\x60]?(r\d+)[\x60]?\s*=\s*[\x60]([^\x60\r\n]+)[\x60]/gm)) roots.set(match[1]!, match[2]!);
       for (const item of message.matchAll(/^[ \t]*[-*] [^\n]*?\(file:\s*([^)\n]*?SKILL\.md)\)/gim)) {
@@ -173,9 +176,13 @@ export async function auditCodexContext(run: RunState): Promise<CodexContextAudi
         if (payload.type === 'message' && ['system', 'developer', 'user'].includes(text(payload.role)) && Array.isArray(payload.content)) {
           for (const part of payload.content) observeMessage(text(object(part).text));
         } else if (payload.type === 'function_call' || payload.type === 'custom_tool_call') {
+          observed?.tool(text(payload.name));
           const row = attempt(callPath(payload), cwd);
           if (row && callId) pending.set(callId, row);
+        } else if (payload.type === 'web_search_call') {
+          observed?.tool('web_search');
         } else if (commandEvent) {
+          observed?.tool('shell');
           const commands = Array.isArray(item.parsed_cmd) ? item.parsed_cmd.map(object) : [];
           for (const command of commands) {
             if (command.type !== 'read' || !text(command.path)) continue;
@@ -205,7 +212,10 @@ export async function auditCodexContext(run: RunState): Promise<CodexContextAudi
   for (const row of attempts) {
     if (skills.has(row.path) || skill(row.path)) {
       counts.skill_read_attempts++;
-      if (row.confirmed) counts.confirmed_skill_reads++;
+      if (row.confirmed) {
+        counts.confirmed_skill_reads++;
+        observed?.skill(basename(dirname(row.path)));
+      }
       if (skills.has(row.path)) {
         counts.task_skill_read_attempts++;
         if (row.confirmed) counts.confirmed_task_skill_reads++;

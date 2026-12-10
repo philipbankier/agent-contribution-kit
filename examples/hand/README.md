@@ -1,5 +1,9 @@
 # Cagematch hand benchmark
 
+Use [video-required-v3](tasks/cagematch-hand/video-required-v3/task.json) for the video challenge or [original-seed-v3](tasks/cagematch-hand/original-seed-v3/task.json) for the exact original prompt. Missing creative capabilities count. Record omissions and continue with available tools. See [participation](../../docs/participation.md).
+
+## Historical conditions
+
 For Apple silicon and Intel Macs or Linux x64, choose [the video brief](tasks/cagematch-hand/video-required-v2/seed.txt) or [the original brief](tasks/cagematch-hand/original-seed-v2/seed.txt). Both reserve 20 GiB. The Linux x64 v1 revisions remain available for comparison.
 
 [The original supplied prompt](tasks/cagematch-hand/original-seed-v1/seed.txt) is preserved without changing its wording. Only chat formatting was normalized: the Markdown link becomes its URL, escaped bullets become ordinary bullets, and the file uses UTF-8/LF. Its exact SHA-256 is recorded in [inspection.json](inspection.json) and [task.json](tasks/cagematch-hand/original-seed-v2/task.json).

@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
+import { mkdtemp, rmdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parse as parseToml } from 'smol-toml';
 import { parseJsonStrict } from '../contracts/index.js';
@@ -8,7 +9,8 @@ import type { ClientCapabilities, ProbeOptions } from '../core/client.js';
 import { readBounded } from '../shared/io.js';
 
 import { adapterVersion, compatibleClient, PINNED_CLIENTS } from './compatibility.js';
-import { resolveClientExecutable } from './discovery.js';
+import { claudeSubscriptionEnvironment, dedicatedEnvironment, verifyDedicatedProfile } from './dedicated.js';
+import { resolveClientExecutable, withoutSubmissionCredentials } from './discovery.js';
 export { ADAPTER_VERSION, PINNED_CLIENTS, VERIFIED_ADAPTER_VERSIONS } from './compatibility.js';
 export { EXECUTABLES } from './discovery.js';
 export interface ProbeResult { code: number | null; stdout: string; stderr: string; complete: boolean; spawnError?: string }
@@ -44,20 +46,67 @@ export function object(value: unknown): JsonObject {
 export function string(value: unknown): string | null { return typeof value === 'string' && value.length > 0 ? value : null; }
 
 const providerEnvironment: Record<ClientId, string[]> = {
-  'claude-code': ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_PROFILE', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_API_KEY_HELPER_TTL_MS'],
+  'claude-code': ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_PROFILE', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY', 'ANTHROPIC_CUSTOM_HEADERS', 'CLAUDE_CODE_USE_ANTHROPIC_AWS', 'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD', 'CLAUDE_CODE_USE_MANTLE'],
   codex: ['OPENAI_API_KEY', 'CODEX_API_KEY', 'CODEX_ACCESS_TOKEN', 'OPENAI_BASE_URL', 'CODEX_AUTH_JSON', 'CODEX_AUTH_PROVIDER'],
   'antigravity-cli': ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_APPLICATION_CREDENTIALS', 'GOOGLE_GENAI_USE_VERTEXAI', 'ANTIGRAVITY_API_KEY', 'ANTIGRAVITY_BASE_URL'],
 };
 const dangerousKeys: Record<ClientId, Set<string>> = {
-  'claude-code': new Set(['apiKeyHelper', 'apiKey', 'primaryApiKey', 'anthropicApiKey', 'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY']),
+  'claude-code': new Set(['apiKeyHelper', 'apiKey', 'primaryApiKey', 'anthropicApiKey', ...providerEnvironment['claude-code']]),
   codex: new Set(['env_key', 'api_key', 'api_key_env_var', 'bearer_token', 'base_url', 'experimental_bearer_token', 'auth_token', 'OPENAI_API_KEY']),
   'antigravity-cli': new Set(['apiKey', 'geminiApiKey', 'apiEndpoint', 'baseUrl', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'gcp']),
 };
 function active(value: unknown): boolean { return value !== undefined && value !== null && value !== false && value !== ''; }
+function isOfficialEndpoint(client: ClientId, key: string, value: unknown): boolean {
+  return client === 'claude-code' && key === 'ANTHROPIC_BASE_URL' && typeof value === 'string' &&
+    /^https:\/\/api\.anthropic\.com(?::443)?\/?$/i.test(value);
+}
+
+/** A helper's account location and subscription can be shared, but its
+ * messaging, entry point, session and tool settings must not reach a new CLI. */
+export function claudeTrialEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const retained = new Set(['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_OAUTH_TOKEN', ...providerEnvironment['claude-code']]);
+  return Object.fromEntries(Object.entries(withoutSubmissionCredentials(env)).filter(([name]) => retained.has(name) ||
+    !/^(?:CLAUDE(?:CODE|_.*)|ANTHROPIC_(?:MODEL|DEFAULT_.*_MODEL)|CODEX_(?:APP_.*|MCP_.*|SESSION_ID|THREAD_ID|TOOL_CALL_ID|SAGE_.*|TASK_WORKSPACE_.*))$/i.test(name)));
+}
+
+function validLoginExpiry(expiry: unknown): boolean {
+  if (expiry === null || expiry === undefined) return true; // No expiry reported by this CLI.
+  if (typeof expiry !== 'number' && typeof expiry !== 'string') return false;
+  const parsed = typeof expiry === 'string' && !/^\d+$/.test(expiry) ? Date.parse(expiry) : Number(expiry);
+  return Number.isFinite(parsed) && (parsed < 1e12 ? parsed * 1000 : parsed) > Date.now();
+}
+
+/** Exercise the native sandbox against the declared public GitHub upstream.
+ * No model request, credential helpers, redirects or interactive Git prompts. */
+export async function probeCodexGit(executable: string, options: ProbeOptions, upstream: string, cwd?: string): Promise<boolean> {
+  const participation = options.participation;
+  if (!participation || participation.access !== 'workspace-write' || !participation.network ||
+      !/^https:\/\/github\.com\/[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*\/?$/.test(upstream)) return false;
+  let source = options.environment ?? process.env;
+  if (participation.setup === 'dedicated') {
+    if (!options.profileDirectory) return false;
+    await verifyDedicatedProfile(options.profileDirectory, 'codex');
+    source = dedicatedEnvironment(options.profileDirectory, 'codex', source);
+  }
+  const env: NodeJS.ProcessEnv = {};
+  for (const key of ['PATH','HOME','CODEX_HOME','LANG','LC_ALL','TMPDIR']) if (source[key]) env[key] = source[key];
+  const parent = resolve(cwd ?? tmpdir()), isolated = await mkdtemp(join(parent, 'ack-git-'));
+  try {
+    // Codex still loads the selected profile. Git gets neither its credentials
+    // nor a parent checkout's remotes, insteadOf rules, netrc or extra headers.
+    const probe = await probeCommand(executable, ['sandbox', '-c', 'sandbox_mode="workspace-write"',
+      '-c', 'sandbox_workspace_write.network_access=true', '--', '/usr/bin/env', '-i',
+      'PATH=' + (env.PATH ?? '/usr/bin:/bin'), 'HOME=' + isolated, 'GIT_CEILING_DIRECTORIES=' + parent,
+      'GIT_TERMINAL_PROMPT=0', 'GIT_CONFIG_NOSYSTEM=1', 'GIT_CONFIG_GLOBAL=/dev/null', 'GIT_ASKPASS=/usr/bin/false',
+      'git', '-c', 'credential.helper=', '-c', 'http.followRedirects=false', 'ls-remote', '--exit-code', upstream, 'HEAD'], env, isolated);
+    return probe.complete && probe.code === 0 && /^(?:[a-f0-9]{40}|[a-f0-9]{64})\s+HEAD$/m.test(probe.stdout);
+  } finally { await rmdir(isolated).catch(() => {}); }
+}
+
 function inspectConfiguration(client: ClientId, value: unknown): boolean {
   const config = object(value);
   for (const [key, item] of Object.entries(config)) {
-    if (dangerousKeys[client].has(key) && active(item)) return true;
+    if (dangerousKeys[client].has(key) && active(item) && !isOfficialEndpoint(client, key, item)) return true;
     if (client === 'codex' && key === 'model_provider' && active(item) && item !== 'openai') return true;
     if (client === 'codex' && key === 'forced_login_method' && active(item) && item !== 'chatgpt') return true;
     if (client === 'antigravity-cli' && key === 'modelProvider' && active(item)) return true;
@@ -72,7 +121,7 @@ export function clientHome(client: ClientId, options: ProbeOptions = {}): string
 export async function configurationConflicts(client: ClientId, options: ProbeOptions, additionalPaths: string[] = []): Promise<string[]> {
   const environment = options.environment ?? process.env, home = options.homeDirectory ?? (process.platform === 'win32' ? environment.USERPROFILE ?? environment.HOME : environment.HOME) ?? homedir(), root = clientHome(client, options);
   const conflicts: string[] = [];
-  for (const name of providerEnvironment[client]) if (active(environment[name])) conflicts.push(`environment:${name}`);
+  for (const name of providerEnvironment[client]) if (active(environment[name]) && !isOfficialEndpoint(client, name, environment[name])) conflicts.push(`environment:${name}`);
   const paths = client === 'claude-code'
     ? [join(root, 'settings.json'), join(root, 'settings.local.json'), join(root, '.credentials.json'), join(home, '.claude.json'), '/etc/claude-code/managed-settings.json']
     : client === 'codex' ? [join(root, 'config.toml'), '/etc/codex/config.toml', '/etc/codex/requirements.toml']
@@ -94,14 +143,28 @@ const flags: Record<ClientId, string[]> = {
   'antigravity-cli': ['--output-format', '--conversation', '--effort', '--settings', '--input-format'],
 };
 export async function probeClient(client: ClientId, options: ProbeOptions = {}, execute = probeCommand): Promise<ClientCapabilities> {
-  const environment = options.environment ?? process.env, executable = options.executable ?? await resolveClientExecutable(client, environment);
+  let environment = withoutSubmissionCredentials(options.environment ?? process.env);
+  const dedicated = options.participation?.setup === 'dedicated';
+  const executable = options.executable ?? await resolveClientExecutable(client, dedicated ? process.env : environment);
   const result: ClientCapabilities = {
     client, version: 'unknown', adapter_version: adapterVersion(client), executable, supported: false,
     authentication: { client, provider: null, account_mode: 'unknown', source: 'unavailable', included_plan_declared: options.includedPlanDeclared ?? false, evidence: null },
     capabilities: [], blockers: [],
   };
   const block = (code: string, message: string, next_action: string) => result.blockers.push({ code, message, next_action });
-  const version = await execute(executable, ['--version'], environment);
+  if (dedicated) {
+    if (!options.profileDirectory) {
+      block('DEDICATED_PROFILE_REQUIRED', 'No dedicated profile was selected.', 'Use create-profile and login-profile, then pass --profile with that directory.');
+      return result;
+    }
+    await verifyDedicatedProfile(options.profileDirectory, client);
+    environment = dedicatedEnvironment(options.profileDirectory, client, environment);
+    options = { ...options, homeDirectory: options.profileDirectory, environment };
+  } else if (client === 'claude-code') {
+    environment = claudeTrialEnvironment(environment);
+    options = { ...options, environment };
+  }
+  const version = await execute(executable, ['--version'], environment, options.profileDirectory);
   result.version = (version.stdout || version.stderr).trim().match(/^(?:(?:codex-cli|codex|claude(?: code)?|agy|antigravity(?: cli)?)\s+)?v?(\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?)(?=\s|$)/im)?.[1] ?? 'unknown';
   if (version.spawnError) {
     const missing = version.spawnError === 'ENOENT';
@@ -118,21 +181,23 @@ export async function probeClient(client: ClientId, options: ProbeOptions = {}, 
       'Check the exact version and select a compatible installed CLI with --client-executable. Keep the current installation intact.');
     return result;
   }
-  const help = await execute(executable, client === 'codex' ? ['exec', '--help'] : ['--help'], environment);
+  const help = await execute(executable, client === 'codex' ? ['exec', '--help'] : ['--help'], environment, options.profileDirectory);
   const advertised = new Set((help.stdout + help.stderr).match(/--[a-z][\w-]*/g) ?? []);
   const required = [...flags[client]];
   if (client === 'claude-code' && result.version !== PINNED_CLIENTS[client]) {
     required.push('--print','--input-format','--output-format','--verbose','--model','--permission-mode');
   }
+  if (client === 'claude-code' && options.participation?.access === 'acceptEdits') required.push('--allowedTools');
+  if (client === 'claude-code' && dedicated) required.push('--tools', '--disable-slash-commands', '--strict-mcp-config', '--restricted');
   const missing = required.filter(flag => !advertised.has(flag));
   if (!help.complete || help.code !== 0 || missing.length) {
     block('CLIENT_CAPABILITIES_MISSING', missing.length ? 'Missing native CLI options: ' + missing.join(', ') : 'The native CLI help check did not complete.',
       'Check the selected executable. Keep your installation and select another compatible CLI only with permission.');
     return result;
   }
-  if (client === 'codex' && result.version !== PINNED_CLIENTS.codex) {
+  if (client === 'codex' && result.version !== PINNED_CLIENTS.codex && options.participation?.setup !== 'existing') {
     for (const args of [['debug','prompt-input','--help'], ['app-server','--help']]) {
-      const probe = await execute(executable, args, environment);
+      const probe = await execute(executable, args, environment, options.profileDirectory);
       if (!probe.complete || probe.code !== 0 || !probe.stdout.includes(args.at(-2)!)) {
         block('CLIENT_CAPABILITIES_MISSING', 'Cannot inspect the native Codex prompt or skill catalog.',
           'Select a CLI supporting debug prompt-input and app-server. Context isolation is required before launch.');
@@ -143,17 +208,26 @@ export async function probeClient(client: ClientId, options: ProbeOptions = {}, 
   const conflicts = await configurationConflicts(client, options);
   if (conflicts.length) block('AUTH_MODE_CONFLICT', 'Provider credentials or unreadable configuration prevent verifying subscription-only execution.', `Review these configuration sources without sharing credentials: ${conflicts.join(', ')}.`);
   if (!result.blockers.length) {
-    const auth = await execute(executable, client === 'claude-code' ? ['auth', 'status', '--json'] : client === 'codex' ? ['login', 'status'] : ['usage', '--json'], environment);
+    if (client === 'claude-code' && dedicated) {
+      const authenticated = await claudeSubscriptionEnvironment(environment);
+      if (!authenticated) {
+        block('SUBSCRIPTION_SIGN_IN_REQUIRED', 'No dedicated Claude subscription token was available from Keychain.', 'Run login-profile locally with the dedicated profile.');
+        return result;
+      }
+      environment = authenticated;
+    }
+    const auth = await execute(executable, client === 'claude-code' ? ['auth', 'status', '--json'] : client === 'codex' ? ['login', 'status'] : ['usage', '--json'], environment, options.profileDirectory);
     if (client === 'claude-code') {
       let data: JsonObject = {}; try { data = object(parseJsonStrict(Buffer.from(auth.stdout))); } catch { /* no claimed auth observation */ }
-      if (auth.complete && auth.code === 0 && data.loggedIn === true && data.authMethod === 'claude.ai' && data.apiProvider === 'firstParty') result.authentication = { ...result.authentication, provider: 'anthropic', account_mode: 'subscription', source: 'native' };
+      const method = data.authMethod === 'claude.ai' || (data.authMethod === 'oauth_token' && !!environment.CLAUDE_CODE_OAUTH_TOKEN);
+      if (auth.complete && auth.code === 0 && data.loggedIn === true && method && data.apiProvider === 'firstParty' && (!data.apiKeySource || data.apiKeySource === 'none') && validLoginExpiry(data.loginExpiresAt)) result.authentication = { ...result.authentication, provider: 'anthropic', account_mode: 'subscription', source: 'native' };
     } else if (client === 'codex') {
       if (auth.complete && auth.code === 0 && /^Logged in using ChatGPT\s*$/m.test(auth.stdout + auth.stderr)) result.authentication = { ...result.authentication, provider: 'openai', account_mode: 'subscription', source: 'native' };
     } else if (auth.complete && auth.code === 0 && options.includedPlanDeclared) {
       // Usage availability proves a cached account works, not its plan or billing eligibility.
       try { parseJsonStrict(Buffer.from(auth.stdout)); result.authentication = { ...result.authentication, provider: 'google', account_mode: 'subscription', source: 'declared' }; } catch { /* unknown native output stays unknown */ }
     }
-    if (result.authentication.account_mode !== 'subscription') block('SUBSCRIPTION_SIGN_IN_REQUIRED', 'Subscription authentication is missing or cannot be verified.', client === 'antigravity-cli' ? 'Sign in through interactive agy using your Google account and declare eligible included-plan use.' : `Sign in through ${client === 'codex' ? 'codex login' : 'claude auth login'} with your subscription.`);
+    if (result.authentication.account_mode !== 'subscription') block('SUBSCRIPTION_SIGN_IN_REQUIRED', 'Subscription authentication is missing, expired or cannot be verified.', dedicated ? 'Run login-profile for the selected profile to renew your subscription sign-in.' : client === 'antigravity-cli' ? 'Sign in through interactive agy using your Google account and declare eligible included-plan use.' : `Sign in through ${client === 'codex' ? 'codex login' : 'claude auth login'} with your subscription.`);
   }
   result.capabilities = [
     { id: 'native-evidence', available: true, assurance: 'evidenced' },

@@ -12,6 +12,7 @@ import { proveRecorderLimit, addRecorderLimitTerminal } from './limit.js';
 import { inspectRecorder, Recorder } from './recorder.js';
 import { assertEvidenceSlug, validateEvidenceInventory } from './inventory.js';
 import { resolveResumedRootTerminals } from './continuation.js';
+import { verifyDesktopCapture } from '../desktop/snapshot.js';
 
 export function mergeEvidence(records: { segmentId: string; evidence: NormalizedEvidenceV1 }[]): NormalizedEvidenceV1 {
   if (!records.length) throw new ContributeError('MISSING_EVIDENCE', 'There is no normalized evidence to merge.', 6, 'Preserve the incomplete run.');
@@ -33,6 +34,10 @@ export function mergeEvidence(records: { segmentId: string; evidence: Normalized
     merged.gaps.push(...evidence.gaps.map(g => ({ ...g, source_id: g.source_id === null ? null : sourceId(g.source_id) })));
     merged.observations.model.push(...evidence.observations.model); merged.observations.effort.push(...evidence.observations.effort);
     merged.observations.seed ??= evidence.observations.seed; if (evidence.observations.response !== null) merged.observations.response = evidence.observations.response; merged.observations.terminal = evidence.observations.terminal;
+    if (records.length === 1 && evidence.extensions?.desktop) {
+      merged.extensions ??= {};
+      merged.extensions.desktop = evidence.extensions.desktop;
+    }
     const compatibility = evidence.extensions?.codex_web_compatibility;
     if (compatibility && typeof compatibility === 'object' && !Array.isArray(compatibility)) {
       merged.extensions ??= {}; const reports = merged.extensions.codex_web_compatibility;
@@ -60,6 +65,7 @@ export async function sealRun(options: SealRunOptions): Promise<RunState> {
       const evidence = parseRecord('normalized-evidence', await readBounded(await resolveWithin(run.run_directory, segment.normalized_path), 16 * 1024 * 1024));
       records.push({ segmentId: segment.id, evidence });
       const inventory = validateEvidenceInventory(parseJsonStrict(await readBounded(await resolveWithin(run.run_directory, segment.inventory_path), 16 * 1024 * 1024), { maxBytes: 16 * 1024 * 1024 }), evidence, { runId: run.run_id, segmentId: segment.id, runDirectory: run.run_directory });
+      if (evidence.extensions?.desktop) await verifyDesktopCapture(run, inventory);
       inventories.push({ segmentId: segment.id, inventory });
     }
     const merged = mergeEvidence(records);

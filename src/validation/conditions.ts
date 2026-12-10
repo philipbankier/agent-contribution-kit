@@ -1,6 +1,7 @@
 import { canonicalJson, recordDigest } from '../contracts/index.js';
 import type { ArtifactV1, CheckResult, SubmissionV1, TaskV1 } from '../contracts/types.js';
 import { compatibleClient } from '../clients/compatibility.js';
+import { participationPolicy, participationProblems } from '../core/participation.js';
 import { check } from './shared.js';
 export function validateConditions(submission: Omit<SubmissionV1, 'artifacts'>, task: TaskV1): { checks: CheckResult[]; ineligible: string[]; gaps: string[] } {
   const ineligible: string[] = [], gaps: string[] = [];
@@ -15,6 +16,26 @@ export function validateConditions(submission: Omit<SubmissionV1, 'artifacts'>, 
   if (submission.authentication.source === 'unavailable') gaps.push('Subscription authentication has no observation or declaration source.');
   if (submission.authentication.source !== 'declared') gaps.push('These client versions have no public subscription attestation mapping; use an explicit authentication declaration without claiming native proof.');
   const declaration = submission.execution_declaration;
+  const policy = participationPolicy(task);
+  ineligible.push(...participationProblems(task, declaration.extensions?.participation, submission.harness.client,
+    submission.harness.surface, submission.harness.client_version, submission.configuration.requested.model));
+  if (policy) {
+    require(submission.harness.adapter_version === '1.6.0', 'This task requires the participation-aware recorder.');
+    const usage = submission.extensions?.usage;
+    const present = !!usage && typeof usage === 'object' && !Array.isArray(usage);
+    require(present && ['observed','partial','unavailable'].includes(String(usage.coverage)) &&
+      [usage.skills_used, usage.tools_used].every(list => Array.isArray(list) && list.length <= 256 && list.every(item => typeof item === 'string' && item.length <= 128)),
+      'The public setup disclosure is missing or invalid.');
+    const absent = submission.outcome.missing_deliverables;
+    require(new Set(absent.map(a => a.role)).size === absent.length &&
+      absent.every(a => task.deliverables.some(d => d.role === a.role && d.allowed_absence_reasons.includes(a.reason))), 'Invalid, repeated or unrecognized absence declaration.');
+    const observed = submission.configuration.observed.model.value;
+    if (policy.models) require(!!observed && policy.models.includes(observed), 'The observed model must match the published allowlist.');
+    const platform = declaration.extensions?.environment;
+    if (policy.platforms === 'listed') require(!!platform && typeof platform === 'object' && !Array.isArray(platform) &&
+      task.prerequisites.platforms.some(p => p.os === platform.os && p.arch === platform.arch), 'Platform does not match the creator list.');
+    if (submission.harness.surface === 'desktop') require(declaration.limit.kind === 'none', 'App sessions cannot attest an elapsed-time limit.');
+  }
   require(declaration.continuation_policy === task.execution.continuation_policy && declaration.model_switch_policy === task.execution.model_switch_policy, 'The sealed continuation or model policy differs from the creator policy.');
   require(canonicalJson(declaration.selected_configuration) === canonicalJson(submission.configuration.requested), 'Requested configuration differs from the pre-execution declaration.');
   if (task.condition.settings === 'fixed') require(canonicalJson(submission.configuration.requested) === canonicalJson(task.condition.fixed_configuration), 'Requested settings differ from the fixed task condition.');
@@ -39,7 +60,7 @@ export function deliveryChecks(submission: Pick<SubmissionV1, 'outcome'> & { art
     const files = submission.artifacts.filter(artifact => artifact.role === deliverable.role);
     const absent = submission.outcome.missing_deliverables.find(item => item.role === deliverable.role);
     const message = files.length ? `${files.length} artifact(s) declared for this role; quality and task-specific behavior remain separate checks.` : absent ? `Observed absence: ${absent.reason}.` : 'No artifact or absence reason was supplied.';
-    const valid = files.length ? files.every(file => file.size_bytes <= deliverable.size_ceiling_bytes && file.media_type === deliverable.media_type) : !deliverable.required_for_success || submission.outcome.status !== 'produced' && absent !== undefined && deliverable.allowed_absence_reasons.includes(absent.reason);
+    const valid = files.length ? (!task.extensions?.participation || !absent) && files.every(file => file.size_bytes <= deliverable.size_ceiling_bytes && file.media_type === deliverable.media_type) : !deliverable.required_for_success || submission.outcome.status !== 'produced' && absent !== undefined && deliverable.allowed_absence_reasons.includes(absent.reason);
     checks.push(check(`delivery-${deliverable.role}`, valid ? 'pass' : 'fail', message));
   }
   for (const descriptor of task.checks) if (descriptor.stage !== 'admission') checks.push(check(descriptor.id, 'not_run', `Requires separate trusted ${descriptor.stage} verification (${descriptor.implementation_id}); no submitted code was executed.`));

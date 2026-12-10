@@ -1,5 +1,9 @@
 # First contribution: an impossible desk sculpture
 
+Use [desktop-v3](tasks/impossible-sculpture/desktop-v3/task.json) for a fresh SVG trial with the contributor’s current Claude Code or Codex setup. No automatic deadline applies. See [participation](../../docs/participation.md).
+
+## Historical conditions
+
 The agent makes a single small `sculpture.svg` plus `SCORECARD.md`. No Unity, Blender, image service, browser automation or asset download is needed. The SVG itself is editable source. An ordinary browser can display the downloaded result, but visual inspection is not claimed unless someone actually performs it.
 
 The bundled project names `example/starter-benchmark` as a local rehearsal receiver. For a public attempt, start from the real creator project pinned in its joining prompt before spending any model allowance.

@@ -1,5 +1,7 @@
 # Native clients: implementation and verification status
 
+[Participation tasks](participation.md) preserve existing context by default, enable Codex sandbox networking when allowed, and support Claude’s native mode and experimental app collection. Dedicated profiles and strict historical tasks have different controls. Treat the table below as historical evidence.
+
 The adapters run the donor's installed CLI and existing subscription sign-in. They never share credentials, silently select API billing, purchase credits, or treat exit code zero as a successful benchmark. This development build is **not yet release certified**.
 
 | Client | Historical CLI | Live evidence so far |

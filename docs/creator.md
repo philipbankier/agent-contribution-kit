@@ -1,5 +1,7 @@
 # Open a contribution project
 
+For new projects, use [configure-task](participation.md) before init. Select only the restrictions your experiment needs. The following requirements also cover traditional and hardware-specific tasks.
+
 Start with one concrete task and a tiny end-to-end trial. The same kit supports a whole benchmark attempt or a reviewed improvement proposal; another creator supplies configuration rather than editing shared code.
 
 1. Define your task: exact seed/revision, input hashes, approved skills, hardware condition, tested environment, tool access, permitted ending/continuation policy and deliverables. For skins, select the actual original character and reference, allowed source paths and baseline/capture policy.

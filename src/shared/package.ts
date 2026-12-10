@@ -8,6 +8,8 @@ import { chunkFile, hashFile, verifyParts } from '../artifacts/index.js';
 import type { LocalArtifactInput } from '../github/types.js';
 import { getRun, verifyRunSeal, markPackaged, markSubmitted } from '../core/index.js';
 import type { RunState } from '../core/types.js';
+import { observedUsage, type UsageSummary } from '../evidence/usage.js';
+import { readSharedSkills, verifySharedSkills, privateText } from '../evidence/shared-skills.js';
 import { assertPublicationPrivacy } from '../evidence/privacy-review.js';
 import { exportEvidence, type EvidenceExport, type RedactionRule } from '../evidence/export.js';
 import { GitHubClient, ensureFork, stageArtifacts, submitRun as pushRun } from '../github/index.js';
@@ -21,16 +23,17 @@ export interface DeliveryMetadata { rebuild: Rebuild | null; improvement?: Submi
 export interface LocalPackage {
   schema_version: 1; run_id: string; run_directory: string; export_directory: string;
   project: ProjectV1; metadata: DeliveryMetadata; artifacts: LocalArtifactInput[];
-  normalized: NormalizedEvidenceV1; admission: 'pending' | 'needs_evidence';
+  normalized: NormalizedEvidenceV1; usage?: UsageSummary; admission: 'pending' | 'needs_evidence';
 }
 function contentType(run: RunState, file: EvidenceExport['files'][number]): string {
   if (['normalized-evidence', 'redaction-manifest'].includes(file.role)) return 'application/json';
+  if (file.role === 'shared-skill' && run.task.extensions?.participation) return 'text/markdown';
   if (file.role === 'recorder') return 'application/x-ndjson';
   if (file.role === 'native-evidence') return file.name.endsWith('.bin') ? 'application/octet-stream' : 'application/x-ndjson';
   return run.task.deliverables.find(deliverable => deliverable.role === file.role)?.media_type ?? 'application/octet-stream';
 }
 /** Local packaging only. Model outputs are read from immutable seals and never repaired. */
-export async function packageRun(options: { runDirectory: string; outputDirectory: string; reviewed: boolean; metadata?: DeliveryMetadata; rules?: RedactionRule[] }): Promise<LocalPackage> {
+export async function packageRun(options: { runDirectory: string; outputDirectory: string; reviewed: boolean; metadata?: DeliveryMetadata; rules?: RedactionRule[]; shareSkillsPath?: string }): Promise<LocalPackage> {
   const run = await getRun(options.runDirectory); await verifyRunSeal(run);
   const directory = resolve(options.outputDirectory);
   const metadata = options.metadata ?? { rebuild: null };
@@ -39,7 +42,13 @@ export async function packageRun(options: { runDirectory: string; outputDirector
   if (metadata.rebuild !== null) assertDeliveryComponent('rebuild', metadata.rebuild);
   if (metadata.improvement !== undefined) assertDeliveryComponent('improvementResult', metadata.improvement);
   const project = parseRecord('project', await readBounded(await resolveWithin(run.project_directory, 'project.json'), 1024 * 1024));
-  const plan = { run_id: run.run_id, seal_sha256: run.seal_sha256, project_sha256: recordDigest(project), repository: project.repository, metadata, rules: options.rules ?? [] };
+  if (options.shareSkillsPath !== undefined && !run.task.extensions?.participation)
+    throw new ContributeError('SKILL_SHARING_UNSUPPORTED', 'This historical task does not support supplemental skill files.', 3, 'Keep the existing package unchanged.');
+  if (run.task.extensions?.participation && run.sealed_files.some(file => file.role === 'shared-skill'))
+    throw new ContributeError('ARTIFACT_ID_COLLISION', 'A generated output uses the reserved shared-skill role.', 8, 'Keep reviewed supplements separate from generated outputs.');
+  const selected = options.shareSkillsPath !== undefined ? await readSharedSkills(options.shareSkillsPath) : [];
+  const shared = selected.map(({ file: { sha256, size_bytes } }) => ({ sha256, size_bytes }));
+  const plan = { ...(shared.length ? { shared_skills: shared } : {}), run_id: run.run_id, seal_sha256: run.seal_sha256, project_sha256: recordDigest(project), repository: project.repository, metadata, rules: options.rules ?? [] };
   try { await mkdir(directory, { mode: 0o700 }); await writeAtomic(join(directory, 'package-plan.json'), canonicalJson(plan)); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; if (recordDigest(parseJsonStrict(await readBounded(await resolveWithin(directory, 'package-plan.json'), 1024 * 1024))) !== recordDigest(plan)) throw new ContributeError('PACKAGE_PLAN_CHANGED', 'This directory belongs to another package selection.', 7, 'Use a new output directory for changed export metadata or redactions.'); }
   return withFileLock(join(directory, '.package.lock'), async () => {
@@ -50,12 +59,17 @@ export async function packageRun(options: { runDirectory: string; outputDirector
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     const attempt = join(directory, `.export-attempt-${randomUUID()}`);
     exported = await exportEvidence({ runDirectory: run.run_directory, outputDirectory: attempt, reviewed: options.reviewed, ...(options.rules ? { rules: options.rules } : {}) });
+    for (const { file, bytes } of selected) {
+      if (exported.files.some(entry => entry.path === file.path || entry.id === file.id))
+        throw new ContributeError('ARTIFACT_ID_COLLISION', 'An output conflicts with a selected skill file.', 8, 'Omit the conflicting supplemental selection.');
+      await writeAtomic(join(attempt, file.path), bytes);
+    }
     await rename(attempt, exportDirectory);
   }
   if (exported.run_id !== run.run_id || exported.reviewed !== true || !Array.isArray(exported.files)) throw new ContributeError('PACKAGE_EXPORT_INVALID', 'The existing export is incomplete or belongs to another run.', 8, 'Preserve the interrupted export and use a new package directory.');
   const normalized = parseRecord('normalized-evidence', await readBounded(join(exportDirectory, 'normalized/normalized.json'), 16 * 1024 * 1024));
   const redactionFile = { id: 'redactions', role: 'redaction-manifest', name: 'redactions.json', ...(await hashFile(join(exportDirectory, 'redactions.json'))), path: 'redactions.json' };
-  const files = [...exported.files, redactionFile], ids = new Set<string>();
+  const files = [...exported.files, redactionFile, ...selected.map(item => item.file)], ids = new Set<string>();
   if (files.length > run.limits.artifact_count || files.reduce((sum, file) => sum + file.size_bytes, 0) > run.limits.artifact_total_bytes) throw new ContributeError('ARTIFACT_LIMIT', 'The reviewed package exceeds the original run’s declared storage limits.', 8, 'Preserve this export and choose a permitted selection without removing required evidence.');
   const artifacts: LocalArtifactInput[] = []; let parts = 0;
   await mkdir(join(directory, 'parts'), { recursive: true, mode: 0o700 });
@@ -67,7 +81,7 @@ export async function packageRun(options: { runDirectory: string; outputDirector
     parts += chunked.parts.length;
     artifacts.push({ id: file.id, role: file.role, name: file.name, media_type: contentType(run, file), size_bytes: file.size_bytes, sha256: file.sha256, parts: chunked.parts });
   }
-  const result: LocalPackage = { schema_version: 1, run_id: run.run_id, run_directory: run.run_directory, export_directory: exportDirectory, project, metadata, artifacts, normalized, admission: exported.admission };
+  const result: LocalPackage = { ...(run.task.extensions?.participation ? { usage: await observedUsage(run) } : {}), schema_version: 1, run_id: run.run_id, run_directory: run.run_directory, export_directory: exportDirectory, project, metadata, artifacts, normalized, admission: exported.admission };
   await writeAtomic(join(directory, 'package.json'), canonicalJson(result));
   return result;
   });
@@ -76,19 +90,37 @@ function observed(normalized: NormalizedEvidenceV1, name: 'model' | 'effort'): O
   return normalized.observations[name].find(observation => observation.evidence && normalized.events.some(event => event.actor_id === normalized.root_session_id && event.reference.artifact_sha256 === observation.evidence!.artifact_sha256 && event.reference.record_ordinal === observation.evidence!.record_ordinal)) ?? { value: null, source: 'unavailable', evidence: null };
 }
 export type SubmissionExecution = Pick<RunState, 'outcome' | 'first_process_started_at' | 'segments' | 'run_id' | 'task' | 'task_sha256' | 'seed_sha256' | 'inputs' | 'workspace_snapshot' | 'execution_declaration' | 'execution_declaration_sha256' | 'capabilities' | 'configuration'>;
-export function submissionHeader(run: SubmissionExecution, bundle: Pick<LocalPackage, 'normalized' | 'metadata' | 'project'>, contributor: string): Omit<SubmissionV1, 'artifacts'> {
+export function submissionHeader(run: SubmissionExecution, bundle: Pick<LocalPackage, 'normalized' | 'metadata' | 'project' | 'usage'> & Partial<Pick<LocalPackage, 'artifacts'>>, contributor: string): Omit<SubmissionV1, 'artifacts'> {
   if (!run.outcome || !run.first_process_started_at || run.segments.some(segment => !segment.native_session_id || !segment.started_at || !segment.ended_at || segment.recorder_seq_end === null)) throw new ContributeError('EXECUTION_INCOMPLETE', 'The run lacks a complete execution record.', 6, 'Preserve the incomplete trial and inspect recovery.');
   const evidence = bundle.normalized;
+  const participation = run.execution_declaration.extensions?.participation;
+  const desktop = participation && typeof participation === 'object' && !Array.isArray(participation) && participation.surface === 'desktop';
+  const app = evidence.extensions?.desktop;
+  const details = app && typeof app === 'object' && !Array.isArray(app) ? app : {};
+  const version = details.client_version;
+  const extensions: NonNullable<SubmissionV1['extensions']> = {};
+  if (bundle.usage) extensions.usage = bundle.usage;
+  const shared = (bundle.artifacts ?? []).filter(file => file.role === 'shared-skill');
+  if (run.task.extensions?.participation && shared.length) extensions.shared_skills = shared.map(({ id, sha256, size_bytes }) => ({ id, sha256, size_bytes }));
+  if (desktop) {
+    if ((details.evidence !== 'transcript-only' && details.evidence !== 'transcript-and-hooks') ||
+      typeof details.replies !== 'number' || !Number.isSafeInteger(details.replies) || details.replies < 0)
+      throw new ContributeError('DESKTOP_EVIDENCE', 'App transcript coverage or reply count is missing.', 6, 'Inspect the collected native transcript.');
+    extensions.desktop = { evidence: details.evidence, replies: details.replies };
+  }
+  if (desktop && (typeof version !== 'string' || !version || version === 'pending'))
+    throw new ContributeError('DESKTOP_EVIDENCE', 'The app transcript lacks a verified client version.', 6, 'Inspect the collected native transcript.');
   return {
     schema_version: 1, run_id: run.run_id, project_id: bundle.project.id, task_id: run.task.id, task_revision: run.task.revision, task_definition_sha256: run.task_sha256, condition_id: run.task.condition.id, contributor, started_at: run.first_process_started_at, seed_sha256: run.seed_sha256, inputs: run.inputs,
     workspace: { fresh_start_method: 'new_directory', excluded_prior_work: true, details: run.workspace_snapshot ? `Installed preparation ${run.workspace_snapshot.implementation_id} produced a new workspace; its ${run.workspace_snapshot.file_count}-file inventory was checked before first inference (${run.workspace_snapshot.sha256}). This is local consistency evidence, not proof of isolation from all host files or harness context.` : 'Pinned inputs were copied into a new task directory. This declares exclusion from prepared materials; it is not proof of isolation from all host files or harness context.' },
     execution_declaration: run.execution_declaration, execution_declaration_sha256: run.execution_declaration_sha256,
-    harness: { client: run.capabilities.client, client_version: run.capabilities.version, adapter_version: run.capabilities.adapter_version, surface: 'cli', capabilities: run.capabilities.capabilities },
+    harness: { client: run.capabilities.client, client_version: desktop && typeof version === 'string' ? version : run.capabilities.version, adapter_version: run.capabilities.adapter_version, surface: desktop ? 'desktop' : 'cli', capabilities: run.capabilities.capabilities },
     configuration: { requested: run.configuration, observed: { model: observed(evidence, 'model'), effort: observed(evidence, 'effort') } },
     authentication: { ...run.capabilities.authentication, source: 'declared', evidence: null },
     segments: run.segments.map(segment => ({ id: segment.id, native_session_id: segment.native_session_id!, parent_session_id: null, started_at: segment.started_at!, ended_at: segment.ended_at!, launch_configuration_sha256: segment.declaration_sha256, recorder_seq_start: segment.recorder_seq_start, recorder_seq_end: segment.recorder_seq_end!, termination_reason: segment.terminal_reason })),
     outcome: run.outcome,
     evidence: { native_streams: evidence.sources.filter(source => [':stream', ':hooks', ':stderr'].some(suffix => source.format.endsWith(suffix))).map(source => source.artifact_id), transcripts: evidence.sessions.flatMap(session => evidence.sources.filter(source => session.source_ids.includes(source.id) && source.format.endsWith(':transcript')).map(source => ({ session_id: session.id, artifact_id: source.artifact_id }))), recorder: 'recorder', normalized: 'normalized', redaction_manifest: 'redactions', interventions: null },
+    ...(Object.keys(extensions).length ? { extensions } : {}),
     rebuild: bundle.metadata.rebuild, ...(bundle.metadata.improvement ? { improvement: bundle.metadata.improvement } : {}),
   };
 }
@@ -107,12 +139,19 @@ export async function readLocalPackage(packageDirectory: string): Promise<LocalP
   const journal = parseJsonStrict(await readBounded(await resolveWithin(run.run_directory, `private/export-${recordDigest(exported)}.json`), 16 * 1024 * 1024)) as unknown as { run_id: string; files: { artifact_id: string; original_sha256: string; exported_sha256: string }[] };
   if (journal.run_id !== run.run_id || !Array.isArray(journal.files) || journal.files.length !== run.sealed_files.length - 1 || exported.files.filter(file => file.id !== 'normalized').some(file => !journal.files.some(entry => entry.artifact_id === file.id && entry.original_sha256 === run.sealed_files.find(sealed => sealed.id === file.id)!.sha256 && entry.exported_sha256 === file.sha256))) throw new ContributeError('PACKAGE_EXPORT_CHANGED', 'Exported evidence no longer matches its private source-to-export journal.', 8, 'Use the original reviewed export.');
   if (recordDigest(parseJsonStrict(await readBounded(await resolveWithin(value.export_directory, 'redactions.json'), 16 * 1024 * 1024))) !== recordDigest(exported.redaction_manifest)) throw new ContributeError('PACKAGE_EXPORT_CHANGED', 'The redaction manifest differs from the reviewed export.', 8, 'Use the original reviewed export.');
-  const originals = [...exported.files, { id: 'redactions', role: 'redaction-manifest', name: 'redactions.json', ...(await hashFile(join(value.export_directory, 'redactions.json'))), path: 'redactions.json' }];
+  if (run.task.extensions?.participation) {
+    if (run.sealed_files.some(file => file.role === 'shared-skill') || !value.usage || recordDigest(value.usage) !== recordDigest(await observedUsage(run)))
+      throw new ContributeError('PACKAGE_DISCLOSURE_CHANGED', 'The usage summary or skill selection is inconsistent with the sealed run.', 7, 'Repackage from the original run.');
+  } else if (value.usage !== undefined || plan.shared_skills !== undefined) {
+    throw new ContributeError('PACKAGE_DISCLOSURE_CHANGED', 'This task does not support supplemental disclosures.', 7, 'Use the original reviewed selection.');
+  }
+  const shared = plan.shared_skills === undefined ? [] : await verifySharedSkills(value.export_directory, plan.shared_skills);
+  const originals = [...exported.files, ...shared, { id: 'redactions', role: 'redaction-manifest', name: 'redactions.json', ...(await hashFile(join(value.export_directory, 'redactions.json'))), path: 'redactions.json' }];
   if (originals.length !== value.artifacts.length || value.artifacts.length > run.limits.artifact_count || new Set(value.artifacts.map(artifact => artifact.id)).size !== value.artifacts.length || value.artifacts.reduce((sum, artifact) => sum + artifact.size_bytes, 0) > run.limits.artifact_total_bytes || value.artifacts.reduce((sum, artifact) => sum + (Array.isArray(artifact.parts) ? artifact.parts.length : run.limits.part_count + 1), 0) > run.limits.part_count) throw new ContributeError('PACKAGE_LIMIT', 'The package inventory differs from its reviewed export or declared limits.', 8, 'Use the original reviewed package.');
   for (const artifact of value.artifacts) {
     const original = originals.find(file => file.id === artifact.id);
     if (!original || original.role !== artifact.role || original.name !== artifact.name || original.sha256 !== artifact.sha256 || original.size_bytes !== artifact.size_bytes || artifact.media_type !== contentType(run, original)) throw new ContributeError('PACKAGE_EXPORT_CHANGED', 'An artifact differs from the reviewed export.', 8, 'Repackage the reviewed export without changing its files.');
-    if (!['native-evidence', 'recorder', 'normalized-evidence', 'redaction-manifest'].includes(artifact.role)) {
+    if (!shared.some(file => file.id === artifact.id) && !['native-evidence', 'recorder', 'normalized-evidence', 'redaction-manifest'].includes(artifact.role)) {
       const sealed = run.sealed_files.find(file => file.id === artifact.id);
       if (!sealed || sealed.role !== artifact.role || sealed.name !== artifact.name || sealed.sha256 !== artifact.sha256 || sealed.size_bytes !== artifact.size_bytes) throw new ContributeError('OUTPUT_CHANGED_AFTER_SEAL', 'A task output no longer matches the original sealed model output.', 7, 'Keep the original output; improvements belong in a separate trial.');
     }
@@ -133,13 +172,15 @@ export async function validateLocalPackage(bundle: LocalPackage, contributor: st
   const run = await getRun(bundle.run_directory), exported = parseJsonStrict(await readBounded(join(bundle.export_directory, 'export.json'), 16 * 1024 * 1024)) as unknown as EvidenceExport;
   const artifacts: LocalEvidenceArtifact[] = [];
   for (const artifact of bundle.artifacts) {
-    const path = artifact.id === 'redactions' ? 'redactions.json' : exported.files.find(file => file.id === artifact.id)?.path;
+    const path = artifact.id === 'redactions' ? 'redactions.json' : artifact.role === 'shared-skill' && run.task.extensions?.participation ? artifact.name : exported.files.find(file => file.id === artifact.id)?.path;
     if (!path) throw new ContributeError('PACKAGE_EXPORT_CHANGED', 'An artifact is not in the reviewed export.', 8, 'Recreate the reviewed package.');
     artifacts.push({ id: artifact.id, role: artifact.role, name: artifact.name, media_type: artifact.media_type, size_bytes: artifact.size_bytes, sha256: artifact.sha256, path: await resolveWithin(bundle.export_directory, path) });
   }
   const header = submissionHeader(run, bundle, contributor), conditions = validateConditions(header, run.task);
   const verdict = await verifyNativeEvidence({ task: run.task, seed: await readBounded(join(run.run_directory, 'private/seed.txt'), 16 * 1024 * 1024), submission: header, artifacts });
   verdict.checks.unshift(...conditions.checks, ...deliveryChecks({ outcome: header.outcome, artifacts: bundle.artifacts }, run.task));
+  if (run.task.extensions?.participation) for (const item of verdict.checks)
+    if (item.id.startsWith('delivery-') && item.status === 'fail') verdict.gaps.push('Delivery does not agree with the declared outcome: ' + item.id + '.');
   verdict.ineligible.push(...conditions.ineligible); verdict.gaps.push(...conditions.gaps);
   for (const role of run.task.deliverables) if (role.required_for_success && !bundle.artifacts.some(file => file.role === role.role) && !header.outcome.missing_deliverables.some(absent => absent.role === role.role && role.allowed_absence_reasons.includes(absent.reason))) verdict.gaps.push(`Required delivery role is missing without a permitted observed-absence reason: ${role.role}.`);
   const referenced: string[] = [];
@@ -158,6 +199,8 @@ interface SubmitOptions { packageDirectory: string; note?: string; reviewSha256?
 async function prepareSubmission(client: GitHubClient, directory: string, note?: string) {
   const bundle = await readLocalPackage(directory), run = await getRun(bundle.run_directory);
   await assertPublicationPrivacy(run, bundle);
+  if (run.task.extensions?.participation && note !== undefined && privateText(note))
+    throw new ContributeError('NOTE_PRIVACY_REVIEW_REQUIRED', 'A private path, credential or account marker appears in the contributor note.', 3, 'Review the note locally and remove private details.');
   const user = await client.user();
   const verdict = await validateLocalPackage(bundle, user.login);
   if (verdict.ineligible.length || verdict.gaps.length) throw new ContributeError('LOCAL_ADMISSION_FAILED', 'This package is not ready for benchmark admission.', 6, 'Review the specific evidence findings before uploading.', { gaps: verdict.gaps, violations: verdict.ineligible, checks: verdict.checks });
@@ -184,8 +227,10 @@ export async function submitPackage(client: GitHubClient, options: SubmitOptions
   const directory = resolve(options.packageDirectory);
   return withFileLock(join(directory, '.submit.lock'), async () => {
     const { bundle, run, canonical, currentProject, currentTask, header, donorId } = await prepareSubmission(client, directory, options.note);
+    if (run.task.extensions?.participation && options.reviewSha256 === undefined)
+      throw new ContributeError('PUBLIC_REVIEW_REQUIRED', 'Publication requires an explicit review of this exact package, pull request and destination.', 3, 'Run preview-submit, review the public fields and files, then use --review-sha256 with the approved digest.');
     if (options.reviewSha256 !== undefined && publicationPreview(canonical, donorId, header, bundle.artifacts, options.note).review_sha256 !== options.reviewSha256)
-      throw new ContributeError('PUBLIC_REVIEW_CHANGED', 'The package, destination, contributor or note differs from the reviewed submission.', 7, 'Run preview-submit again and review the changed publication.');
+      throw new ContributeError('PUBLIC_REVIEW_CHANGED', 'The package, destination, contributor, pull request or note differs from the reviewed submission.', 7, 'Run preview-submit again and review the changed publication.');
     const fork = await ensureFork(client, canonical, { expectedUserId: donorId });
     const staged = await stageArtifacts(client, { canonical, fork, run_id: run.run_id, artifacts: bundle.artifacts, journal_path: join(directory, 'upload-journal.json'), max_total_bytes: run.limits.artifact_total_bytes });
     const submission: SubmissionV1 = { ...header, artifacts: staged.artifacts };

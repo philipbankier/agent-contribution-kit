@@ -1,5 +1,7 @@
 # Agent Contribution Kit
 
+**New projects** · Start with [participation choices](docs/participation.md). The default measures a fresh session using the contributor’s setup. Restrict a reproducible experiment explicitly. Claude app collection is experimental until a real app trial completes.
+
 Publish a task, let supporters run it with their own agent subscription, and collect evidence-backed benchmark records or reviewed improvements.
 
 This is a development kit for independent testing. The release manifest identifies the exact tested candidate and remaining live checks. Passing local or CI tests does not certify public custody, hardware playability or human usability.

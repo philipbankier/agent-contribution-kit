@@ -16,6 +16,9 @@ import type { ClientAdapter, ClientCapabilities, LaunchSpec, RunningSession } fr
 import type { PrepareRunOptions, ResumeRunOptions, RunSegment, RunState, StartRunOptions } from './types.js';
 
 export const CONTINUATION_PROMPT = 'Continue this same trial under the original task, model, tools and declared conditions. Do not treat this continuation as a new task or change the original instructions.\n';
+import { installDesktopHooks } from '../desktop/capabilities.js';
+import { runProbe } from './participation.js';
+
 async function immutable(path: string, contents: string): Promise<void> {
   const file = await open(path, 'wx', 0o600); try { await file.writeFile(contents); await file.sync(); } finally { await file.close(); }
   await chmod(path, 0o400);
@@ -36,6 +39,8 @@ export async function prepareRun(options: PrepareRunOptions): Promise<RunState> 
   const task = parseRecord('task', canonicalJson(options.task));
   const limits = { ...(options.limits ?? DEFAULT_LIMITS) }; assertRecord('task', task, { limits });
   const configuration = parseJsonStrict(canonicalJson(options.configuration)) as unknown as PrepareRunOptions['configuration'];
+  const mode = options.probeOptions?.participation;
+  if (mode && !options.probeOptions?.includedPlanDeclared) failure('INCLUDED_PLAN_REQUIRED', 'Preparing a trial requires included subscription use.', 'Declare --included-plan for the selected account. Do not enable paid overflow.', 3);
   const prepared = await doctor({ ...options, task, configuration });
   if (!prepared.ready || !prepared.capabilities) throw new ContributeError('READINESS_FAILED', 'The trial cannot start yet.', 3, prepared.checks.find(c => c.status === 'fail')?.next_action ?? 'Run doctor and resolve its checks.', { checks: prepared.checks });
   const root = resolve(options.runRoot ?? defaultRunRoot(options.projectDirectory));
@@ -44,15 +49,19 @@ export async function prepareRun(options: PrepareRunOptions): Promise<RunState> 
   const id = randomUUID(), directory = join(await realpath(root), id), workspace = join(await realpath(workspaceRoot), id);
   await mkdir(directory, { mode: 0o700 }); await mkdir(join(directory, 'private'), { mode: 0o700 });
   const now = new Date().toISOString();
-  const declaration: ExecutionDeclarationV1 = { schema_version: 1, sealed_at: now, task_definition_sha256: prepared.task_sha256, limit: options.limit ?? { kind: 'none' }, continuation_policy: task.execution.continuation_policy, model_switch_policy: task.execution.model_switch_policy, selected_configuration: configuration };
+  const declaration: ExecutionDeclarationV1 = { schema_version: 1, sealed_at: now, task_definition_sha256: prepared.task_sha256, limit: options.limit ?? { kind: 'none' }, continuation_policy: task.execution.continuation_policy, model_switch_policy: task.execution.model_switch_policy, selected_configuration: configuration,
+    ...(mode ? { extensions: { participation: { ...mode }, environment: {
+      os: process.platform, arch: process.arch, capabilities: Object.fromEntries(prepared.checks
+        .filter(c => /^(?:command-|upstream$|image-generation$|native-permissions$)/.test(c.id)).map(c => [c.id, c.status])) } } } : {}) };
   assertRecord('execution-declaration', declaration);
-  const state: RunState = { schema_version: 1, run_id: id, lifecycle: 'preparing', revision: 0, created_at: now, updated_at: now, project_directory: await realpath(options.projectDirectory), task_directory: await realpath(options.taskDirectory), run_directory: directory, workspace, task, limits, task_sha256: prepared.task_sha256, seed_sha256: task.seed.sha256, input_paths: Object.fromEntries(task.inputs.flatMap(input => { const f = prepared.files.find(file => file.role === 'input' && file.path === input.filename); return f ? [[input.id, f.source]] : []; })), prepared_files: prepared.files, inputs: prepared.inputs, capabilities: prepared.capabilities, configuration, access_mode: options.accessMode, execution_declaration: declaration, execution_declaration_sha256: recordDigest(declaration), segments: [], outcome: null, first_process_started_at: null, last_observed_at: now, process_identity: null, controller_identity: null, control_nonce: randomUUID(), sealed_at: null, sealed_files: [], seal_sha256: null, submission: null, blockers: [] };
+  const state: RunState = { schema_version: 1, ...(options.probeOptions?.profileDirectory ? { profile_directory: options.probeOptions.profileDirectory } : {}), run_id: id, lifecycle: 'preparing', revision: 0, created_at: now, updated_at: now, project_directory: await realpath(options.projectDirectory), task_directory: await realpath(options.taskDirectory), run_directory: directory, workspace, task, limits, task_sha256: prepared.task_sha256, seed_sha256: task.seed.sha256, input_paths: Object.fromEntries(task.inputs.flatMap(input => { const f = prepared.files.find(file => file.role === 'input' && file.path === input.filename); return f ? [[input.id, f.source]] : []; })), prepared_files: prepared.files, inputs: prepared.inputs, capabilities: prepared.capabilities, configuration, access_mode: options.accessMode, execution_declaration: declaration, execution_declaration_sha256: recordDigest(declaration), segments: [], outcome: null, first_process_started_at: null, last_observed_at: now, process_identity: null, controller_identity: null, control_nonce: randomUUID(), sealed_at: null, sealed_files: [], seal_sha256: null, submission: null, blockers: [] };
   try {
     await immutable(join(directory, 'task.json'), canonicalJson(task)); await immutable(join(directory, 'declaration.json'), canonicalJson(declaration));
     if (options.workspacePreparation) await options.workspacePreparation.materialize({ destination: workspace, task, inputs: prepared.files.filter(file => file.role === 'input').map(file => ({ ...file })) });
     else await mkdir(workspace, { mode: 0o700 });
     for (const file of prepared.files) if (!options.workspacePreparation || file.role !== 'input') await copyVerifiedFile(file.source, await resolveWithin(workspace, file.path, true), file);
-    await options.adapter.initializeWorkspace?.(workspace);
+    if (mode?.surface === 'desktop') await installDesktopHooks(workspace, directory);
+    else await options.adapter.initializeWorkspace?.(workspace);
     {
       const inventory = await snapshotWorkspace(workspace, options.workspacePreparation?.id ?? 'pinned-files-v1');
       const path = 'private/workspace-inventory.json'; await immutable(join(directory, path), canonicalJson(inventory));
@@ -70,8 +79,9 @@ export async function prepareRun(options: PrepareRunOptions): Promise<RunState> 
 }
 async function recheck(run: RunState, adapter: ClientAdapter, execution: StartRunOptions): Promise<ClientCapabilities> {
   await verifySealedDefinitions(run);
+  if (runProbe(run).participation?.surface === 'desktop') failure('APP_SESSION_REQUIRED', 'This trial belongs to the Claude app.', 'Use the prepared workspace in the app and then collect the session.', 3);
   if (adapter.id !== run.capabilities.client) failure('CLIENT_CHANGED', 'This run belongs to another native client.', 'Use the original client for this run.', 7);
-  const readiness = await doctor({ projectDirectory: run.project_directory, taskDirectory: run.task_directory, task: run.task, adapter, configuration: run.configuration, accessMode: run.access_mode, inputPaths: run.input_paths, limits: run.limits, workspaceRoot: dirname(run.workspace), limit: run.execution_declaration.limit, acknowledgedHumanSteps: true, probeOptions: { executable: run.capabilities.executable, includedPlanDeclared: run.capabilities.authentication.included_plan_declared, ...execution.probeOptions }, ...(execution.hardwareChecks ? { hardwareChecks: execution.hardwareChecks } : {}) });
+  const readiness = await doctor({ projectDirectory: run.project_directory, taskDirectory: run.task_directory, task: run.task, adapter, configuration: run.configuration, accessMode: run.access_mode, inputPaths: run.input_paths, limits: run.limits, workspaceRoot: dirname(run.workspace), limit: run.execution_declaration.limit, acknowledgedHumanSteps: true, probeOptions: { ...execution.probeOptions, ...runProbe(run) }, ...(execution.hardwareChecks ? { hardwareChecks: execution.hardwareChecks } : {}) });
   if (!readiness.ready || !readiness.capabilities) failure('READINESS_CHANGED', 'A prerequisite changed since this run was prepared.', readiness.checks.find(c => c.status === 'fail')?.next_action ?? 'Restore the original prerequisites.', 7);
   const caps = readiness.capabilities;
   if (!caps.supported || caps.blockers.length || caps.version !== run.capabilities.version || caps.adapter_version !== run.capabilities.adapter_version || caps.authentication.account_mode !== 'subscription' || !caps.authentication.included_plan_declared || caps.authentication.source === 'unavailable') failure('CLIENT_CONDITION_CHANGED', 'The client version, account mode or required capabilities changed.', 'Restore the original supported configuration, or begin a new trial.', 7);
@@ -207,11 +217,11 @@ export async function setRunOutcome(runDirectory: string, outcome: ReportedOutco
   if (!outcome || !statuses.includes(outcome.status) || !reasons.includes(outcome.terminal_reason) || Object.keys(outcome).some(k => !['status', 'terminal_reason', 'missing_deliverables', 'observed_violations'].includes(k)) || !Array.isArray(outcome.missing_deliverables) || outcome.missing_deliverables.length > 128 || outcome.missing_deliverables.some(m => !m || typeof m.role !== 'string' || !/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(m.role) || typeof m.reason !== 'string' || m.reason.length === 0 || m.reason.length > 4096 || Object.keys(m).some(k => !['role', 'reason'].includes(k))) || !Array.isArray(outcome.observed_violations) || outcome.observed_violations.length > 256 || outcome.observed_violations.some(v => typeof v !== 'string' || !v || v.length > 4096)) failure('INVALID_OUTCOME', 'The reported outcome is malformed.', 'Supply the documented task outcome separately from process exit.', 3);
   return updateRun(runDirectory, async run => {
     if (!['stopped', 'interrupted'].includes(run.lifecycle) || run.sealed_at !== null) failure('RUN_STATE_CONFLICT', 'The outcome can only be declared after execution and before sealing.', 'Preserve the sealed record or start a new trial.', 7);
-    const last = run.segments.at(-1); if (!last?.process) failure('MISSING_EXECUTION_END', 'The run has no complete execution-ending record.', 'Inspect recovery before declaring an outcome.');
+    const last = run.segments.at(-1); if (!last || (!last.process && !(runProbe(run).participation?.surface === 'desktop' && last.native_session_id && last.ended_at && last.evidence_complete))) failure('MISSING_EXECUTION_END', 'The run has no complete execution-ending record.', 'Inspect recovery before declaring an outcome.');
     if (last.terminal_reason !== 'unknown' && last.terminal_reason !== outcome.terminal_reason) failure('TERMINAL_MISMATCH', 'The reported ending contradicts the captured native or process fact.', 'Keep the original ending reason.');
     if (outcome.status === 'limit_reached') {
       const declaration = run.execution_declaration;
-      if (declaration.limit.kind !== 'elapsed_wall_time' || last.terminal_reason !== 'wall_time_limit' || !last.process.capture_complete || !run.first_process_started_at || Date.parse(last.process.ended_at) - Date.parse(run.first_process_started_at) < declaration.limit.seconds * 1000) failure('UNPROVED_LIMIT', 'The recorder cannot establish the predeclared limit ending.', 'Report the interruption or unresolved timing honestly.');
+      if (declaration.limit.kind !== 'elapsed_wall_time' || last.terminal_reason !== 'wall_time_limit' || !last.process?.capture_complete || !run.first_process_started_at || Date.parse(last.process.ended_at) - Date.parse(run.first_process_started_at) < declaration.limit.seconds * 1000) failure('UNPROVED_LIMIT', 'The recorder cannot establish the predeclared limit ending.', 'Report the interruption or unresolved timing honestly.');
     }
     if (outcome.terminal_reason === 'quota_exhausted' && outcome.status !== 'interrupted') failure('QUOTA_OUTCOME', 'Quota exhaustion is an interruption.', 'Keep the quota interruption separate from a declared wall-time limit.');
     if (outcome.status === 'limit_reached' && !(await inspectRecorder(join(run.run_directory, 'recorder.ndjson'), run.run_id)).complete) failure('UNPROVED_LIMIT', 'The recorder has contradictory or incomplete timing evidence.', 'Preserve the timing gap rather than certifying a limit ending.');

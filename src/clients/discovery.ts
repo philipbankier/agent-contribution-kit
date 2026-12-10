@@ -6,6 +6,13 @@ import type { ClientId } from '../contracts/types.js';
 
 export const EXECUTABLES = { 'claude-code': 'claude', codex: 'codex', 'antigravity-cli': 'agy' } as const;
 
+/** Submission credentials belong to the helper, never the recorded child.
+ * Do not mutate the helper environment used later for an approved upload. */
+export function withoutSubmissionCredentials(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(environment).filter(([name]) =>
+    !/^(?:GH|GITHUB)_(?:ENTERPRISE_)?TOKEN$/i.test(name)));
+}
+
 // Resolve before spawning. Ignore empty and relative PATH entries, including
 // the implicit current directory in PATH=:/usr/bin. Preserve executable links
 // (some package managers use argv[0]) but check where they actually point.

@@ -119,6 +119,11 @@ export async function stageArtifacts(client:GitHubClient,options:{canonical:Repo
   return{repository:fork,release,package_sha256:packageSha,artifacts:result,index_asset_id:indexAsset.id};
  }finally{await rm(temp,{recursive:true,force:true});}
 }
+/** Keep preview, submission and verification bound to the same text. */
+export function contributionPullRequest(submission: Pick<SubmissionV1, 'task_id' | 'run_id'>) {
+ return { title: `Contribution: ${submission.task_id} / ${submission.run_id}`,
+  body: `One recorded contribution.\n\nRun: ${submission.run_id}\n\nAutomated admission and creator review are required.` };
+}
 /** Small Git records only; editable source and binaries stay in staged release assets. */
 export async function submitRun(client:GitHubClient,options:{canonical:Repository;fork:Repository;submission:SubmissionV1;note?:string;reviewed_note?:boolean;journal_path?:string}):Promise<{pr:PullRequest;head_sha:string;reused:boolean}>{
  const user=await client.user();const canonical=await client.repository(options.canonical.id);const fork=await client.repository(options.fork.id);const runId=uuid(options.submission.run_id);
@@ -128,9 +133,16 @@ export async function submitRun(client:GitHubClient,options:{canonical:Repositor
  const bytes=Buffer.from(canonicalJson(options.submission));if(bytes.length>project.limits.submission_bytes)reject('SUBMISSION_LIMIT','The submission JSON exceeds its byte ceiling.');
  if(options.note!==undefined&&Buffer.byteLength(options.note)>project.limits.contributor_note_bytes)reject('NOTE_LIMIT','The contributor note exceeds its byte ceiling.');
  const branch=`contributions/${runId}`;const manifestPath=`submissions/${runId}/submission.json`;const notePath=`submissions/${runId}/note.txt`;
+ const reviewedPull=contributionPullRequest(options.submission);
+ const verifyPullText=async(number:number)=>{
+  if(!options.submission.execution_declaration.extensions?.participation)return;
+  const actual=object(await client.raw('GET',`${route(canonical.full_name)}/pulls/${number}`));
+  if(actual.title!==reviewedPull.title||actual.body!==reviewedPull.body)reject('PUBLIC_REVIEW_CHANGED','The pull request title or body differs from the reviewed text. Inspect the existing PR before continuing.',7);
+ };
  const matches=(await client.listPulls(canonical.full_name,user.login,branch,canonical.default_branch)).filter(p=>p.head.repo.id===fork.id&&p.head.ref===branch&&p.base.repo.id===canonical.id);
  if(matches.length>1)reject('DUPLICATE_RUN_PR','More than one pull request exists for this run.');
  let pr=matches.length?await client.pull(canonical.full_name,matches[0]!.number):null;
+ if(pr)await verifyPullText(pr.number);
  if(pr&&pr.state==='closed'){
   if(pr.merged&&(await client.readFileAt(fork.full_name,pr.head.sha,manifestPath,project.limits.submission_bytes)).equals(bytes)){
    let noteMatches=options.note===undefined;
@@ -162,8 +174,9 @@ export async function submitRun(client:GitHubClient,options:{canonical:Repositor
   if(previous)await client.updateRef(fork.full_name,branch,head);else{try{await client.createRef(fork.full_name,branch,head);}catch(error){if(await client.getRef(fork.full_name,branch)!==head)throw error;}}
  }
  if(!head)reject('SUBMISSION_BRANCH','The contribution branch could not be prepared.',5);
- if(!pr){try{pr=await client.createPull(canonical.full_name,`${user.login}:${branch}`,canonical.default_branch,`Contribution: ${options.submission.task_id} / ${runId}`,`One recorded contribution.\n\nRun: ${runId}\n\nAutomated admission and creator review are required.`);}catch(error){const found=await client.listPulls(canonical.full_name,user.login,branch,canonical.default_branch);if(found.length!==1)throw error;pr=await client.pull(canonical.full_name,found[0]!.number);}}
+ if(!pr){try{pr=await client.createPull(canonical.full_name,`${user.login}:${branch}`,canonical.default_branch,reviewedPull.title,reviewedPull.body);}catch(error){const found=await client.listPulls(canonical.full_name,user.login,branch,canonical.default_branch);if(found.length!==1)throw error;pr=await client.pull(canonical.full_name,found[0]!.number);}}
  pr=await client.pull(canonical.full_name,pr.number);if(pr.head.sha!==head||pr.head.repo.id!==fork.id||!sameLogin(pr.user.login,user.login))reject('SUBMISSION_RACE','The submitted PR no longer matches the contributor branch.',7);
+ await verifyPullText(pr.number);
  if(options.journal_path)await saveProviderJournal(options.journal_path,{schema_version:1,run_id:runId,repository_id:canonical.id,pr_number:pr.number,head_sha:head,submission_sha256:digest(bytes)});
  return{pr,head_sha:head,reused:same};
 }

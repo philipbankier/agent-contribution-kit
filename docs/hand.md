@@ -1,5 +1,9 @@
 # Local hand readiness and source observations
 
+For new trials use `cagematch-hand@video-required-v3` or `cagematch-hand@original-seed-v3`. Record whether image generation, upstream access, Blender and media tools work. Continue with available capabilities and count omissions. The video brief adds this instruction directly. The original brief retains its exact seed. No fixed extra disk reserve or default deadline applies. See [participation](participation.md). The controls below are diagnostic for v3.
+
+## Earlier conditions
+
 Use `cagematch-hand@video-required-v2` for the full video brief or `cagematch-hand@original-seed-v2` for the original brief with optional video. Both accept Apple silicon and Intel Macs and Linux x64. The v1 revisions cover Linux x64 only. All four reserve 20 GiB. Allow additional room for Git history, caches and renders.
 
 The donor selects the task and any trial time limit. Omit `--limit-seconds` for a run without a deadline. Offer the separate `impossible-sculpture@desktop-v2` SVG task only if the donor wants a short trial.

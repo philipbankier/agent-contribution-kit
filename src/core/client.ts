@@ -12,7 +12,18 @@ export interface ClientCapabilities {
   blockers: { code: string; message: string; next_action: string }[];
 }
 
+export type NativeParticipation = {
+  setup: 'existing' | 'dedicated';
+  surface: 'cli' | 'desktop';
+  access: string;
+  network: boolean;
+};
+
 export interface ProbeOptions {
+  /** Absent for revisions with the original strict recording policy. */
+  participation?: NativeParticipation;
+  /** Private, kit-created profile root. Never part of a publication. */
+  profileDirectory?: string;
   executable?: string;
   /** For deterministic fixtures only; ordinary use inherits the donor's real process environment. */
   environment?: NodeJS.ProcessEnv;
