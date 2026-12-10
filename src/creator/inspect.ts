@@ -23,6 +23,7 @@ import type { Release } from '../github/types.js';
 import { ContributeError } from '../shared/errors.js';
 import { snapshotFile, type FileDigest } from '../artifacts/index.js';
 import { assertRunId, object, reject, sameLogin, safeRepository } from '../validation/shared.js';
+import { VALIDATOR_VERSION } from '../validation/types.js';
 import { loadDefinitions } from '../validation/definitions.js';
 import { downloadArtifact, downloadArtifacts } from '../validation/download.js';
 import { listReceiptReleases, readReleaseRecord, receiptMarker } from '../validation/releases.js';
@@ -54,7 +55,12 @@ async function inspectRelease(client: GitHubClient, repository: Repository, rele
   const mergedBytes = await client.readFileAt(repository.full_name, receipt.merge_commit, path, 1024 * 1024), headBytes = await client.readFileAt(repository.full_name, receipt.head_sha, path, 1024 * 1024);
   if (sha256Bytes(mergedBytes) !== receipt.submission_sha256 || !mergedBytes.equals(headBytes)) reject('MERGED_MANIFEST_CHANGED', 'The merged manifest is not the exact accepted submission.');
   const submission = parseRecord('submission', mergedBytes), definitions = await loadDefinitions(client, repository.full_name, receipt.validated_base_sha, submission);
-  if (definitions.rules_sha256 !== receipt.rules_sha256 || recordDigest(definitions.task) !== receipt.task_definition_sha256 || submission.run_id !== receipt.run_id || receipt.canonical_artifacts.length !== submission.artifacts.length || receipt.creator_decision !== (definitions.task.kind === 'benchmark' ? 'accepted_record' : 'approved_candidate')) reject('HISTORICAL_RULES_MISMATCH', 'The receipt differs from its acceptance-time creator rules or artifact inventory.');
+  // The receipt and public release marker already bind this exact report.
+  // Recreate its historical rules digest from the trusted acceptance-time tree.
+  const acceptedRules = report.validator_version === '1.0.0' && !definitions.task.extensions?.participation
+    ? recordDigest({ validator_version: '1.0.0', project: definitions.project, task: definitions.task })
+    : report.validator_version === VALIDATOR_VERSION ? definitions.rules_sha256 : null;
+  if (acceptedRules !== receipt.rules_sha256 || recordDigest(definitions.task) !== receipt.task_definition_sha256 || submission.run_id !== receipt.run_id || receipt.canonical_artifacts.length !== submission.artifacts.length || receipt.creator_decision !== (definitions.task.kind === 'benchmark' ? 'accepted_record' : 'approved_candidate')) reject('HISTORICAL_RULES_MISMATCH', 'The receipt differs from its acceptance-time creator rules or artifact inventory.');
   for (const artifact of submission.artifacts) canonicalArtifact(submission, receipt, artifact.id);
   const originalBaselines = submission.rebuild?.mode === 'baseline_delta' ? submission.rebuild.baseline_refs : [];
   if (originalBaselines.length !== receipt.canonical_baseline_refs.length || originalBaselines.some(original => !receipt.canonical_baseline_refs.some(retained => retained.input_id === original.input_id && retained.revision === original.revision && retained.artifact.sha256 === original.artifact.sha256 && retained.artifact.size_bytes === original.artifact.size_bytes && retained.artifact.parts.every(part => part.repository_id === repository.id)))) reject('BASELINE_CUSTODY_MISSING', 'The accepted source delta lacks its creator-retained baseline.');
