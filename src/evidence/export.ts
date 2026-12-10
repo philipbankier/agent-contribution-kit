@@ -37,13 +37,23 @@ function cleanString(value: string, secrets: string[]): { value: string; changed
   for (const secret of secrets) if (secret) next = next.split(secret).join('[REDACTED:secret]');
   return { value: next, changed: next !== value };
 }
-function redact(value: JsonValue, pointer: string, ordinal: number, rules: RedactionRule[], secrets: string[], required: (pointer: string) => boolean, changes: RedactionChange[], matched: Set<RedactionRule>, key = '', desktop?: Pick<RunState, 'workspace' | 'run_id'>): JsonValue {
+function redact(value: JsonValue, pointer: string, ordinal: number, rules: RedactionRule[], secrets: string[], required: (pointer: string) => boolean, changes: RedactionChange[], matched: Set<RedactionRule>, key = '', desktop?: Pick<RunState, 'workspace' | 'run_id' | 'task'>): JsonValue {
   const rule = rules.find(r => r.record_ordinal === ordinal && r.json_pointer === pointer);
   if (rule) { matched.add(rule); changes.push({ record_ordinal: ordinal, json_pointer: pointer, category: rule.category, affects_required_evidence: rule.required === true || required(pointer) });
     // Desktop admission binds the exact workspace to this run. Keep only the public run ID,
     // never a donor-supplied replacement or any private directory component.
     if (desktop && key === 'cwd' && rule.category === 'home_path' && value === desktop.workspace && desktop.workspace.endsWith('/' + desktop.run_id))
       return '[REDACTED:home_path]/' + desktop.run_id;
+    // A structured Claude answer is needed for replay. Keep only the exact
+    // published answer values, replacing question text and all other fields.
+    if (desktop && pointer === '/toolUseResult' && rule.category === 'unrelated' &&
+        value && typeof value === 'object' && !Array.isArray(value)) {
+      const answers = value.answers, p = desktop.task.extensions?.participation;
+      if (answers && typeof answers === 'object' && !Array.isArray(answers) && p && typeof p === 'object' && !Array.isArray(p) &&
+          typeof p.desktop_reply === 'string' && Object.keys(answers).length &&
+          Object.values(answers).every(answer => answer === p.desktop_reply))
+        return { answers: Object.fromEntries(Object.values(answers).map((answer,i) => ['[REDACTED:unrelated]#' + i, answer])) };
+    }
     return `[REDACTED:${rule.category}]`;
   }
   if (secretKey.test(key) && value !== null && value !== '') { changes.push({ record_ordinal: ordinal, json_pointer: pointer, category: 'secret', affects_required_evidence: required(pointer) }); return '[REDACTED:secret]'; }

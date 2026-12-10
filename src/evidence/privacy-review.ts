@@ -174,6 +174,11 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalSc
           const protocol = obj(run.task.extensions?.participation);
           if (sha256Bytes(value) === run.seed_sha256 || value === protocol.desktop_reply || value === protocol.desktop_background) return;
         }
+        if (claude && pointer === '/toolUseResult' && typeof value === 'object' && !Array.isArray(value)) {
+          const answers = obj(value.answers), protocol = obj(run.task.extensions?.participation);
+          if (Object.keys(value).length === 1 && Object.keys(answers).length && typeof protocol.desktop_reply === 'string' &&
+              Object.entries(answers).every(([name,answer],i) => name === '[REDACTED:unrelated]#' + i && answer === protocol.desktop_reply)) return;
+        }
         if (privacy && key === 'cwd' && typeof value === 'string') {
           if (value !== '[REDACTED:home_path]/' + run.run_id) add(line.ordinal, pointer, 'home_path', 'workstation_state');
           return;
