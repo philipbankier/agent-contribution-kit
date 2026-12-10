@@ -11,9 +11,10 @@ import { readBounded, writeAtomic } from '../shared/io.js';
 import { collectEvidence, normalizeEvidence } from './evidence.js';
 import { hookDefinition, hookDefinitionDigest, installWorkspaceHooks } from './hooks.js';
 import { codexSkillDiscovery, codexTrialEnvironment } from './codex-skills.js';
+import { compatibleClient } from './compatibility.js';
 import { codexProviderFailure } from './provider-failure.js';
 import { nativeFact } from './native.js';
-import { configurationConflicts, PINNED_CLIENTS, probeClient, probeCommand, object } from './probe.js';
+import { configurationConflicts, probeClient, probeCommand, object } from './probe.js';
 
 const modes: Record<ClientId, string[]> = { 'claude-code': ['default', 'acceptEdits', 'auto', 'plan'], codex: ['read-only', 'workspace-write', 'danger-full-access'], 'antigravity-cli': ['accept-edits', 'auto', 'plan'] };
 const efforts: Record<ClientId, string[]> = { 'claude-code': ['low', 'medium', 'high', 'xhigh', 'max'], codex: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'ultra'], 'antigravity-cli': ['low', 'medium', 'high', 'xhigh', 'max'] };
@@ -21,7 +22,7 @@ function assertSelection(client: ClientId, request: PrepareRequest): void {
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,199}$/.test(request.configuration.model)) throw new ContributeError('MODEL_REQUIRED', 'Choose an explicit native model identifier.', 3, 'Use the model identifier available in your signed-in client.');
   if (request.configuration.effort !== null && !efforts[client].includes(request.configuration.effort)) throw new ContributeError('EFFORT_UNSUPPORTED', 'The selected reasoning effort is not supported by this client adapter.', 3, `Choose one of: ${efforts[client].join(', ')}.`);
   if (!modes[client].includes(request.accessMode) || !request.task.condition.allowed_access.includes(request.accessMode)) throw new ContributeError('ACCESS_MODE_UNSUPPORTED', 'This task does not permit the selected native execution mode.', 3, 'Choose a native mode listed in the task condition.');
-  if (!request.capabilities.supported || request.capabilities.client !== client || request.capabilities.version !== PINNED_CLIENTS[client]) throw new ContributeError('CLIENT_NOT_READY', 'The native client has not passed readiness checks.', 3, 'Run doctor and resolve the listed blockers.');
+  if (!request.capabilities.supported || request.capabilities.client !== client || !compatibleClient(client, request.capabilities.version, request.capabilities.adapter_version)) throw new ContributeError('CLIENT_NOT_READY', 'The native client has not passed readiness checks.', 3, 'Run doctor and resolve the listed blockers.');
 }
 /** Explicit native /hooks review, not a bypass or substitute for observed hook events. */
 export async function acknowledgeHookReview(runDirectory: string, segmentId: string, reviewer: 'donor' | 'setup-agent' = 'donor'): Promise<void> {
@@ -107,7 +108,7 @@ export class NativeClientAdapter implements ClientAdapter {
       if (resumeId) argv.push('--conversation', resumeId);
       metadata.input_encoding = 'native-stream-json-single-user-message'; metadata.additional_ai_credits = false;
     }
-    const spec: LaunchSpec = { executable: request.capabilities.executable, argv, cwd: request.workspace, stdin_path: input, set_environment: env, unset_environment: [], selected_configuration: request.configuration, native_session_id: sessionId, declaration_sha256: request.declarationDigest, metadata };
+    const spec: LaunchSpec = { executable: request.capabilities.executable, argv, cwd: request.workspace, stdin_path: input, set_environment: env, unset_environment: this.id === 'claude-code' ? ['CLAUDE_CODE_SESSION_ID', 'CLAUDECODE'] : [], selected_configuration: request.configuration, native_session_id: sessionId, declaration_sha256: request.declarationDigest, metadata };
     if (previous && canonicalJson(previous) !== canonicalJson(spec)) throw new ContributeError('PREPARED_LAUNCH_CHANGED', 'The prepared native launch differs from this request.', 3, 'Restore the original configuration or prepare a new trial.');
     if (!previous) await writeAtomic(join(privateDirectory, 'launch.json'), `${JSON.stringify(spec, null, 2)}\n`);
     return spec;

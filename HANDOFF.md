@@ -48,3 +48,7 @@ Copy [the report template](docs/battle-report.template.json), fill every BT01–
 Keep original benchmark outputs, including poor results. Do not repair a sealed result in place or omit failed runs. Execution validity, creative quality, device playability and source adoption are separate findings.
 
 The [completion plan](docs/completion-plan.md) defines the finish lines. [Release readiness](docs/releases/STATUS.md) records the remaining live requirements. Other-machine reports inform acceptance; they never certify all of V1 automatically.
+
+## Existing Mac installations
+
+Use the installed CLI and run `doctor` first. Keep the client and subscription settings intact. See [Mac discovery and compatibility](docs/clients.md#existing-mac-installations) in the verified archive.

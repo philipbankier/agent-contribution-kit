@@ -1,7 +1,7 @@
 import type { ExecutionDeclarationV1, Lifecycle, Limits, ReportedOutcome, SelectedConfiguration, TaskV1, TerminationReason } from '../contracts/types.js';
 import type { ClientAdapter, ClientCapabilities, LaunchSpec, ProbeOptions, ProcessResult } from './client.js';
 
-export interface ReadinessCheck { id: string; status: 'pass' | 'fail'; message: string; next_action: string | null }
+export interface ReadinessCheck { id: string; status: 'pass' | 'fail' | 'not_run'; message: string; next_action: string | null }
 export interface PreparedFile { source: string; path: string; sha256: string; size_bytes: number; role: 'seed' | 'input' | 'skill' | 'instruction' | 'stock_reference' }
 export interface WorkspacePreparation {
   /** Trusted, installed implementation only. Task data must never supply executable preparation code. */

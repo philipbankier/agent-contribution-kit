@@ -1,7 +1,7 @@
 {
   "description": "Whole attempts at the supplied non-game human-hand benchmark. Local template; no live run is claimed.",
   "id": "hand-benchmark",
-  "kit_version": "0.1.0-dev.6",
+  "kit_version": "0.1.0-dev.7",
   "limits": {
     "archive_entries": 100000,
     "artifact_count": 128,
@@ -24,6 +24,8 @@
   "repository": "example/hand-benchmark",
   "schema_version": 1,
   "tasks": [
+    "tasks/cagematch-hand/video-required-v2/task.json",
+    "tasks/cagematch-hand/original-seed-v2/task.json",
     "tasks/cagematch-hand/video-required-v1/task.json",
     "tasks/cagematch-hand/original-seed-v1/task.json"
   ],

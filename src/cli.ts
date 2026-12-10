@@ -27,6 +27,13 @@ import { registerWorkerCommand } from './shared/worker-command.js';
 import { registerDerivedCommands } from './shared/derived-commands.js';
 import { registerHandCommands } from './shared/hand-commands.js';
 
+import { macToolPath } from './clients/discovery.js';
+
+if (process.platform === 'darwin') {
+  const path = await macToolPath(process.env);
+  if (path) process.env.PATH = path;
+}
+
 const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
 export const program = new Command()
   .name('contribute')
@@ -62,7 +69,7 @@ function commonTask(command: Command): Command {
   return command.requiredOption('--project <url-or-path>', 'Public repository URL or local contribution project')
     .requiredOption('--task <id@revision>', 'Exact published task revision').addOption(clientOption().makeOptionMandatory())
     .option('--model <identifier>', 'Explicit native model identifier').option('--effort <level>', 'Native reasoning effort')
-    .option('--mode <mode>', 'Task-permitted native access mode').option('--client-executable <path>', 'Installed pinned client binary')
+    .option('--mode <mode>', 'Task-permitted native access mode').option('--client-executable <path>', 'Path to your existing CLI (otherwise detected automatically)')
     .option('--included-plan', 'Declare use of your own included subscription allowance')
     .option('--acknowledge-setup', 'Confirm the displayed account and license setup steps are complete')
     .option('--input <id=path...>', 'Local copies of pinned inputs').option('--workspace-root <path>', 'Fresh workspaces volume')
@@ -140,7 +147,7 @@ commonTask(program.command('start').description('Prepare a fresh whole trial and
     if (prepared.configuration.model === 'select-before-start') throw new ContributeError('MODEL_REQUIRED', 'Choose the model for this trial.', 2, 'Add --model with an identifier available in your native client.');
     if (!options.confirmRun && !options.prepareOnly) {
       const report = await doctor(prepared);
-      output({ ready: report.ready, repository: prepared.project.repository, destination_kind: prepared.project.repository.startsWith('example/') ? 'local-example-placeholder' : 'configured', model_access: report.model_access, checks: report.checks, task: `${prepared.task.id}@${prepared.task.revision}`, condition: prepared.task.condition, configuration: prepared.configuration, access_mode: prepared.accessMode, limit: prepared.limit, human_steps: prepared.task.prerequisites.human_steps }, 'Review this trial before spending your allowance.', 'Resolve setup checks, then repeat with --confirm-run; use --prepare-only to prepare without inference.');
+      output({ ready: report.ready, client_version: report.capabilities?.version, repository: prepared.project.repository, destination_kind: prepared.project.repository.startsWith('example/') ? 'local-example-placeholder' : 'configured', model_access: report.model_access, checks: report.checks, task: `${prepared.task.id}@${prepared.task.revision}`, condition: prepared.task.condition, configuration: prepared.configuration, access_mode: prepared.accessMode, limit: prepared.limit, human_steps: prepared.task.prerequisites.human_steps }, 'Review this trial before spending your allowance.', 'Resolve setup checks, then repeat with --confirm-run; use --prepare-only to prepare without inference.');
       if (!report.ready) process.exitCode = 3; return;
     }
     const run = await prepareRun(prepared);
@@ -152,7 +159,7 @@ commonTask(program.command('start').description('Prepare a fresh whole trial and
     }
     await executePrepared(run, false, options.environment);
   });
-runCommand('check-context', 'Inspect the pinned Codex skill catalog and rendered prompt without inference')
+runCommand('check-context', 'Inspect the selected Codex skill catalog and rendered prompt without inference')
   .action(async options => {
     const run = await getRun(await runPath(options.run, options.project));
     if (run.capabilities.client !== 'codex' || run.lifecycle !== 'ready' || run.segments.length || run.sealed_at) {

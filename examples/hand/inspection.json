@@ -34,6 +34,18 @@
       "seed_sha256": "41df12bb27a71cdc7f8018b6d920dbe4a690b5bce3fada6d9ce3aa9837cbeb6a",
       "video": "required",
       "change": "User approved a new revision requiring a recorded video on 2026-12-07; original seed preserved verbatim as prefix."
+    },
+    {
+      "id": "video-required-v2",
+      "seed_sha256": "41df12bb27a71cdc7f8018b6d920dbe4a690b5bce3fada6d9ce3aa9837cbeb6a",
+      "video": "required",
+      "change": "Add Apple silicon and Intel macOS alongside Linux x64."
+    },
+    {
+      "id": "original-seed-v2",
+      "seed_sha256": "999f4e7b8af9b9d2ef1a027813f4d0e747ebf707e2227d190808d91c578e83b8",
+      "video": "optional",
+      "change": "Add Apple silicon and Intel macOS alongside Linux x64."
     }
   ]
 }

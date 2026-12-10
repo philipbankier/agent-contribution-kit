@@ -5,7 +5,8 @@ import { canonicalJson, parseRecord, recordDigest, sha256Bytes } from '../../../
 import type { ArtifactV1, JsonValue, SubmissionV1, NormalizedEvidenceV1 } from '../../../src/contracts/types.js';
 import { task, project, submission, RUN_ID, SEED, TIME, END } from '../../../fixtures/contracts/builders.js';
 import { normalizeEvidence } from '../../../src/clients/evidence.js';
-import { ADAPTER_VERSION } from '../../../src/clients/probe.js';
+// This historical transcript predates mandatory Codex cli_version evidence.
+const ADAPTER_VERSION = '1.4.0';
 import { mergeEvidence } from '../../../src/core/seal.js';
 import type { EvidenceInventory } from '../../../src/core/client.js';
 import type { RecorderEvent } from '../../../src/core/recorder.js';

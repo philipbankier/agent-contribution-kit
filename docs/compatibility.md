@@ -17,7 +17,7 @@ The authoritative changing records are [native client details](clients.md), `fix
 
 Codex 0.164.0 caps Interrupt and SessionEnd hooks at three seconds. The recorder respects that cap and records a failure marker when a terminal event cannot acquire its lock in time; normal events allow a longer bounded backlog. A timeout is evidence loss, never a successful capture.
 
-Only the exact implemented client versions are accepted before inference. Broader version ranges and OS support need their own evidence. Linux x64 development results do not imply compatibility on macOS, Windows, another client version or a desktop-only agent surface. The portable unit/CI matrix excludes the real Linux worker suite; that exclusion is never a security pass.
+New Claude Code and Codex trials use [native feature checks](clients.md#existing-mac-installations). Historical receipts retain their original CLI restrictions. Linux x64 development results do not imply compatibility on macOS, Windows, another client version or a desktop-only agent surface. The portable unit/CI matrix excludes the real Linux worker suite; that exclusion is never a security pass.
 
 Use the [creator instructions](creator.md) and [donor instructions](donor.md) for supported commands. OpenPop requires its published Unity/SDK/license, disk, graphics and hardware condition; the offline kit does not include Unity, Android tools, model clients or account credentials. A no-headset map trial is a separate condition and cannot claim the original headset promise. Software-rendered captures are not Quest performance measurements.
 

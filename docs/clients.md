@@ -2,13 +2,13 @@
 
 The adapters run the donor's installed CLI and existing subscription sign-in. They never share credentials, silently select API billing, purchase credits, or treat exit code zero as a successful benchmark. This development build is **not yet release certified**.
 
-| Client | Parser/CLI pin | Live evidence so far |
+| Client | Historical CLI | Live evidence so far |
 | --- | --- | --- |
 | Codex | 0.164.0 | Real Linux controls passed fresh root/child execution and exact-session continuation; nested/reawakened children; and deliberate interruption with exact-session recovery. Each passed sealing, packaging and independent native evidence checks. A separate image-reference tool control produced a PNG. Public submission acceptance remains pending. |
 | Claude Code | 2.1.337 | Read-only auth status passed, but the actual development request returned OAuth 401. Its error was retained as an interrupted capture. This machine has no Claude entitlement available; successful live verification requires an external tester with their own access. |
 | Antigravity CLI | 1.5.25 | Four real Linux development checks passed common recording, sealing, packaging and independent native evidence checks: fresh root/child; nested and reawakened children with exact-session resume; timed interruption with exact-session recovery; and an honest tool-denied failure admitted without an output artifact. Two later image-reference probes retained failed outcomes with no required output. Public acceptance is still pending. |
 
-An installed client or a passing synthetic test is not a compatibility certification. Unknown versions stop before inference. The public release matrix must identify client version, operating system and the actual verified scenarios. Native files, hooks, clocks and recorder records are locally editable evidence, not provider attestation.
+An installed client or a passing synthetic test is not a compatibility certification. The table reports past observations. The current policy below governs new trials. The public release matrix must identify client version, operating system and the actual verified scenarios. Native files, hooks, clocks and recorder records are locally editable evidence, not provider attestation.
 
 `fixtures/clients/live-verification.json` records the development run IDs, artifact hashes, outcomes and independent checks. Raw traces remain private. Interrupted trials preserve both original segments; prefix verification connects later native completion to the original run. The tool-denied trial remains a failed outcome, with its absent output and permission denial recorded explicitly.
 
@@ -24,13 +24,13 @@ Each scored trial starts in a fresh native session. Claude allocates an explicit
 
 Claude receives the exact seed on stdin and a session settings overlay that disables automatic memory and fallback chains. Codex receives stdin and explicit model/provider/login/memory overrides. Antigravity receives one native `user` stream message whose string is the exact UTF-8 seed; closing stdin lets the current turn finish. Its session overlay sets `useG1Credits:false` and uses the default Google-account provider. Ordinary tools, skills, MCP and native subagents remain available.
 
-## Codex skill controls in adapter 1.4.0
+## Codex skill controls since adapter 1.4.0
 
 For each Codex segment the adapter removes inherited desktop session and tool-bridge variables. It preserves native account selection, the requested sandbox and normal recorder review. Plugin and app discovery are disabled for the invocation. The adapter checks the native catalog and inspects the model-visible context with `debug prompt-input` before passing the seed on stdin. Creator skill paths must match the task. The preview rejects other catalogs and unpinned local instruction blocks. Raw prompt text stays out of the report.
 
 After a run, `status` and `review-privacy` report what the linked native transcripts show. A successful direct file read requires a recorded nonempty response. The audit can miss indirect reads, unavailable descendants and unrecognized formats. Review any coverage gaps. This is a launch control and evidence check, not a new filesystem sandbox.
 
-Publish a compatible validator before accepting new 1.4.0 submissions. Continue existing trials with their original kit. Previous admission records retain their original versions. Claude Code and Antigravity keep adapter 1.3.0.
+Publish a compatible validator before accepting new 1.5.0 submissions. Continue existing trials with their original kit. Previous admission records retain their original versions. Antigravity keeps adapter 1.3.0.
 
 ## Recorder review
 
@@ -55,3 +55,15 @@ Raw records stay private. The separate evidence exporter requires review and wri
 ## Sources
 
 Native behavior is version specific. Primary references: [Claude CLI](https://code.claude.com/docs/en/cli-reference), [Claude hooks](https://code.claude.com/docs/en/hooks), [Claude authentication](https://code.claude.com/docs/en/authentication), [Codex hooks](https://learn.chatgpt.com/docs/hooks), [Codex noninteractive execution](https://learn.chatgpt.com/docs/non-interactive-mode), [Antigravity headless execution](https://antigravity.google/docs/cli/headless/), [Antigravity hooks](https://antigravity.google/docs/hooks/), [Antigravity settings](https://antigravity.google/docs/settings/).
+
+## Existing Mac installations
+
+Start with the installed CLI. The kit looks on PATH, in common Homebrew and user locations, and in supported desktop app bundles. The GUI alone does not supply a recorded CLI session. Use `--client-executable /absolute/path` to select an existing binary. Never replace the user's client or change billing to satisfy a version check.
+
+Adapter 1.5.0 checks Claude Code 2.x and Codex CLI 0.x for the required native features. Each installed release must pass the feature checks. Inspect `doctor` for the selected version, CLI features, sign-in and task prerequisites. Resolve the first blocker before retrying skipped checks. Keep the same executable, version, account, model, settings and kit throughout each run. Existing submissions use their original rules. Antigravity retains its separate version requirement.
+
+For Codex, verify the prepared prompt and review the workspace hooks before inference. For Claude Code, verify native Claude subscription sign-in and inspect the resulting stream, hooks and transcript. Check actual skill and instruction exposure before publication. Keep the kit archive checksum pinned. Do not add a deadline unless the contributor asks or the task requires it.
+
+When a task allows the contributor to choose a model, Claude Code can record `haiku`, `sonnet` or `opus` alongside one resolved model ID in that family. The validator checks all root observations. A second resolved ID fails a no-switch trial. Use an exact ID for fixed configurations. Choose only an effort setting the selected model supports.
+
+From a source checkout on a Mac, build the CLI and run `node scripts/check-mac-clients.mjs --claude /path/to/claude --codex /path/to/codex`. Either executable alone also works. This command checks real CLI features, task seeds and platform rules in temporary profiles. Review subscription, disk and tool results separately. It makes no model request.

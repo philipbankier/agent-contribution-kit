@@ -7,7 +7,7 @@ import { object, probeCommand } from './probe.js';
 interface Skill { path: string; scope: string; enabled: boolean }
 interface Catalog { skills: Skill[]; warning_count: number; warnings_digest: string }
 const MAX_BYTES = 4 * 1024 * 1024;
-const blocked = () => new ContributeError('CODEX_SKILL_DISCOVERY_UNVERIFIED', 'The pinned Codex client could not confirm the task skill allowlist for this workspace.', 3, 'Check the selected native client and its local skills. Keep the prepared run. No model request was made by the skill discovery check.');
+const blocked = () => new ContributeError('CODEX_SKILL_DISCOVERY_UNVERIFIED', 'The selected Codex client could not confirm the task skill allowlist for this workspace.', 3, 'Check that the selected CLI supports app-server skills/list and that all task skills are enabled. Keep the prepared run. No model request was made by this check.');
 
 /** A local stdio metadata exchange. The only RPCs are initialize, initialized and skills/list. */
 async function listSkills(executable: string, cwd: string, env: NodeJS.ProcessEnv, settings: string[]): Promise<Catalog> {
@@ -78,7 +78,7 @@ export function codexTrialEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv
 const configArgs = (settings: string[]) => settings.flatMap(value => ['-c', value]);
 const promptBlocked = () => new ContributeError('CODEX_PROMPT_UNVERIFIED',
   'The native Codex prompt could not be verified free of undeclared skill guidance.', 3,
-  'Keep the prepared run. Check the pinned client, plugins and local instruction files. Use a clean signed-in Codex profile if necessary. No model request was made by this check.');
+  'Keep the prepared run. Check that the selected CLI supports debug prompt-input. Review plugins and local instruction files privately. Use a clean signed-in Codex profile if needed. No model request was made by this check.');
 
 interface NativeSelection { model: string; effort: string | null; accessMode: string; instructionHashes: string[] }
 

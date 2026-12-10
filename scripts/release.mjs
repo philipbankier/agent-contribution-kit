@@ -32,6 +32,8 @@ export async function buildRelease(out, build = true) {
       'profiles/openpop/map/original-map/focused-no-headset-v1/task.json',
       'examples/starter/tasks/impossible-sculpture/v1/task.json',
       'examples/starter/tasks/impossible-sculpture/desktop-v2/task.json',
+      'examples/hand/tasks/cagematch-hand/original-seed-v2/task.json',
+      'examples/hand/tasks/cagematch-hand/video-required-v2/task.json',
       'examples/hand/tasks/cagematch-hand/original-seed-v1/task.json',
       'examples/hand/tasks/cagematch-hand/video-required-v1/task.json']) {
       // The directory itself existing does not establish a usable payload.

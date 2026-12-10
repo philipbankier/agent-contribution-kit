@@ -3,7 +3,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FakeClient } from '../../fixtures/core/fake-client.js';
 import { normalizeEvidence } from '../../src/clients/evidence.js';
-import { ADAPTER_VERSION } from '../../src/clients/probe.js';
+// This historical transcript predates mandatory Codex cli_version evidence.
+const ADAPTER_VERSION = '1.4.0';
 import { hashFile } from '../../src/core/files.js';
 import type { CollectRequest, EvidenceInventory, LaunchOptions, LaunchSpec, PrepareRequest } from '../../src/core/client.js';
 import { FixtureClient, clone, M } from '../github/fixture.js';

@@ -71,6 +71,8 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
         for await (const line of readNdjson(source.path, { maxLineBytes: DEFAULT_LIMITS.ndjson_line_bytes, maxTotalBytes: 1024 * 1024 * 1024 })) {
           if (line.kind !== 'record') break;
           const value = object(line.value), payload = object(value?.payload), fact = nativeFact('codex', line.value, source.format);
+          if (submission.harness.adapter_version === '1.5.0' && payload?.cli_version !== submission.harness.client_version)
+            gap('transcript-client-version-mismatch', source.owner, source.id);
           if (value?.type !== 'session_meta' || fact.session !== source.owner || (typeof payload?.parent_thread_id === 'string' && payload.parent_thread_id !== fact.parent)) {
             gap('transcript-owning-metadata-mismatch', source.owner, source.id); break;
           }
@@ -123,6 +125,14 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
         source.count++;
         if (source.count > 100_000 || line.kind === 'gap') { source.complete = false; gap('native-parse-gap', active, source.id); if (source.count > 100_000) break; continue; }
         const value = object(line.value), fact = nativeFact(submission.harness.client, line.value, source.format);
+        if (submission.harness.adapter_version === '1.5.0' && submission.harness.client === 'claude-code' &&
+            source.format.endsWith(':stream') && value?.type === 'system' && value.subtype === 'init' &&
+            value.claude_code_version !== undefined && value.claude_code_version !== submission.harness.client_version)
+          gap('stream-client-version-mismatch', active, source.id);
+        if (submission.harness.adapter_version === '1.5.0' && submission.harness.client === 'claude-code' &&
+            source.format.endsWith(':transcript') && (value?.type === 'assistant' || value?.type === 'user') &&
+            value.version !== undefined && value.version !== submission.harness.client_version)
+          gap('transcript-client-version-mismatch', active, source.id);
         if (source.format.endsWith(':hooks')) { hookCount++; if (!value || value.sequence !== line.ordinal || !object(value.payload) || typeof value.received_at !== 'string' || !Number.isFinite(Date.parse(value.received_at))) gap('hook-sequence-gap', null, source.id); }
         if (source.format.endsWith(':hooks')) {
           // agent_id names a descendant; session_id must still identify this
@@ -213,7 +223,18 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
   if (seedReference && evidence.events.some(event => event.actor_id === root && event.reference.artifact_sha256 === seedReference.artifact_sha256 && event.ordinal < seedReference.record_ordinal && ['assistant_output', 'tool_call', 'agent_spawn'].includes(event.kind))) missing('Native inference activity precedes the exact initial seed in the root transcript.');
   const models = evidence.observations.model.filter(item => item.source === 'native' && item.value !== null && item.evidence && evidence.events.some(event => event.actor_id === root && event.reference.artifact_sha256 === item.evidence!.artifact_sha256 && event.reference.record_ordinal === item.evidence!.record_ordinal));
   if (!models.length) missing('The model identity is unavailable in native evidence.');
-  for (const model of models) { if (model.value!.includes('[REDACTED:')) missing('A required model identity was redacted.'); else if (task.execution.model_switch_policy === 'forbidden' && model.value !== submission.configuration.requested.model) reject('Native model identity differs from the fixed requested model.'); }
+  const requested = submission.configuration.requested.model;
+  // The CLI may echo a selected alias in hooks and emit the resolved ID on
+  // assistant turns. A second resolved ID still counts as a model switch.
+  const alias = submission.harness.adapter_version === '1.5.0' && submission.harness.client === 'claude-code' &&
+    task.condition.settings === 'contributor_selected' && ['haiku', 'sonnet', 'opus'].includes(requested);
+  const resolved = new Set(models.map(item => item.value!).filter(name => name !== requested));
+  if (models.some(item => item.value!.includes('[REDACTED:'))) missing('A required model identity was redacted.');
+  if (task.execution.model_switch_policy === 'forbidden' && resolved.size) {
+    const [id] = resolved;
+    const family = /^claude-(?:\d+(?:-\d+)?-)?(haiku|sonnet|opus)-\d+(?:-\d+)*$/.exec(id!)?.[1];
+    if (!alias || resolved.size !== 1 || family !== requested) reject('Native model identity differs from the fixed requested model.');
+  }
   for (const key of ['model', 'effort'] as const) {
     const declared = submission.configuration.observed[key];
     const rootObservations = evidence.observations[key].filter(item => item.evidence && evidence.events.some(event => event.actor_id === root && event.reference.artifact_sha256 === item.evidence!.artifact_sha256 && event.ordinal === item.evidence!.record_ordinal));
