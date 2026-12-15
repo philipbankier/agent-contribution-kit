@@ -27,7 +27,11 @@ import type { GitTreeEntry } from '../../src/github/types.js';
 
 async function example(name: 'starter' | 'hand') {
   const directory = `examples/${name}`, project = parseRecord('project', await readFile(`${directory}/project.json`));
-  const taskPath = name === 'hand' ? project.tasks.find(path => path.includes('/original-seed-v1/'))! : project.tasks[0]!, task = parseRecord('task', await readFile(`${directory}/${taskPath}`));
+  // These legacy access and transport checks use the pre-participation task revisions.
+  const revision = name === 'hand' ? 'original-seed-v1' : 'desktop-v2';
+  const taskPath = project.tasks.find(path => path.endsWith(`/${revision}/task.json`));
+  assert(taskPath, `Missing ${revision} task in ${directory}`);
+  const task = parseRecord('task', await readFile(`${directory}/${taskPath}`));
   const seed = await readFile(`${directory}/${taskPath.replace('task.json', 'seed.txt')}`, 'utf8');
   return { directory, project, taskPath, task, seed };
 }
@@ -46,7 +50,7 @@ test('desktop starter keeps the original seed and evidence rules while declaring
   compared.revision = original.revision; compared.condition.id = original.condition.id; compared.prerequisites.platforms = original.prerequisites.platforms; compared.extensions = original.extensions!;
   assert.equal(canonicalJson(compared), canonicalJson(original), 'Platform/revision metadata cannot alter instructions, access, limits or evidence rules.');
   const project = parseRecord('project', await readFile('examples/starter/project.json'));
-  assert.deepEqual(project.tasks, ['tasks/impossible-sculpture/desktop-v2/task.json', 'tasks/impossible-sculpture/v1/task.json']);
+  assert.deepEqual(project.tasks, ['tasks/impossible-sculpture/desktop-v3/task.json', 'tasks/impossible-sculpture/desktop-v2/task.json', 'tasks/impossible-sculpture/v1/task.json']);
 });
 
 test('hand exact seed and starter configure with no APK, OpenPop preparation or headset dependency', async () => {

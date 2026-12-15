@@ -159,9 +159,9 @@ test('documented readiness blocks a missing prerequisite before creating a run o
   const doctor = f.cli<DoctorReport>(['doctor', ...f.argumentsForTask]);
   assert.equal(doctor.status, 3);
   const failed = doctor.body.data.checks.find(check => check.id === 'command-missing-writer');
-  assert.equal(failed?.status, 'fail'); assert.match(failed?.next_action ?? '', /Install.*tool/i);
+  assert.equal(failed?.status, 'fail'); assert.match(failed?.next_action ?? '', /Use a tool matching the published requirement/i);
   const start = f.cli<{ checks: DoctorReport['checks'] }>(['start', ...f.argumentsForTask, '--prepare-only']);
-  assert.equal(start.status, 3); assert.equal(start.body.code, 'READINESS_FAILED'); assert.match(start.body.next_action ?? '', /Install.*tool/i);
+  assert.equal(start.status, 3); assert.equal(start.body.code, 'READINESS_FAILED'); assert.match(start.body.next_action ?? '', /Use a tool matching the published requirement/i);
   await assert.rejects(access(f.runRoot), { code: 'ENOENT' }); await f.assertNoInference();
 });
 
