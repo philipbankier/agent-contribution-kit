@@ -86,11 +86,11 @@ async function chooseReceipt(client: GitHubClient, repository: Repository, optio
   const current = inspected.filter(run => !superseded.has(run.receipt.id)); if (current.length !== 1) reject('ACCEPTANCE_NOT_FOUND', 'The run has no unique published and verified acceptance receipt.'); return current[0]!;
 }
 export async function inspectRun(client: GitHubClient, options: InspectOptions): Promise<InspectedRun> {
-  assertRunId(options.runId); const repository = await client.repository(safeRepository(options.repository), true); if (repository.private) reject('PUBLIC_PROJECT_REQUIRED', 'Accepted records must be publicly readable.');
+  assertRunId(options.runId); const repository = await client.publicRepository(safeRepository(options.repository)); if (repository.private) reject('PUBLIC_PROJECT_REQUIRED', 'Accepted records must be publicly readable.');
   return chooseReceipt(client, repository, options, await listReceiptReleases(client, repository, false, options.runId));
 }
 export async function listAcceptedRuns(client: GitHubClient, options: { repository: string }): Promise<InspectedRun[]> {
-  const repository = await client.repository(safeRepository(options.repository), true); if (repository.private) reject('PUBLIC_PROJECT_REQUIRED', 'Accepted records must be publicly readable.');
+  const repository = await client.publicRepository(safeRepository(options.repository)); if (repository.private) reject('PUBLIC_PROJECT_REQUIRED', 'Accepted records must be publicly readable.');
   const all = await listReceiptReleases(client, repository), ids = [...new Set(all.map(release => receiptMarker(release)!.run_id))].sort(), result: InspectedRun[] = [];
   for (const runId of ids) { assertRunId(runId); result.push(await chooseReceipt(client, repository, { repository: repository.full_name, runId }, all)); }
   return result;

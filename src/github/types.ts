@@ -2,7 +2,15 @@ import type { Readable } from 'node:stream';
 import type { JsonValue, ProjectV1, Submission, ValidationReport, ArtifactV1, GithubLocator } from '../contracts/index.js';
 import type { FileDigest, LocalPart } from '../artifacts/index.js';
 export type Method='GET'|'POST'|'PUT'|'PATCH'|'DELETE';
-export interface ApiOptions {anonymous?:boolean;maxBytes?:number;signal?:AbortSignal}
+export interface ApiOptions {
+ /** Suppress credentials for this request, including every redirect. */
+ anonymous?:boolean;
+ /** Public metadata may use the existing account; only bounded public-resource lookups are cached. */
+ publicMetadata?:boolean;
+ /** Require a validated public browser asset URL and credential-free bytes. */
+ publicAsset?:boolean;
+ maxBytes?:number;signal?:AbortSignal
+}
 export interface GitHubApi {
  json(method:Method,path:string,body?:JsonValue,options?:ApiOptions):Promise<unknown>;
  upload(path:string,file:FileDigest,mediaType:string,options?:ApiOptions):Promise<unknown>;

@@ -76,6 +76,9 @@ function responseError(response: WireResponse): GitHubError {
 }
 export class GitHubRestApi implements GitHubApi {
  private readonly publicReads = new PublicReads();
+ private readonly authenticatedPublicReads = new PublicReads();
+ private metadataGeneration = 0;
+ private invalidatePublicReads():void { this.metadataGeneration++; this.publicReads.clear(); this.authenticatedPublicReads.clear(); }
  private readonly driver:HttpDriver;private readonly timeout:number;private readonly transferTimeout:number;private readonly attempts:number;private readonly pause:(ms:number)=>Promise<void>;
  constructor(private readonly options:RestOptions={}){this.driver=options.driver??nodeHttpsDriver;this.timeout=options.timeoutMs??30_000;this.transferTimeout=options.transferTimeoutMs??600_000;this.attempts=options.maxAttempts??3;this.pause=options.pause??(ms=>new Promise(resolve=>setTimeout(resolve,ms)));
   if(!Number.isSafeInteger(this.timeout)||this.timeout<1||this.timeout>120_000||!Number.isSafeInteger(this.transferTimeout)||this.transferTimeout<1||this.transferTimeout>1_800_000||!Number.isSafeInteger(this.attempts)||this.attempts<1||this.attempts>5)reject('INVALID_NETWORK_LIMIT','Network bounds are invalid.',2);
@@ -96,14 +99,19 @@ export class GitHubRestApi implements GitHubApi {
  }
  async json(method:Method,path:string,body?:JsonValue,options:ApiOptions={}):Promise<unknown>{
   const limit = options.maxBytes ?? 16 * 1024 * 1024;
-  const publicGet = method === 'GET' && body === undefined && (options.anonymous === true || !this.options.token);
+  if (options.publicAsset || options.publicMetadata && (options.anonymous === true || method !== 'GET' || body !== undefined))
+   reject('INVALID_PUBLIC_READ', 'Public metadata and anonymous byte downloads require separate requests.', 2);
+  const url=this.url(path);
   options.signal?.throwIfAborted();
-  if (method !== 'GET') this.publicReads.clear();
+  if (method !== 'GET') this.invalidatePublicReads();
+  const generation = this.metadataGeneration;
+  const headers=await this.headers(options.anonymous??false,'application/vnd.github+json');
+  const publicGet = method === 'GET' && body === undefined && (options.publicMetadata === true || !headers.authorization);
+  const reads = headers.authorization ? this.authenticatedPublicReads : this.publicReads;
   if (publicGet) {
-   const cached = this.publicReads.get(path, limit);
+   const cached = reads.get(path, limit);
    if (cached !== undefined) return cached;
   }
-  const url=this.url(path);const headers=await this.headers(options.anonymous??false,'application/vnd.github+json');
   // The 2026 PR representations omit merge_commit_sha. Pin just the reads that
   // rely on GitHub's merged commit identity; parent checks remain independent.
   if(method==='GET' && /^\/repos\/[^/]+\/[^/]+\/(?:pulls\/[0-9]+|commits\/(?:[0-9a-f]{40}|[0-9a-f]{64})\/pulls)$/.test(url.pathname))
@@ -111,11 +119,12 @@ export class GitHubRestApi implements GitHubApi {
   const bytes=body===undefined?undefined:Buffer.from(canonicalJson(body));if(bytes){headers['content-type']='application/json';headers['content-length']=String(bytes.length);}
   for(let attempt=0;attempt<this.attempts;attempt++){
    let response:WireResponse;
-   try{response=await this.perform(method,url,headers,options,bytes);}catch(error){if(method==='GET'&&attempt+1<this.attempts&&!options.signal?.aborted){await this.pause(250*2**attempt);continue;}throw error;}
+   try{response=await this.perform(method,url,headers,options,bytes);}catch(error){if(method==='GET'&&attempt+1<this.attempts&&!options.signal?.aborted){await this.pause(250*2**attempt);continue;}if(method!=='GET')this.invalidatePublicReads();throw error;}
+   if(method!=='GET')this.invalidatePublicReads();
    if(response.status>=200&&response.status<300){
     const content = await collect(response, limit);
     const value = content.length ? parseJsonStrict(content, { maxBytes: limit }) : null;
-    if (publicGet) this.publicReads.remember(path, value, content.length);
+    if (publicGet && generation === this.metadataGeneration) reads.remember(path, value, content.length);
     return value;
    }
    const failure = responseError(response); response.cancel();
@@ -128,7 +137,7 @@ export class GitHubRestApi implements GitHubApi {
   reject('GITHUB_UNAVAILABLE','GitHub exhausted bounded retry attempts.',5);
  }
  async upload(path:string,file:FileDigest,mediaType:string,options:ApiOptions={}):Promise<unknown>{
-  this.publicReads.clear();
+  this.invalidatePublicReads();
   await hashFile(file.path,{expectedSha256:file.sha256,expectedSizeBytes:file.size_bytes,maxBytes:256*1024*1024});
   if(!/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(mediaType))reject('INVALID_MEDIA_TYPE','The upload media type is invalid.',2);
   const headers=await this.headers(false,'application/vnd.github+json');headers['content-type']=mediaType;headers['content-length']=String(file.size_bytes);
@@ -140,11 +149,17 @@ export class GitHubRestApi implements GitHubApi {
    const result=parseJsonStrict(await collect(response,1024*1024),{maxBytes:1024*1024});
    const after=await handle.stat();if(before.size!==after.size||before.mtimeMs!==after.mtimeMs||before.ctimeMs!==after.ctimeMs)reject('UPLOAD_SOURCE_CHANGED','The upload source changed while streaming.');
    await hashFile(file.path,{expectedSha256:file.sha256,expectedSizeBytes:file.size_bytes,maxBytes:256*1024*1024});return result;
-  }finally{await handle.close();}
+  }finally{this.invalidatePublicReads();await handle.close();}
  }
  async download(path:string,destination:string,expected:{size_bytes:number;sha256:string},options:ApiOptions={}):Promise<FileDigest>{
+  if (options.publicMetadata || options.publicAsset && options.anonymous !== true)
+   reject('INVALID_PUBLIC_READ', 'A public asset download must explicitly omit all credentials.', 2);
   let url=this.url(path);
-  if (options.anonymous === true || !this.options.token) url = this.publicReads.assetURL(path) ?? url;
+  if (options.publicAsset) {
+   const publicUrl = this.authenticatedPublicReads.assetURL(path) ?? this.publicReads.assetURL(path);
+   if (!publicUrl) reject('PUBLIC_ASSET_URL_UNVERIFIED', 'GitHub has not supplied a valid public URL for this exact published asset.', 5);
+   url = publicUrl;
+  } else if (options.anonymous === true || !this.options.token) url = this.publicReads.assetURL(path) ?? url;
   const headers=await this.headers(options.anonymous??false,'application/octet-stream');const bounded={...options,signal:this.signal(options,true)};
   for(let redirects=0;redirects<=5;redirects++){
    const forwarded={...headers};if(url.hostname!=='api.github.com')delete forwarded.authorization;
@@ -166,6 +181,14 @@ export class GitHubRestApi implements GitHubApi {
 export function githubCliSessionToken(): () => Promise<string> {
  let token: Promise<string> | undefined;
  return () => token ??= githubCliToken();
+}
+/** Public readers reuse an existing login when available; missing gh/sign-in never requires setup. */
+export function optionalGithubCliSessionToken(resolveToken: () => Promise<string> = githubCliToken): () => Promise<string | undefined> {
+ let token: Promise<string | undefined> | undefined;
+ return () => token ??= resolveToken().catch(error => {
+  if (error instanceof ContributeError && error.code === 'GITHUB_AUTH') return undefined;
+  throw error;
+ });
 }
 export function githubCliToken():Promise<string>{
  return new Promise((resolve,rejectPromise)=>{

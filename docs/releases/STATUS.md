@@ -1,5 +1,7 @@
 # Release readiness
 
+December 16, 2026: [dev.10](DEV10.md) retains the dev.9 easy contribution flow and separates signed-in metadata reads from anonymous public asset verification. Live post-publication evidence is recorded on the prerelease page; entitled Claude checks remain pending.
+
 December 16, 2026: dev.9 introduces reviewed evidence as the default for newly generated tasks. See [the dev.9 change and verification record](DEV9.md). Historical tasks without `extensions.evidence_policy` remain strict. The older V1 certification gates below remain historical open requirements; the dev.9 prerelease does not claim those broader gates are complete.
 
 **Not certified for public V1 launch.** The current release workflow prepares a review artifact or an explicitly uncertified draft prerelease. It cannot publish a certified release automatically.

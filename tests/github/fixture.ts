@@ -16,6 +16,7 @@ export const identity={repository:policy.repository,run_id:22,run_attempt:1,trus
 const repo=(id:number,owner:string,fork:boolean):Repository=>({id,full_name:`${owner}/example`,name:'example',owner:{login:owner,id:id+100},default_branch:'main',private:false,fork,parent_id:fork?10:null,allow_merge_commit:true});
 export class FixtureClient extends GitHubClient {
  canonical=repo(10,'creator',false);fork=repo(20,'donor',true);userLogin='donor';base=B;
+ additionalRepositories=new Map<string,Repository>();anonymousMetadataDenied=false;
  pr:PullRequest={number:1,state:'open',merged:false,merge_commit_sha:null,user:{login:'donor',id:120},head:{sha:H,ref:`contributions/${RUN_ID}`,repo:this.fork},base:{sha:B,ref:'main',repo:this.canonical},changed_files:1};
  files:ChangedFile[]=[{filename:`submissions/${RUN_ID}/submission.json`,status:'added',previous_filename:null,sha:H}];
  fileBytes=new Map<string,Buffer>([['project.json',Buffer.from(canonicalJson(project()))],[`submissions/${RUN_ID}/submission.json`,Buffer.from(canonicalJson(submission()))]]);
@@ -37,7 +38,7 @@ export class FixtureClient extends GitHubClient {
   this.commits.set(B,{sha:B,tree_sha:'d'.repeat(40),parents:[]});this.commits.set(H,{sha:H,tree_sha:'e'.repeat(40),parents:[B]});
  }
  override async user(){return{id:this.userLogin==='donor'?120:110,login:this.userLogin};}
- override async repository(value:string|number){if(value===this.canonical.id||value===this.canonical.full_name)return clone(this.canonical);if(value===this.fork.id||value===this.fork.full_name)return clone(this.fork);throw new GitHubError(404);}
+ override async repository(value:string|number,anonymous=false){if(anonymous&&this.anonymousMetadataDenied)throw new GitHubError(403,'GITHUB_RATE_LIMIT');if(value===this.canonical.id||value===this.canonical.full_name)return clone(this.canonical);if(value===this.fork.id||value===this.fork.full_name)return clone(this.fork);const extra=[...this.additionalRepositories.values()].find(repository=>repository.id===value||repository.full_name===value);if(extra)return clone(extra);throw new GitHubError(404);}
  override async permission(_repo:string,actor:string){return this.permissions.get(actor)??'none';}
  override async branchHead(){this.mutateFresh?.();return this.base;}
  override async pull(){const p=clone(this.pr);if(this.branch&&this.pullExists)p.head.sha=this.branch;return p;}
@@ -57,8 +58,8 @@ export class FixtureClient extends GitHubClient {
  override async gitCommit(_repo:string,commit:string){const c=this.commits.get(commit);if(!c)throw new GitHubError(404);return clone(c);}
  override async releaseByTag(_repo:string,tag:string){return clone([...this.releases.values()].find(r=>r.tag_name===tag)??null);}
  override async createRelease(_repo:string,tag:string,body:string){const id=this.nextId++;const r:Release={id,tag_name:tag,body,draft:true,immutable:false,published_at:null,assets:[]};this.releases.set(id,r);if(this.loseCreateResponse){this.loseCreateResponse=false;throw new GitHubError(503);}return clone(r);}
- override async release(_repo:string,id:number,anonymous=false){if(anonymous&&this.anonymousDenied)throw new GitHubError(404);const r=this.releases.get(id);if(!r)throw new GitHubError(404);return clone(r);}
- override async listAssets(_repo:string,id:number,anonymous=false){if(anonymous&&this.anonymousDenied)throw new GitHubError(404);return clone([...this.assets.values()].filter(a=>a.release===id).map(a=>a.metadata));}
+ override async release(_repo:string,id:number,anonymous=false){if(anonymous&&this.anonymousMetadataDenied)throw new GitHubError(403,'GITHUB_RATE_LIMIT');if(anonymous&&this.anonymousDenied)throw new GitHubError(404);const r=this.releases.get(id);if(!r)throw new GitHubError(404);return clone(r);}
+ override async listAssets(_repo:string,id:number,anonymous=false){if(anonymous&&this.anonymousMetadataDenied)throw new GitHubError(403,'GITHUB_RATE_LIMIT');if(anonymous&&this.anonymousDenied)throw new GitHubError(404);return clone([...this.assets.values()].filter(a=>a.release===id).map(a=>a.metadata));}
  override async uploadAsset(_repo:string,release:number,name:string,file:FileDigest,media='application/octet-stream'){
   const bytes=await readFile(file.path),id=this.nextId++;const metadata={id,name,size:bytes.length,state:'uploaded',digest:`sha256:${hash(bytes)}`,content_type:media};this.assets.set(id,{metadata,bytes,release});this.uploads++;
   if(this.loseUploadResponse){this.loseUploadResponse=false;throw new GitHubError(503);}return clone(metadata);

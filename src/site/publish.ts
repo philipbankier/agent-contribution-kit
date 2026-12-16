@@ -69,7 +69,7 @@ async function downloads(client: GitHubClient, run: Awaited<ReturnType<typeof in
             try {
                 let repo = repositories.get(part.canonical.repository_id);
                 if (!repo) {
-                    repo = await client.repository(part.canonical.repository_id, true);
+                    repo = await client.publicRepository(part.canonical.repository_id);
                     repositories.set(repo.id, repo);
                 }
                 if (repo.private || repo.id !== run.repository.id)
@@ -77,10 +77,10 @@ async function downloads(client: GitHubClient, run: Awaited<ReturnType<typeof in
                 const key = `${repo.id}/${part.canonical.release_id}`;
                 let release = releases.get(key);
                 if (!release) {
-                    const value = await client.release(repo.full_name, part.canonical.release_id, true);
+                    const value = await client.publicRelease(repo.full_name, part.canonical.release_id);
                     if (value.draft || value.published_at === null)
                         fail('CANONICAL_RELEASE', 'Canonical artifact is not published.');
-                    release = { tag: value.tag_name, assets: await client.listAssets(repo.full_name, value.id, true) };
+                    release = { tag: value.tag_name, assets: await client.publicAssets(repo.full_name, value.id) };
                     releases.set(key, release);
                 }
                 const matches = release.assets.filter(a => a.id === part.canonical.asset_id);
@@ -104,7 +104,7 @@ async function referenceDownloads(client: GitHubClient, reference: ReferenceEntr
         for (const part of artifact.parts) {
             let url: string | null = null;
             try {
-                const repo = await client.repository(part.repository_id, true), release = await client.release(repo.full_name, part.release_id, true), assets = await client.listAssets(repo.full_name, part.release_id, true), asset = assets.find(a => a.id === part.asset_id);
+                const repo = await client.publicRepository(part.repository_id), release = await client.publicRelease(repo.full_name, part.release_id), assets = await client.publicAssets(repo.full_name, part.release_id), asset = assets.find(a => a.id === part.asset_id);
                 if (repo.private || release.draft || !asset || asset.state !== 'uploaded' || asset.size !== part.size_bytes || asset.digest !== null && asset.digest !== `sha256:${part.sha256}`)
                     fail('REFERENCE_DOWNLOAD', 'Reference asset is unavailable.');
                 url = `https://github.com/${repo.full_name}/releases/download/${encodeURIComponent(release.tag_name)}/${encodeURIComponent(asset.name)}`;

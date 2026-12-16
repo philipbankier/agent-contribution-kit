@@ -1,4 +1,4 @@
-/** A short-lived view of successful public GETs for one operation. Never stores tokens or asset bytes. */
+/** A short-lived view of public resources for one operation. Its caller isolates credential modes. */
 const maxEntries = 256;
 const maxBytes = 32 * 1024 * 1024;
 const lifetimeMs = 5 * 60_000;
@@ -23,7 +23,11 @@ export class PublicReads {
 
   get(path: string, limit: number): unknown | undefined {
     const entry = this.entries.get(path);
-    if (entry && entry.bytes <= limit && entry.expires > Date.now()) return JSON.parse(entry.json);
+    if (entry && entry.bytes <= limit && entry.expires > Date.now()) {
+      const value: unknown = JSON.parse(entry.json);
+      this.learnAssetURLs(path, value, entry.expires);
+      return value;
+    }
     return undefined;
   }
 
@@ -43,25 +47,49 @@ export class PublicReads {
 
   remember(path: string, value: unknown, bytes: number): void {
     if (repoPath.test(path) || /^\/repositories\/\d+$/.test(path)) {
-      this.put(path, value, bytes);
       const data = record(value);
-      if (data?.private === false && Number.isSafeInteger(data.id)) this.put(`/repositories/${data.id}`, value, bytes);
+      const named = repoPath.exec(path)?.[1], numeric = /^\/repositories\/(\d+)$/.exec(path)?.[1];
+      if (data?.private !== false || !Number.isSafeInteger(data.id) || typeof data.full_name !== 'string' || !new RegExp(`^${repository}$`).test(data.full_name) ||
+        named && named.toLowerCase() !== data.full_name.toLowerCase() || numeric && String(data.id) !== numeric) return;
+      this.put(path, value, bytes);
+      this.put(`/repositories/${data.id}`, value, bytes);
+      this.put(`/repos/${data.full_name}`, value, bytes);
       return;
     }
-    if (releasePath.test(path) || gitObjects.test(path)) this.put(path, value, bytes);
+    const releaseMatch = releasePath.exec(path);
+    if (releaseMatch) {
+      const data = record(value), repo = record(this.get(`/repos/${releaseMatch[1]}`, maxBytes));
+      if (repo?.private !== false || data?.id !== Number(releaseMatch[2]) || data.draft !== false || !data.published_at || typeof data.tag_name !== 'string') return;
+      this.put(path, value, bytes);
+    }
+    if (gitObjects.test(path)) this.put(path, value, bytes);
     const inventory = assetInventory.exec(path);
     if (!inventory || !Array.isArray(value)) return;
-    this.put(path, value, bytes);
     const [, repo, releaseId] = inventory;
+    const repoInfo = record(this.get(`/repos/${repo}`, maxBytes));
     const release = record(this.get(`/repos/${repo}/releases/${releaseId}`, maxBytes));
-    if (release?.draft !== false || !release.published_at || typeof release.tag_name !== 'string') return;
+    if (repoInfo?.private !== false || release?.draft !== false || !release.published_at || typeof release.tag_name !== 'string') return;
+    this.put(path, value, bytes);
+    this.learnAssetURLs(path, value, this.entries.get(path)?.expires ?? Date.now());
+  }
+
+  private learnAssetURLs(path: string, value: unknown, inventoryExpires: number): void {
+    const inventory = assetInventory.exec(path);
+    if (!inventory || !Array.isArray(value)) return;
+    const [, repo, releaseId] = inventory;
+    const repoPath = `/repos/${repo}`, releasePath = `/repos/${repo}/releases/${releaseId}`;
+    const repoInfo = record(this.get(repoPath, maxBytes)), release = record(this.get(releasePath, maxBytes));
+    if (repoInfo?.private !== false || release?.draft !== false || !release.published_at || typeof release.tag_name !== 'string') return;
+    const expires = Math.min(inventoryExpires, this.entries.get(repoPath)!.expires, this.entries.get(releasePath)!.expires);
     for (const item of value) {
       const asset = record(item);
       if (asset?.state !== 'uploaded' || !Number.isSafeInteger(asset.id) || typeof asset.name !== 'string') continue;
       const expected = `https://github.com/${repo}/releases/download/${encodeURIComponent(release.tag_name)}/${encodeURIComponent(asset.name)}`;
       if (asset.browser_download_url !== expected) continue;
       if (this.assetUrls.size >= 2000) this.assetUrls.delete(this.assetUrls.keys().next().value!);
-      this.assetUrls.set(`/repos/${repo}/releases/assets/${asset.id}`, { url: new URL(expected), expires: Date.now() + lifetimeMs });
+      const url = new URL(expected);
+      if (url.href !== expected) continue;
+      this.assetUrls.set(`/repos/${repo}/releases/assets/${asset.id}`, { url, expires });
     }
   }
 

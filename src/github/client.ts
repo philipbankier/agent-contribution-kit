@@ -17,7 +17,13 @@ function branchName(branch:string):string{if(!branch||branch.length>255||branch.
 export class GitHubClient {
  constructor(public readonly api:GitHubApi){}
  async user():Promise<User>{return parseUser(await this.api.json('GET','/user'));}
- async repository(repo:string|number,anonymous=false):Promise<Repository>{const path=typeof repo==='number'?`/repositories/${num(repo)}`:route(repo);return parseRepository(await this.api.json('GET',path,undefined,{anonymous}));}
+ async repository(repo:string|number,anonymous=false,metadata:Pick<ApiOptions,'publicMetadata'>={}):Promise<Repository>{const path=typeof repo==='number'?`/repositories/${num(repo)}`:route(repo);return parseRepository(await this.api.json('GET',path,undefined,{anonymous,...metadata}));}
+ /** Existing auth may resolve metadata; public visibility is still mandatory and bytes prove anonymous readability. */
+ async publicRepository(repo:string|number):Promise<Repository>{
+  const value=await this.repository(repo,false,{publicMetadata:true});
+  if(value.private||typeof repo==='number'&&value.id!==repo||typeof repo==='string'&&value.full_name.toLowerCase()!==repo.toLowerCase())reject('ASSET_REPOSITORY','Artifact repository identity is not a public repository.');
+  return value;
+ }
  async permission(repo:string,user:string):Promise<'write'|'read'|'none'>{const data=object(await this.api.json('GET',`${route(repo)}/collaborators/${encodeURIComponent(login(user))}/permission`));const p=str(data.permission,32);return p==='admin'||p==='write'||p==='maintain'?'write':p==='read'||p==='triage'?'read':'none';}
  async pull(repo:string,number:number):Promise<PullRequest>{return parsePullRequest(await this.api.json('GET',`${route(repo)}/pulls/${num(number)}`));}
  async branchHead(repo:string,branch:string):Promise<string>{const o=object(await this.api.json('GET',`${route(repo)}/branches/${encodeURIComponent(branchName(branch))}`));return sha(object(o.commit).sha);}
@@ -55,9 +61,20 @@ export class GitHubClient {
  async compareFiles(repo:string,base:string,head:string,max=300):Promise<ChangedFile[]>{const o=object(await this.api.json('GET',`${route(repo)}/compare/${sha(base)}...${sha(head)}`));const values=array(o.files,max);if(values.length>=300)reject('CHANGED_FILES_INCOMPLETE','The branch comparison may be truncated.',7);return values.map(v=>{const f=object(v);const filename=str(f.filename,4096);assertSafeRelativePath(filename);return{filename,status:str(f.status,32),previous_filename:f.previous_filename===undefined?null:str(f.previous_filename,4096),sha:sha(f.sha)}});}
  async workflow(repo:string,pathOrId:string|number):Promise<Workflow>{const requested=typeof pathOrId==='number'?String(num(pathOrId)):pathOrId; if(typeof pathOrId==='string')assertSafeRelativePath(pathOrId);const identifier=requested.startsWith('.github/workflows/')?requested.slice('.github/workflows/'.length):requested;if(identifier.includes('/'))reject('WORKFLOW_IDENTITY','Workflow lookup requires a workflow filename or numeric ID.');const o=object(await this.api.json('GET',`${route(repo)}/actions/workflows/${encodeURIComponent(identifier)}`));return{id:num(o.id),path:str(o.path,4096),state:str(o.state,64)};}
  async workflowRun(repo:string,id:number):Promise<WorkflowRun>{return parseWorkflowRun(await this.api.json('GET',`${route(repo)}/actions/runs/${num(id)}`));}
- async release(repo:string,id:number,anonymous=false):Promise<Release>{return parseRelease(await this.api.json('GET',`${route(repo)}/releases/${num(id)}`,undefined,{anonymous}));}
+ async release(repo:string,id:number,anonymous=false,metadata:Pick<ApiOptions,'publicMetadata'>={}):Promise<Release>{return parseRelease(await this.api.json('GET',`${route(repo)}/releases/${num(id)}`,undefined,{anonymous,...metadata}));}
+ async publicRelease(repo:string,id:number):Promise<Release>{
+  const repository=await this.publicRepository(repo);
+  const value=await this.release(repository.full_name,id,false,{publicMetadata:true});
+  if(value.id!==id||value.draft||value.published_at===null)reject('ASSET_RELEASE','Artifact release is not a published release.');
+  return value;
+ }
  async releaseByTag(repo:string,tag:string):Promise<Release|null>{try{return parseRelease(await this.api.json('GET',`${route(repo)}/releases/tags/${encodeURIComponent(str(tag,255))}`));}catch(e){if(e instanceof GitHubError&&e.status===404)return null;throw e;}}
- async listAssets(repo:string,releaseId:number,anonymous=false):Promise<ReleaseAsset[]>{const result:ReleaseAsset[]=[];for(let page=1;page<=11;page++){const batch=array(await this.api.json('GET',`${route(repo)}/releases/${num(releaseId)}/assets?per_page=100&page=${page}`,undefined,{anonymous}),100).map(parseAsset);result.push(...batch);if(result.length>1000)reject('ASSET_LIMIT','The release contains too many assets.');if(batch.length<100)return result;}reject('ASSET_LIMIT','The release asset inventory is incomplete.');}
+ async listAssets(repo:string,releaseId:number,anonymous=false,metadata:Pick<ApiOptions,'publicMetadata'>={}):Promise<ReleaseAsset[]>{const result:ReleaseAsset[]=[];for(let page=1;page<=11;page++){const batch=array(await this.api.json('GET',`${route(repo)}/releases/${num(releaseId)}/assets?per_page=100&page=${page}`,undefined,{anonymous,...metadata}),100).map(parseAsset);result.push(...batch);if(result.length>1000)reject('ASSET_LIMIT','The release contains too many assets.');if(batch.length<100)return result;}reject('ASSET_LIMIT','The release asset inventory is incomplete.');}
+ async publicAssets(repo:string,releaseId:number):Promise<ReleaseAsset[]>{
+  const repository=await this.publicRepository(repo);
+  await this.publicRelease(repository.full_name,releaseId);
+  return this.listAssets(repository.full_name,releaseId,false,{publicMetadata:true});
+ }
  async createRelease(repo:string,tag:string,body:string):Promise<Release>{return parseRelease(await this.api.json('POST',`${route(repo)}/releases`,{tag_name:str(tag,255),name:str(tag,255),body:str(body,65536),draft:true,prerelease:false}));}
  async publishRelease(repo:string,id:number,expectedTag?:string):Promise<Release>{
   if(expectedTag===undefined){
@@ -75,6 +92,13 @@ export class GitHubClient {
  async deleteAsset(repo:string,assetId:number):Promise<void>{await this.api.json('DELETE',`${route(repo)}/releases/assets/${num(assetId)}`);}
  async asset(repo:string,assetId:number,anonymous=false):Promise<ReleaseAsset>{return parseAsset(await this.api.json('GET',`${route(repo)}/releases/assets/${num(assetId)}`,undefined,{anonymous}));}
  async downloadAsset(repo:string,assetId:number,destination:string,expected:{size_bytes:number;sha256:string},options:ApiOptions={}):Promise<FileDigest>{return this.api.download(`${route(repo)}/releases/assets/${num(assetId)}`,destination,expected,options);}
+ async downloadPublicAsset(repo:string,releaseId:number,assetId:number,destination:string,expected:{size_bytes:number;sha256:string},options:Pick<ApiOptions,'signal'>={}):Promise<FileDigest>{
+  const repository=await this.publicRepository(repo),matches=(await this.publicAssets(repository.full_name,releaseId)).filter(asset=>asset.id===assetId);
+  if(matches.length!==1)reject('ASSET_MEMBERSHIP','The asset does not belong uniquely to the declared release.');
+  const asset=matches[0]!;
+  if(asset.state!=='uploaded'||asset.size!==expected.size_bytes||asset.digest!==null&&asset.digest!==`sha256:${expected.sha256}`)reject('ASSET_INTEGRITY','The declared artifact part differs from GitHub asset metadata.');
+  return this.downloadAsset(repository.full_name,assetId,destination,expected,{...options,anonymous:true,publicAsset:true});
+ }
  async listPulls(repo:string,owner:string,branch:string,base:string,limit:2|100=100):Promise<PullRequest[]>{
   // Include closed PRs so a notification cannot be rebound to a reused branch.
   const query=new URLSearchParams({state:'all',head:`${login(owner)}:${branchName(branch)}`,base:branchName(base),per_page:String(limit)});

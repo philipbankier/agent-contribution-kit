@@ -28,17 +28,28 @@ export async function listReceiptReleases(client: GitHubClient, repository: Repo
         const listed = receiptMarker({ body: value.body });
         if (!listed || listed.run_id !== runId) continue;
       }
-      const release = await client.release(repository.full_name, value.id, !includeDrafts); if (receiptMarker(release)) found.push(release);
+      const release = includeDrafts ? await client.release(repository.full_name, value.id) : await client.publicRelease(repository.full_name, value.id); if (receiptMarker(release)) found.push(release);
     }
     if (rows.length < 100) return found;
   }
   reject('RELEASE_INDEX_LIMIT', 'The creator release inventory exceeds the supported bounded lookup.', 8);
 }
-export async function readReleaseRecord(client: GitHubClient, repository: Repository, release: Release, name: string, digest: string, size: number, anonymous = true): Promise<{ bytes: Buffer; asset_id: number }> {
-  if (anonymous && (release.draft || !release.published_at)) reject('RELEASE_UNPUBLISHED', 'The creator record is not publicly published.');
-  const assets = (await client.listAssets(repository.full_name, release.id, anonymous)).filter(asset => asset.name === name);
+/** Public records use existing auth for metadata and no credentials for bytes. Explicit legacy booleans keep their request semantics. */
+export async function readReleaseRecord(client: GitHubClient, repository: Repository, release: Release, name: string, digest: string, size: number, access: 'public' | boolean = 'public'): Promise<{ bytes: Buffer; asset_id: number }> {
+  const anonymous = access !== false;
+  if (anonymous && (repository.private || release.draft || !release.published_at)) reject('RELEASE_UNPUBLISHED', 'The creator record is not publicly published.');
+  if (access === 'public') {
+    const current = await client.publicRelease(repository.full_name, release.id);
+    if (current.tag_name !== release.tag_name || current.body !== release.body) reject('RELEASE_CHANGED', 'The published creator record changed during lookup.');
+  }
+  const assets = (access === 'public' ? await client.publicAssets(repository.full_name, release.id) : await client.listAssets(repository.full_name, release.id, anonymous)).filter(asset => asset.name === name);
   if (assets.length !== 1 || assets[0]!.size !== size || assets[0]!.state !== 'uploaded' || assets[0]!.digest !== null && assets[0]!.digest !== `sha256:${digest}`) reject('RECORD_ASSET_INVALID', 'The creator record asset is missing, ambiguous or changed.');
   const directory = await mkdtemp(join(tmpdir(), 'contribute-record-'));
-  try { const path = join(directory, name); await client.downloadAsset(repository.full_name, assets[0]!.id, path, { size_bytes: size, sha256: digest }, { anonymous }); return { bytes: await readBounded(path, size), asset_id: assets[0]!.id }; }
+  try {
+    const path = join(directory, name), expected = { size_bytes: size, sha256: digest };
+    if (access === 'public') await client.downloadPublicAsset(repository.full_name, release.id, assets[0]!.id, path, expected);
+    else await client.downloadAsset(repository.full_name, assets[0]!.id, path, expected, { anonymous });
+    return { bytes: await readBounded(path, size), asset_id: assets[0]!.id };
+  }
   finally { await rm(directory, { recursive: true, force: true }); }
 }

@@ -23,7 +23,7 @@ Use `--strict <json-file>` only for selected restrictions. Combine the following
 | `cli_only: true` | Exclude Claude app collection. |
 | `listed_platforms: true` | Enforce the source platform list instead of accepting all platforms that pass readiness. |
 | `client_versions` | Object with exact semver pins keyed by codex or claude-code. App version comes from the transcript. |
-| `models` | Nonempty list of exact allowed identifiers. Include native resolved IDs. Admission requires an observed match. |
+| `models` | Nonempty list of exact allowed identifiers. Include native resolved IDs. Requested and available observed identifiers must match. Add `complete_evidence: true` to require observed proof. |
 | `explicit_access: true` | CLI with Claude acceptEdits or Codex workspace-write. |
 | `network_off: true` | Remove network from allowed tools and set Codex workspace-write network off. |
 | `require_commands: true`, `require_human_steps: true` | Enforce the corresponding source prerequisites. |
