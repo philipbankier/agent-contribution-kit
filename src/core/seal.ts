@@ -1,7 +1,7 @@
 import { chmod, mkdir, open } from 'node:fs/promises';
 import { basename, join, relative, resolve } from 'node:path';
 import { assertRecord, assertSafeRelativePath, assertUniquePaths, canonicalJson, DEFAULT_LIMITS, parseJsonStrict, parseRecord, recordDigest } from '../contracts/index.js';
-import type { NormalizedEvidenceV1 } from '../contracts/types.js';
+import type { NormalizedEvidence } from '../contracts/types.js';
 import { ContributeError } from '../shared/errors.js';
 import { readBounded, resolveWithin, withFileLock, writeAtomic } from '../shared/io.js';
 import type { EvidenceInventory } from './client.js';
@@ -14,11 +14,12 @@ import { assertEvidenceSlug, validateEvidenceInventory } from './inventory.js';
 import { resolveResumedRootTerminals } from './continuation.js';
 import { verifyDesktopCapture } from '../desktop/snapshot.js';
 
-export function mergeEvidence(records: { segmentId: string; evidence: NormalizedEvidenceV1 }[]): NormalizedEvidenceV1 {
+export function mergeEvidence(records: { segmentId: string; evidence: NormalizedEvidence }[]): NormalizedEvidence {
   if (!records.length) throw new ContributeError('MISSING_EVIDENCE', 'There is no normalized evidence to merge.', 6, 'Preserve the incomplete run.');
   const first = records[0]!.evidence;
-  const merged: NormalizedEvidenceV1 = { schema_version: 1, run_id: first.run_id, root_session_id: first.root_session_id, sessions: [], sources: [], events: [], gaps: [], observations: { model: [], effort: [], seed: null, response: null, terminal: null } };
-  const sessions = new Map<string, NormalizedEvidenceV1['sessions'][number]>();
+  const version = records.some(record => record.evidence.schema_version === 2) ? { schema_version: 2 as const, root_session_id: first.root_session_id } : { schema_version: 1 as const, root_session_id: first.root_session_id! };
+  const merged: NormalizedEvidence = { ...version, run_id: first.run_id, sessions: [], sources: [], events: [], gaps: [], observations: { model: [], effort: [], seed: null, response: null, terminal: null } };
+  const sessions = new Map<string, NormalizedEvidence['sessions'][number]>();
   for (const { segmentId, evidence } of records) {
     assertEvidenceSlug(segmentId);
     assertRecord('normalized-evidence', evidence);
@@ -34,6 +35,9 @@ export function mergeEvidence(records: { segmentId: string; evidence: Normalized
     merged.gaps.push(...evidence.gaps.map(g => ({ ...g, source_id: g.source_id === null ? null : sourceId(g.source_id) })));
     merged.observations.model.push(...evidence.observations.model); merged.observations.effort.push(...evidence.observations.effort);
     merged.observations.seed ??= evidence.observations.seed; if (evidence.observations.response !== null) merged.observations.response = evidence.observations.response; merged.observations.terminal = evidence.observations.terminal;
+    if (records.length === 1 && evidence.extensions?.execution_timing) {
+      merged.extensions ??= {}; merged.extensions.execution_timing = evidence.extensions.execution_timing;
+    }
     if (records.length === 1 && evidence.extensions?.desktop) {
       merged.extensions ??= {};
       merged.extensions.desktop = evidence.extensions.desktop;
@@ -59,7 +63,7 @@ export async function sealRun(options: SealRunOptions): Promise<RunState> {
     const run = await getRun(options.runDirectory); await verifySealedDefinitions(run);
     if (run.sealed_at !== null) { await verifyRunSeal(run); return run; }
     if (!['stopped', 'interrupted'].includes(run.lifecycle) || !run.outcome) throw new ContributeError('RUN_NOT_SEALABLE', 'Declare the actual task outcome after execution before sealing.', 7, 'Inspect the run and record its outcome.');
-    const records: { segmentId: string; evidence: NormalizedEvidenceV1 }[] = [], inventories: { segmentId: string; inventory: EvidenceInventory }[] = [];
+    const records: { segmentId: string; evidence: NormalizedEvidence }[] = [], inventories: { segmentId: string; inventory: EvidenceInventory }[] = [];
     for (const segment of run.segments) {
       if (!segment.normalized_path || !segment.inventory_path) throw new ContributeError('MISSING_EVIDENCE', 'A segment has no complete collection index to seal.', 6, 'Preserve the partial run and inspect its capture gap.');
       const evidence = parseRecord('normalized-evidence', await readBounded(await resolveWithin(run.run_directory, segment.normalized_path), 16 * 1024 * 1024));
@@ -75,7 +79,7 @@ export async function sealRun(options: SealRunOptions): Promise<RunState> {
     const preliminaryLimit = proveRecorderLimit(run, merged, preliminaryRecorder);
     const unsettled = merged.sessions.filter(s => !s.terminal_observed && !(preliminaryLimit.proved && s.id === merged.root_session_id));
     for (const session of unsettled) if (!merged.gaps.some(g => g.required && g.session_id === session.id)) merged.gaps.push({ code: 'unsettled-session', description: 'A linked native session did not have a captured terminal boundary.', session_id: session.id, source_id: null, required: true });
-    if (unsettled.length && run.lifecycle !== 'interrupted') throw new ContributeError('DESCENDANTS_NOT_SETTLED', 'A linked descendant is still unconfirmed at the evidence boundary.', 6, 'Wait for native completion or record an explicit interruption.');
+    if (unsettled.length && run.lifecycle !== 'interrupted' && run.task.extensions?.evidence_policy !== 'reviewed') throw new ContributeError('DESCENDANTS_NOT_SETTLED', 'A linked descendant is still unconfirmed at the evidence boundary.', 6, 'Wait for native completion or record an explicit interruption.');
     const paths = options.artifactPaths.map(p => p.path); assertUniquePaths(paths);
     const ids = new Set<string>();
     for (const selected of options.artifactPaths) {

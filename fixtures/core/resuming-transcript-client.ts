@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { CollectRequest, EvidenceInventory } from '../../src/core/client.js';
-import type { NormalizedEvidenceV1 } from '../../src/contracts/types.js';
+import type { NormalizedEvidence } from '../../src/contracts/types.js';
 import { normalizeEvidence } from '../../src/clients/evidence.js';
 import { hashFile } from '../../src/core/files.js';
 import { FakeClient } from './fake-client.js';
@@ -28,5 +28,5 @@ export class ResumingTranscriptClient extends FakeClient {
     if (this.streamTerminal) { const stream = join(directory, 'stream.ndjson'); await writeFile(stream, [JSON.stringify({ type: 'thread.started', thread_id: root }), ...(resumed ? [JSON.stringify({ type: 'turn.completed' })] : [])].join('\n') + '\n'); sources.push({ id: 'root-stream', artifact_id: 'root-stream', path: stream, sha256: (await hashFile(stream)).sha256, format: 'codex:stream', complete: true }); }
     return { runId: request.runId, segmentId: request.segmentId, rootSessionId: root, sources, sessions: [{ id: root, parent_id: null, source_ids: sources.map(source => source.id), terminal_observed: resumed }], gaps: resumed ? [] : [{ code: 'session-not-settled', description: 'No terminal event was observed before interruption.', session_id: root, source_id: null, required: true }, ...(this.priorGap === 'none' ? [] : [{ code: this.priorGap === 'capture' ? 'process-capture-incomplete' : 'unresolved-spawn', description: 'Additional historical coverage gap.', session_id: root, source_id: null, required: true }])] };
   }
-  async normalize(inventory: EvidenceInventory): Promise<NormalizedEvidenceV1> { return normalizeEvidence('codex', inventory); }
+  async normalize(inventory: EvidenceInventory): Promise<NormalizedEvidence> { return normalizeEvidence('codex', inventory); }
 }

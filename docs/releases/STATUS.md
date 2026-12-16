@@ -1,5 +1,7 @@
 # Release readiness
 
+December 16, 2026: dev.9 introduces reviewed evidence as the default for newly generated tasks. See [the dev.9 change and verification record](DEV9.md). Historical tasks without `extensions.evidence_policy` remain strict. The older V1 certification gates below remain historical open requirements; the dev.9 prerelease does not claim those broader gates are complete.
+
 **Not certified for public V1 launch.** The current release workflow prepares a review artifact or an explicitly uncertified draft prerelease. It cannot publish a certified release automatically.
 
 The dev.3 prerelease is publicly downloadable and the protected starter project passes setup verification. The distinct-account contribution and canonical custody test remain open. [Dated pilot observations](PILOT-RESULTS.md) record actual hosted maintenance/transport controls, the partial hand attempt and the separate Cinder review candidate. They preserve each original execution identity and do not certify the corrected adapter now under development.

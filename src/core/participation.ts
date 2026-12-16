@@ -41,9 +41,10 @@ export function participationProblems(task: TaskV1, value: unknown, client: Clie
   const mode = value as NativeParticipation, errors: string[] = [];
   if (!p.setups.includes(mode.setup)) errors.push('Setup is not allowed.');
   if (surface !== mode.surface || !task.condition.allowed_surfaces.includes(mode.surface)) errors.push('Surface differs from the task or declaration.');
-  const access = client === 'codex' ? ['workspace-write'] : client === 'claude-code' ?
+  const access = client === 'codex' ? (mode.setup === 'existing' ? ['native','read-only','workspace-write','danger-full-access'] : ['read-only','workspace-write']) : client === 'claude-code' ?
     (mode.surface === 'desktop' ? ['native'] : mode.setup === 'dedicated' ? ['acceptEdits'] : ['native','auto','acceptEdits']) : [];
   if (!access.includes(mode.access) || !task.condition.allowed_access.includes(mode.access)) errors.push('Access mode is not allowed for this client and setup.');
+  if (client === 'codex' && ['native','danger-full-access'].includes(mode.access) && !mode.network) errors.push('A network-disabled task requires an enforceable sandbox; native or unrestricted access cannot declare network isolation.');
   if (mode.surface === 'desktop' && (client !== 'claude-code' || mode.setup !== 'existing')) errors.push('App collection requires an existing Claude setup.');
   if (mode.network !== task.condition.allowed_tools.includes('network')) errors.push('Network policy differs from the task.');
   if (p.models && (!preflight || model !== 'select-before-start') && !p.models.includes(model)) errors.push('Model is outside the published allowlist.');

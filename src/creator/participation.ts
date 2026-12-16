@@ -7,10 +7,10 @@ import { readBounded, resolveWithin } from '../shared/io.js';
 
 type Restrictions = {
   dedicated?: boolean; cli_only?: boolean; listed_platforms?: boolean; network_off?: boolean;
-  explicit_access?: boolean; require_commands?: boolean; require_human_steps?: boolean;
+  complete_evidence?: boolean; explicit_access?: boolean; require_commands?: boolean; require_human_steps?: boolean;
   reserve_bytes?: number; models?: string[]; client_versions?: Record<string,string>;
 };
-const switches = ['dedicated','cli_only','listed_platforms','network_off','explicit_access','require_commands','require_human_steps'];
+const switches = ['dedicated','cli_only','listed_platforms','network_off','explicit_access','require_commands','require_human_steps','complete_evidence'];
 function invalid(message: string): never {
   throw new ContributeError('TASK_CONFIGURATION', message, 2, 'Review the creator options in docs/participation.md. Publish only a new revision.');
 }
@@ -40,7 +40,9 @@ export async function configureTask(path: string, revision: string, destination:
   delete task.condition.fixed_configuration;
   const desktop = !options.cli_only && !options.dedicated && !options.explicit_access;
   task.condition.allowed_surfaces = desktop ? ['cli','desktop'] : ['cli'];
-  task.condition.allowed_access = desktop || (!options.dedicated && !options.explicit_access) ? ['native','auto','acceptEdits','workspace-write'] : ['acceptEdits','workspace-write'];
+  task.condition.allowed_access = desktop || (!options.dedicated && !options.explicit_access) ? ['native','auto','acceptEdits','workspace-write','danger-full-access'] : ['acceptEdits','workspace-write'];
+  if (!options.complete_evidence) task.condition.required_capabilities = task.condition.required_capabilities.filter(id => !['native-evidence','native-transcripts','hook-events','descendant-evidence'].includes(id));
+  if (!options.network_off && !task.condition.allowed_tools.includes('network')) task.condition.allowed_tools.push('network');
   if (options.network_off) task.condition.allowed_tools = task.condition.allowed_tools.filter(t => t !== 'network');
   const requirements = task.prerequisites;
   requirements.disk_reserve_bytes = options.reserve_bytes ?? 0;
@@ -56,7 +58,7 @@ export async function configureTask(path: string, revision: string, destination:
     ...(desktop ? { desktop_background: 'This is a recorded benchmark trial. The prompt is the complete, unmodified task.',
       desktop_reply: 'Please continue using your own judgment.' } : {})
   };
-  task.extensions = { ...task.extensions, previous_revision: previous, participation };
+  task.extensions = { ...task.extensions, evidence_policy: (strict as Record<string,unknown>).complete_evidence === true ? 'strict' : 'reviewed', previous_revision: previous, participation };
   delete task.extensions.readiness;
   for (const role of task.deliverables) if (!role.allowed_absence_reasons.includes('unavailable')) role.allowed_absence_reasons.push('unavailable');
   assertRecord('task', task);

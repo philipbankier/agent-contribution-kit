@@ -1,5 +1,5 @@
 import { canonicalJson, DEFAULT_LIMITS } from '../contracts/index.js';
-import type { NormalizedEvidenceV1 } from '../contracts/types.js';
+import type { NormalizedEvidence } from '../contracts/types.js';
 import type { EvidenceSource } from '../core/client.js';
 import type { RecorderInspection } from '../core/recorder.js';
 import { readNdjson, type NdjsonItem } from '../evidence/ndjson.js';
@@ -17,9 +17,10 @@ const witness = (source: EvidenceSource, line: NdjsonItem): NaturalWitness => {
  * a terminal record, or turn an unknown process exit into successful delivery.
  * All four sources have already been hash-checked by proveLegacyWebDelta.
  */
-export async function proveNaturalCompletion(old: NormalizedEvidenceV1, sources: EvidenceSource[], report: CodexWebCompatibility, recorder: RecorderInspection, segmentId: string): Promise<DerivedNaturalCompletion> {
+export async function proveNaturalCompletion(old: NormalizedEvidence, sources: EvidenceSource[], report: CodexWebCompatibility, recorder: RecorderInspection, segmentId: string): Promise<DerivedNaturalCompletion> {
   if (report.interpretation !== CODEX_WEB_INTERPRETATION || !report.turn_id || !report.pairs.length || report.rejected.length || old.sessions.length !== 1 || !old.sessions[0]!.terminal_observed) derivedFailure('natural completion requires the fixed current-root compatibility profile');
   const root = old.root_session_id, turn = report.turn_id;
+  if (root === null) derivedFailure('natural completion requires a real native root identity');
   const contextMatches = (value: Record<string, unknown>) =>
     ['thread_id', 'session_id'].every(key => value[key] === undefined || value[key] === root) &&
     ['turn_id', 'root_turn_id'].every(key => value[key] === undefined || value[key] === turn);

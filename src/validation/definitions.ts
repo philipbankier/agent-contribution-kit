@@ -1,11 +1,11 @@
 import { posix } from 'node:path';
 import { parseRecord, recordDigest, sha256Bytes } from '../contracts/index.js';
-import type { ProjectV1, SubmissionV1, TaskV1 } from '../contracts/types.js';
+import type { ProjectV1, Submission, TaskV1 } from '../contracts/types.js';
 import type { GitHubClient } from '../github/client.js';
 import { reject } from './shared.js';
 import { VALIDATOR_VERSION, type TrustedDefinitions } from './types.js';
 export function rulesDigest(project: ProjectV1, task: TaskV1): string { return recordDigest({ validator_version: VALIDATOR_VERSION, project, task }); }
-export async function loadDefinitions(client: GitHubClient, repository: string, base: string, submission: SubmissionV1): Promise<TrustedDefinitions> {
+export async function loadDefinitions(client: GitHubClient, repository: string, base: string, submission: Submission): Promise<TrustedDefinitions> {
   const project = parseRecord('project', await client.readFileAt(repository, base, 'project.json', 1024 * 1024));
   if (project.repository.toLowerCase() !== repository.toLowerCase() || project.id !== submission.project_id) reject('PROJECT_MISMATCH', 'The submission does not belong to the trusted creator project.');
   const standard = `tasks/${submission.task_id}/${submission.task_revision}/task.json`;

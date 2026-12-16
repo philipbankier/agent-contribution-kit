@@ -26,6 +26,11 @@ export async function buildRelease(out, build = true) {
     try { await cp('LICENSE', join(temp, 'LICENSE')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
     for (const entry of ['dist/src/cli.js','HANDOFF.md','THIRD_PARTY_NOTICES.md','docs/battle-report.template.json','docs/hand.md','schemas/v1/project.schema.json','schemas/v1/task.schema.json',
       'skills/contribute-setup/SKILL.md','skills/contribute-join/SKILL.md',
+      'schemas/v2/submission.schema.json','schemas/v2/normalized-evidence.schema.json',
+      'schemas/v2/validation-report.schema.json','schemas/v2/acceptance-receipt.schema.json',
+      'examples/starter/tasks/impossible-sculpture/desktop-v4/task.json',
+      'examples/hand/tasks/cagematch-hand/video-required-v4/task.json',
+      'examples/hand/tasks/cagematch-hand/original-seed-v4/task.json',
       'profiles/openpop/map/pban-penthouse/original-headset-v1/task.json',
       'profiles/openpop/map/original-map/original-headset-v1/task.json',
       'profiles/openpop/map/pban-penthouse/focused-no-headset-v1/task.json',

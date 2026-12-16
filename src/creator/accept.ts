@@ -1,10 +1,10 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { canonicalJson, parseRecord, recordDigest, sha256Bytes } from '../contracts/index.js';
-import type { AcceptanceReceiptV1, ValidationReportV1 } from '../contracts/types.js';
+import type { AcceptanceReceipt, ValidationReport } from '../contracts/types.js';
 import type { GitHubClient } from '../github/client.js';
 import type { Repository, TrustedContext, TrustedPolicy } from '../github/types.js';
-import { assertProtectedBranch, mergeExactHead, prepareTrustedContext, resultPaths } from '../github/trusted.js';
+import { assertAcceptanceConfiguration, mergeExactHead, prepareTrustedContext, resultPaths } from '../github/trusted.js';
 import { hashFile } from '../artifacts/index.js';
 import { writeAtomic } from '../shared/io.js';
 import { validateSubmission } from '../validation/workflow.js';
@@ -33,9 +33,9 @@ async function contextForMerged(client: GitHubClient, repository: Repository, pr
   const context: TrustedContext = { repository, pr: { number: prNumber, state: 'closed', merged: true, merge_commit_sha: merge.sha, user: { id: user.id, login: user.login }, head: { sha: head, ref: typeof headRecord.ref === 'string' ? headRecord.ref : 'deleted-donor-branch', repo: repository }, base: { sha: baseSha, ref: repository.default_branch, repo: repository }, changed_files: raw.changed_files }, head_sha: head, base_sha: baseSha, changed_files: files, project, route: 'submission', reviewer: actor, source_workflow_run_id: null, source_workflow_id: null, submission, submission_bytes: bytes, submission_sha256: sha256Bytes(bytes), creator_records: [] };
   return { context, merge: merge.sha };
 }
-function sameReportFinding(a: ValidationReportV1, b: ValidationReportV1): boolean { const { validated_at: ignoredA, ...left } = a, { validated_at: ignoredB, ...right } = b; return canonicalJson(left) === canonicalJson(right); }
-type CustodyProof = Pick<AcceptanceReceiptV1, 'canonical_artifacts' | 'canonical_baseline_refs' | 'artifact_published_at'>;
-async function publishReceipt(client: GitHubClient, repository: Repository, bundle: ValidationBundle, custody: CustodyProof, merge: string, actor: string, options: AcceptOptions): Promise<AcceptanceReceiptV1> {
+function sameReportFinding(a: ValidationReport, b: ValidationReport): boolean { const { validated_at: ignoredA, ...left } = a, { validated_at: ignoredB, ...right } = b; return canonicalJson(left) === canonicalJson(right); }
+type CustodyProof = Pick<AcceptanceReceipt, 'canonical_artifacts' | 'canonical_baseline_refs' | 'artifact_published_at'>;
+async function publishReceipt(client: GitHubClient, repository: Repository, bundle: ValidationBundle, custody: CustodyProof, merge: string, actor: string, options: AcceptOptions): Promise<AcceptanceReceipt> {
   const submissionHash = bundle.report.submission_sha256;
   const existing = (await listReceiptReleases(client, repository, true)).filter(release => receiptMarker(release)?.run_id === bundle.submission.run_id);
   for (const release of existing) {
@@ -66,7 +66,7 @@ async function publishReceipt(client: GitHubClient, repository: Repository, bund
   const { validated_at: ignored, ...finding } = bundle.report;
   const id = `receipt-${recordDigest({ submission: submissionHash, head: options.headSha, merge, report: finding, decision: options.decision, supersedes: options.supersedes ?? null }).slice(0, 32)}`;
   const now = new Date().toISOString();
-  const receipt: AcceptanceReceiptV1 = { schema_version: 1, id, run_id: bundle.submission.run_id, report_sha256: recordDigest(bundle.report), submission_sha256: submissionHash, repository_id: repository.id, pr_number: options.prNumber, head_sha: options.headSha, merge_commit: merge, validated_base_sha: bundle.report.base_sha, rules_sha256: bundle.report.rules_sha256, task_definition_sha256: bundle.report.task_definition_sha256, actor, accepted_at: now, creator_decision: options.decision, ...custody, merge_verified_at: now, supersedes: options.supersedes ?? null };
+  const receipt: AcceptanceReceipt = { ...(bundle.report.schema_version === 2 ? { schema_version: 2 as const, evidence_policy: bundle.report.evidence_policy, evidence_coverage: bundle.report.evidence_coverage, limitations: bundle.report.limitations } : { schema_version: 1 as const }), id, run_id: bundle.submission.run_id, report_sha256: recordDigest(bundle.report), submission_sha256: submissionHash, repository_id: repository.id, pr_number: options.prNumber, head_sha: options.headSha, merge_commit: merge, validated_base_sha: bundle.report.base_sha, rules_sha256: bundle.report.rules_sha256, task_definition_sha256: bundle.report.task_definition_sha256, actor, accepted_at: now, creator_decision: options.decision, ...custody, merge_verified_at: now, supersedes: options.supersedes ?? null };
   const parsed = parseRecord('acceptance-receipt', canonicalJson(receipt));
   const receiptPath = join(options.journalDirectory, `${id}.json`), reportPath = join(options.journalDirectory, `${id}-report.json`);
   await writeAtomic(receiptPath, canonicalJson(parsed)); await writeAtomic(reportPath, canonicalJson(bundle.report));
@@ -82,11 +82,11 @@ async function publishReceipt(client: GitHubClient, repository: Repository, bund
   return (await inspectRun(client, { repository: repository.full_name, runId: receipt.run_id, receiptId: id })).receipt;
 }
 /** Explicit creator decision, fresh exact-head validation, public custody, verified merge, then receipt. */
-export async function acceptRun(client: GitHubClient, options: AcceptOptions): Promise<AcceptanceReceiptV1> {
+export async function acceptRun(client: GitHubClient, options: AcceptOptions): Promise<AcceptanceReceipt> {
   if (!Number.isSafeInteger(options.prNumber) || options.prNumber < 1 || !/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(options.headSha) || !['accepted_record', 'approved_candidate'].includes(options.decision)) reject('ACCEPT_OPTIONS', 'Acceptance requires an exact PR head and explicit creator decision.', 2);
   const repository = await client.repository(safeRepository(options.policy.repository)), actor = await client.user();
   if (repository.private || await client.permission(repository.full_name, actor.login) !== 'write') reject('CREATOR_PERMISSION', 'Acceptance requires current creator repository write permission.', 4);
-  await assertProtectedBranch(client, repository, options.policy); await mkdir(options.journalDirectory, { recursive: true, mode: 0o700 });
+  await assertAcceptanceConfiguration(client, repository, options.policy, options.prNumber); await mkdir(options.journalDirectory, { recursive: true, mode: 0o700 });
   let context: TrustedContext, merged: string | null = null, bundle: ValidationBundle | undefined;
   const pr = object(await client.raw('GET', `/repos/${repository.full_name}/pulls/${options.prNumber}`));
   if (pr?.merged === true) { const recovered = await contextForMerged(client, repository, options.prNumber, options.headSha, actor.login); context = recovered.context; merged = recovered.merge; }

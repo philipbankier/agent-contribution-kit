@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { canonicalJson,parseJsonStrict,assertRecord,type ValidationReportV1 } from '../contracts/index.js';
+import { canonicalJson,parseJsonStrict,assertRecord,type ValidationReport } from '../contracts/index.js';
 import { GitHubClient } from './client.js';
 import { array,num,object,reject,route,sha,str } from './errors.js';
 import { assertFreshContext,creatorDataPaths,maintenanceChecks,prepareTrustedContext,resultPaths } from './trusted.js';
@@ -8,7 +8,7 @@ export interface JobIdentity {repository:string;run_id:number;run_attempt:number
 export interface JobDecision {
  schema_version:1;repository_id:number;pr_number:number;head_sha:string;base_sha:string;
  validator_run_id:number;validator_attempt:number;route:'submission'|'creator_data'|'maintenance';reviewer:string|null;
- changed_files_sha256:string;submission_sha256:string|null;failure_code:string|null;report:ValidationReportV1|null;report_sha256:string;
+ changed_files_sha256:string;submission_sha256:string|null;failure_code:string|null;report:ValidationReport|null;report_sha256:string;
 }
 const hash=(value:string|Uint8Array)=>createHash('sha256').update(value).digest('hex');
 function metadataProof(decision:Omit<JobDecision,'report_sha256'>):string{return canonicalJson({route:decision.route,head_sha:decision.head_sha,base_sha:decision.base_sha,changed_files_sha256:decision.changed_files_sha256,reviewer:decision.reviewer,failure_code:decision.failure_code});}
@@ -31,7 +31,7 @@ export function triggerFromEvent(eventName:string,eventBytes:Uint8Array,identity
 /** Runs with read-only GitHub permissions. Outputs only bounded canonical data, never commands. */
 export async function runValidationJob(client:GitHubClient,policy:TrustedPolicy,trigger:ValidationTrigger,identity:JobIdentity,admit:AdmissionHandler):Promise<{decision:JobDecision;bytes:Buffer;sha256:string}>{
  const context=await prepareTrustedContext(client,policy,trigger);await assertJob(client,policy,identity,context.base_sha);
- let report:ValidationReportV1|null=null,failure:string|null=null;
+ let report:ValidationReport|null=null,failure:string|null=null;
  if(context.route==='submission'){
   try{
    report=await admit(context,client);assertRecord('validation-report',report);

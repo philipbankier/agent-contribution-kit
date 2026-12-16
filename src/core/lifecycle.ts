@@ -2,7 +2,7 @@ import { mkdir, open, chmod, readFile, unlink, realpath } from 'node:fs/promises
 import { join, dirname, relative, resolve, basename, isAbsolute } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { assertRecord, assertSafeRelativePath, canonicalJson, DEFAULT_LIMITS, parseJsonStrict, parseRecord, recordDigest } from '../contracts/index.js';
-import type { ExecutionDeclarationV1, JsonObject, NormalizedEvidenceV1, ReportedOutcome, TerminationReason } from '../contracts/types.js';
+import type { ExecutionDeclarationV1, JsonObject, NormalizedEvidence, ReportedOutcome, TerminationReason } from '../contracts/types.js';
 import { ContributeError } from '../shared/errors.js';
 import { readBounded, resolveWithin, withFileLock, writeAtomic } from '../shared/io.js';
 import { doctor, defaultRunRoot, defaultWorkspaceRoot } from './readiness.js';
@@ -60,8 +60,8 @@ export async function prepareRun(options: PrepareRunOptions): Promise<RunState> 
     if (options.workspacePreparation) await options.workspacePreparation.materialize({ destination: workspace, task, inputs: prepared.files.filter(file => file.role === 'input').map(file => ({ ...file })) });
     else await mkdir(workspace, { mode: 0o700 });
     for (const file of prepared.files) if (!options.workspacePreparation || file.role !== 'input') await copyVerifiedFile(file.source, await resolveWithin(workspace, file.path, true), file);
-    if (mode?.surface === 'desktop') await installDesktopHooks(workspace, directory);
-    else await options.adapter.initializeWorkspace?.(workspace);
+    if (mode?.surface === 'desktop') { if (task.extensions?.evidence_policy !== 'reviewed') await installDesktopHooks(workspace, directory); }
+    else await options.adapter.initializeWorkspace?.(workspace, task);
     {
       const inventory = await snapshotWorkspace(workspace, options.workspacePreparation?.id ?? 'pinned-files-v1');
       const path = 'private/workspace-inventory.json'; await immutable(join(directory, path), canonicalJson(inventory));
@@ -98,7 +98,7 @@ function validateLaunch(run: RunState, spec: LaunchSpec, resume: boolean): void 
   if (!resume && spec.argv.some(arg => arg === '--resume' || arg === 'resume' || arg === '--conversation')) failure('NON_FRESH_START', 'A new trial cannot resume or fork an existing session.', 'Prepare a new native root session.', 8);
   if (resume && spec.native_session_id !== run.segments.at(-1)!.native_session_id) failure('RESUME_SESSION_MISMATCH', 'The adapter did not select the exact original native session.', 'Use the recorded session ID.', 7);
 }
-function completeEvidence(evidence: NormalizedEvidenceV1): boolean {
+function completeEvidence(evidence: NormalizedEvidence): boolean {
   return evidence.sessions.length > 0 && evidence.sources.length > 0 && evidence.sessions.every(s => s.terminal_observed) && evidence.sources.every(s => s.complete) && !evidence.gaps.some(g => g.required) && evidence.observations.seed !== null && evidence.observations.response !== null && evidence.observations.terminal !== null && evidence.observations.model.some(o => o.source === 'native' && o.value !== null && o.evidence !== null);
 }
 async function execute(options: StartRunOptions | ResumeRunOptions, resume: boolean): Promise<RunState> {
@@ -186,7 +186,19 @@ async function execute(options: StartRunOptions | ResumeRunOptions, resume: bool
         inventoryPath = `private/segments/${segmentId}/inventory.json`; normalizedPath = `private/segments/${segmentId}/normalized.json`;
         await immutable(join(directory, inventoryPath), canonicalJson(inventory)); await immutable(join(directory, normalizedPath), canonicalJson(normalized));
         await recorder.append('evidence_collected', { root_session_id: nativeSessionId, normalized_sha256: recordDigest(normalized), complete: evidenceComplete, required_gaps: normalized.gaps.filter(g => g.required).length });
-      } catch { await recorder.append('capture_gap', { source: 'collection', reason: 'evidence_collection_or_normalization_failed' }); }
+      } catch (error) {
+        await recorder.append('capture_gap', { source: 'collection', reason: 'evidence_collection_or_normalization_failed' });
+        const missingCapture = ['ENOENT', 'EACCES', 'NATIVE_EVIDENCE_UNAVAILABLE', 'MISSING_EVIDENCE'].includes((error as NodeJS.ErrnoException)?.code ?? '');
+        if (run.task.extensions?.evidence_policy === 'reviewed' && missingCapture) {
+          // Preserve the actual local process/output. A missing capture is not a native session or model observation.
+          const gap = { code: 'native-capture-unavailable', description: 'Native collection or normalization was unavailable; local execution was recorded.', session_id: null, source_id: null, required: true };
+          const normalized = { schema_version: 2 as const, run_id: run.run_id, root_session_id: null, sessions: [], sources: [], events: [], gaps: [gap], observations: { model: [], effort: [], seed: null, response: null, terminal: null } };
+          const inventory = { clientVersion: run.capabilities.version, runId: run.run_id, segmentId, rootSessionId: null, sources: [], sessions: [], gaps: [gap] };
+          nativeSessionId = null;
+          inventoryPath = `private/segments/${segmentId}/inventory.json`; normalizedPath = `private/segments/${segmentId}/normalized.json`;
+          await immutable(join(directory, inventoryPath), canonicalJson(inventory)); await immutable(join(directory, normalizedPath), canonicalJson(normalized));
+        }
+      }
       const interrupted = ['quota_exhausted', 'user_stopped', 'process_killed', 'recorder_failed', 'permission_denied'].includes(result.termination_reason) || !evidenceComplete;
       run = await updateRun(directory, r => {
         const current = r.segments.at(-1)!; current.process = result; current.started_at = result.started_at; current.ended_at = result.ended_at; current.native_session_id = nativeSessionId; current.terminal_reason = result.termination_reason; current.inventory_path = inventoryPath; current.normalized_path = normalizedPath; current.evidence_complete = evidenceComplete; current.recorder_seq_end = recorder.nextSequence - 1;
@@ -217,8 +229,8 @@ export async function setRunOutcome(runDirectory: string, outcome: ReportedOutco
   if (!outcome || !statuses.includes(outcome.status) || !reasons.includes(outcome.terminal_reason) || Object.keys(outcome).some(k => !['status', 'terminal_reason', 'missing_deliverables', 'observed_violations'].includes(k)) || !Array.isArray(outcome.missing_deliverables) || outcome.missing_deliverables.length > 128 || outcome.missing_deliverables.some(m => !m || typeof m.role !== 'string' || !/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(m.role) || typeof m.reason !== 'string' || m.reason.length === 0 || m.reason.length > 4096 || Object.keys(m).some(k => !['role', 'reason'].includes(k))) || !Array.isArray(outcome.observed_violations) || outcome.observed_violations.length > 256 || outcome.observed_violations.some(v => typeof v !== 'string' || !v || v.length > 4096)) failure('INVALID_OUTCOME', 'The reported outcome is malformed.', 'Supply the documented task outcome separately from process exit.', 3);
   return updateRun(runDirectory, async run => {
     if (!['stopped', 'interrupted'].includes(run.lifecycle) || run.sealed_at !== null) failure('RUN_STATE_CONFLICT', 'The outcome can only be declared after execution and before sealing.', 'Preserve the sealed record or start a new trial.', 7);
-    const last = run.segments.at(-1); if (!last || (!last.process && !(runProbe(run).participation?.surface === 'desktop' && last.native_session_id && last.ended_at && last.evidence_complete))) failure('MISSING_EXECUTION_END', 'The run has no complete execution-ending record.', 'Inspect recovery before declaring an outcome.');
-    if (last.terminal_reason !== 'unknown' && last.terminal_reason !== outcome.terminal_reason) failure('TERMINAL_MISMATCH', 'The reported ending contradicts the captured native or process fact.', 'Keep the original ending reason.');
+    const last = run.segments.at(-1); if (!last || (!last.process && !(runProbe(run).participation?.surface === 'desktop' && last.ended_at && (last.evidence_complete || run.task.extensions?.evidence_policy === 'reviewed')))) failure('MISSING_EXECUTION_END', 'The run has no complete execution-ending record.', 'Inspect recovery before declaring an outcome.');
+    if (last.terminal_reason !== outcome.terminal_reason) failure('TERMINAL_MISMATCH', 'The reported ending contradicts the captured native or process fact.', 'Keep the original ending reason.');
     if (outcome.status === 'limit_reached') {
       const declaration = run.execution_declaration;
       if (declaration.limit.kind !== 'elapsed_wall_time' || last.terminal_reason !== 'wall_time_limit' || !last.process?.capture_complete || !run.first_process_started_at || Date.parse(last.process.ended_at) - Date.parse(run.first_process_started_at) < declaration.limit.seconds * 1000) failure('UNPROVED_LIMIT', 'The recorder cannot establish the predeclared limit ending.', 'Report the interruption or unresolved timing honestly.');

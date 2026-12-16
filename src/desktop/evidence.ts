@@ -2,7 +2,7 @@ import { nativeFact } from '../clients/native.js';
 import { object } from '../clients/probe.js';
 import { ADAPTER_VERSION, compatibleClient } from '../clients/compatibility.js';
 import { assertRecord, DEFAULT_LIMITS } from '../contracts/index.js';
-import type { JsonObject, NormalizedEvidenceV1, SourceReference, TaskV1 } from '../contracts/types.js';
+import type { JsonObject, NormalizedEvidence, SourceReference, TaskV1 } from '../contracts/types.js';
 import type { EvidenceInventory } from '../core/client.js';
 import { readNdjson } from '../evidence/ndjson.js';
 import { ContributeError } from '../shared/errors.js';
@@ -33,9 +33,9 @@ export async function inspectDesktopEvidence({ task, seed, workspace, inventory 
   const { background, reply } = desktopProtocol(task);
   const transcript = sources.find(source => source.format === 'claude-code:transcript');
   const hooks = sources.find(source => source.format === 'claude-code:hooks');
-  if (!sessionPattern.test(root) || !transcript || sources.length !== (hooks ? 2 : 1) || !sources.every(s => s.complete))
+  if (root === null || !sessionPattern.test(root) || !transcript || sources.length !== (hooks ? 2 : 1) || !sources.every(s => s.complete))
     desktopError('Expected one complete, uniquely identified root app transcript and at most one hook capture.');
-  const evidence: NormalizedEvidenceV1 = {
+  const evidence: NormalizedEvidence = {
     schema_version: 1, run_id: runId, root_session_id: root,
     sessions: [{ id: root, parent_id: null, source_ids: hooks ? [transcript.id, hooks.id] : [transcript.id], terminal_observed: true }],
     sources: [], events: [], gaps: [],

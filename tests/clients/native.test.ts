@@ -4,11 +4,12 @@ import { mkdtemp, mkdir, writeFile, readFile, readdir, symlink, chmod, rm, realp
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { probeClient, probeCommand, clientHome, PINNED_CLIENTS, type ProbeResult } from '../../src/clients/probe.js';
+import { configurationConflicts, probeClient, probeCommand, clientHome, PINNED_CLIENTS, type ProbeResult } from '../../src/clients/probe.js';
 import { nativeFact } from '../../src/clients/native.js';
 import { captureHook, hookDefinition, installWorkspaceHooks } from '../../src/clients/hooks.js';
 import { collectEvidence, normalizeEvidence } from '../../src/clients/evidence.js';
 import { NativeClientAdapter } from '../../src/clients/adapter.js';
+import { activeCodexExecutable, resolveClientExecutable } from '../../src/clients/discovery.js';
 import { hashFile } from '../../src/artifacts/index.js';
 import { task } from '../../fixtures/contracts/builders.js';
 import type { ClientId } from '../../src/contracts/types.js';
@@ -59,7 +60,7 @@ test('Codex Git preparation cannot follow inherited repository redirects', async
 });
 test('API environment, hidden provider TOML, malformed config and missing sign-in block before inference', async () => {
   const home = await mkdtemp(join(tmpdir(), 'client-conflict-')); await mkdir(join(home, '.codex'));
-  for (const config of ['[model_providers.alt]\nenv_key="CUSTOM_SECRET"\n', '"model_provider"="elsewhere"\n', 'this is not TOML']) {
+  for (const config of ['model_provider="alt"\n[model_providers.alt]\nenv_key="CUSTOM_SECRET"\n', '"model_provider"="elsewhere"\n', 'this is not TOML']) {
     await writeFile(join(home, '.codex/config.toml'), config); const calls: string[][] = [];
     const result = await probeClient('codex', { homeDirectory: home, environment: {} }, fixtureProbe('codex', calls));
     assert.equal(result.supported, false); assert.equal(result.blockers[0]?.code, 'AUTH_MODE_CONFLICT'); assert(!JSON.stringify(result).includes('CUSTOM_SECRET'));
@@ -70,6 +71,67 @@ test('API environment, hidden provider TOML, malformed config and missing sign-i
   assert.equal(result.supported, false); assert(!JSON.stringify(result).includes(key));
   assert.equal((await probeClient('codex', { homeDirectory: home, environment: {} }, fixtureProbe('codex', [], false))).supported, false);
   assert.equal((await probeClient('antigravity-cli', { homeDirectory: home, environment: {} }, fixtureProbe('antigravity-cli', []))).supported, false);
+});
+test('only a usable Codex app runtime can take precedence over a different terminal CLI on macOS', { skip: process.platform !== 'darwin' }, async t => {
+  const home = await mkdtemp(join(tmpdir(), 'codex-app-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const bin = join(home, 'bin'), app = join(home, 'Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS');
+  for (const dir of [bin, app]) {
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'codex'), '', { mode: 0o755 });
+  }
+  const env = { HOME: home, PATH: bin }, path = join(app, 'codex');
+  assert.equal(await activeCodexExecutable(env), undefined);
+  assert.equal(await resolveClientExecutable('codex', env), join(bin, 'codex'));
+  assert.equal(await activeCodexExecutable({ ...env, CODEX_APP_RUNTIME_CLI_PATH: path }), path);
+  assert.equal(await activeCodexExecutable({ ...env, CODEX_APP_RUNTIME_CLI_PATH: join(bin, 'codex') }), undefined);
+  await chmod(path, 0o777);
+  assert.equal(await activeCodexExecutable({ ...env, CODEX_APP_RUNTIME_CLI_PATH: path }), undefined);
+});
+test('existing Codex checks the active route and leaves dormant provider definitions alone', async t => {
+  const home = await mkdtemp(join(tmpdir(), 'codex-existing-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const config = join(home, 'config.toml'), workspace = join(home, 'project.toml');
+  const options = { environment: { CODEX_HOME: home }, includedPlanDeclared: true,
+    participation: { setup: 'existing', surface: 'cli', access: 'workspace-write', network: true } as const };
+  const unused = '[model_providers.unused]\nbase_url="https://example.invalid/v1"\nenv_key="UNUSED_EXAMPLE"\n';
+  for (const source of [unused, 'model_provider="openai"\n' + unused, unused + '[profiles.other_project]\nmodel_provider="unused"\n']) {
+    await writeFile(config, source);
+    const calls: string[][] = [];
+    const caps = await probeClient('codex', options, fixtureProbe('codex', calls));
+    assert(caps.supported);
+    assert.equal(caps.authentication.source, 'native');
+    assert(calls.some(args => args.join(' ') === 'login status'));
+    assert.equal(await readFile(config, 'utf8'), source);
+    assert(!JSON.stringify(caps).includes('UNUSED_EXAMPLE'));
+  }
+  assert.equal((await probeClient('codex', options, fixtureProbe('codex', [], false))).blockers[0]?.code, 'SUBSCRIPTION_SIGN_IN_REQUIRED');
+  assert.deepEqual(await configurationConflicts('codex', { environment: options.environment }), []);
+  await writeFile(workspace, unused);
+  assert.deepEqual(await configurationConflicts('codex', options, [workspace]), []);
+  assert.deepEqual(await configurationConflicts('codex', { ...options, environment: { ...options.environment, OPENAI_BASE_URL: 'https://example.invalid' } }), ['environment:OPENAI_BASE_URL']);
+  for (const source of ['model_provider="unused"\n' + unused, unused.replace('.unused]', '.openai]'),
+    'forced_login_method="api"\n' + unused, 'base_url="https://example.invalid"\n' + unused,
+    'model_providers = []', 'model_providers.openai = "invalid"',
+    '[model_providers.openai]\nbase_url = { api_key = "example" }', 'invalid TOML']) {
+    await writeFile(config, source);
+    assert.equal((await probeClient('codex', options, fixtureProbe('codex', []))).blockers[0]?.code, 'AUTH_MODE_CONFLICT');
+  }
+});
+test('Codex Persistent requires an explicit match for the requested model in the native catalog', async t => {
+  const home = await mkdtemp(join(tmpdir(), 'codex-effort-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const options = { homeDirectory: home, environment: {}, configuration: { model: 'selected-model', effort: 'persistent' } };
+  const catalog = (slug: string, effort: string) => JSON.stringify({ models: [{ slug, supported_reasoning_levels: [{ effort }] }] });
+  for (const [stdout, expected] of [[catalog('selected-model', 'persistent'), undefined],
+    [catalog('selected-model', 'ultra'), 'EFFORT_UNSUPPORTED'], [catalog('another-model', 'persistent'), 'EFFORT_UNVERIFIED'],
+    ['invalid response', 'EFFORT_UNVERIFIED']] as const) {
+    const probe = fixtureProbe('codex', []);
+    const caps = await probeClient('codex', options, async (exe, args) =>
+      args[0] === 'debug' && args[1] === 'models' ? { code: 0, complete: true, stdout, stderr: '' } : probe(exe, args));
+    assert.equal(caps.blockers[0]?.code, expected);
+    assert.equal(caps.supported, expected === undefined);
+  }
 });
 test('native outcomes do not turn authentication errors or missing terminal events into completed trials', () => {
   assert.equal(nativeFact('claude-code', { type: 'result', subtype: 'success', is_error: true, result: 'OAuth failed' }, 'claude-code:stream').terminal, null);
@@ -223,12 +285,21 @@ test('native preparation uses exact seed, preserves harness defaults and exact r
     const options = { homeDirectory: join(root, 'home'), environment: {}, includedPlanDeclared: true }, capabilities = await probeClient(client, options, fixtureProbe(client, [])), definition = task();
     const accessMode = client === 'claude-code' ? 'acceptEdits' : client === 'codex' ? 'workspace-write' : 'accept-edits'; definition.condition.allowed_access = [accessMode];
     const adapter = new NativeClientAdapter(client, options), request = { task: definition, taskDigest: 'a'.repeat(64), runId: randomUUID(), segmentId: 'segment-1', workspace, runDirectory: root, seedPath: join(root, 'seed.txt'), configuration: { model: 'explicit-model', effort: 'low' }, capabilities, accessMode, declarationDigest: 'b'.repeat(64) };
+    const persistent = { model: 'gpt-6.3-astra', effort: 'persistent' };
+    if (client === 'codex') request.configuration = persistent;
+    else await assert.rejects(adapter.prepare({ ...request, configuration: persistent }), { code: 'EFFORT_UNSUPPORTED' });
+    await assert.rejects(adapter.prepare({ ...request, configuration: { ...request.configuration, effort: 'unknown' } }), { code: 'EFFORT_UNSUPPORTED' });
     const spec = await adapter.prepare(request);
     assert(!spec.argv.some(arg => /bypass|skip-permissions|ignore-user-config|disable-slash|no-session-persistence|ephemeral|--last|--continue/.test(arg)));
     assert.equal(spec.declaration_sha256, request.declarationDigest);
     if (client === 'antigravity-cli') assert.equal(JSON.parse(await readFile(spec.stdin_path!, 'utf8')).message.content, 'Exact seed\n'); else assert.equal(await readFile(spec.stdin_path!, 'utf8'), 'Exact seed\n');
     const resumed = await adapter.resume({ ...request, segmentId: 'segment-2', nativeSessionId: 'exact-native-session', previousClientVersion: capabilities.version, previousConfiguration: request.configuration, continuationPromptPath: join(root, 'seed.txt') });
     assert(resumed.argv.includes('exact-native-session'));
+    if (client === 'codex') for (const launch of [spec, resumed]) {
+      assert.deepEqual(launch.selected_configuration, persistent);
+      assert.equal(launch.argv[launch.argv.indexOf('--model') + 1], persistent.model);
+      assert(launch.argv.includes('model_reasoning_effort="persistent"'));
+    }
     await assert.rejects(() => adapter.resume({ ...request, nativeSessionId: 'exact-native-session', previousClientVersion: capabilities.version, previousConfiguration: { model: 'changed', effort: 'low' }, continuationPromptPath: join(root, 'seed.txt') }));
   }
 });

@@ -1,4 +1,4 @@
-import type { JsonObject, NormalizedEvidenceV1 } from '../contracts/types.js';
+import type { JsonObject, NormalizedEvidence } from '../contracts/types.js';
 import type { EvidenceInventory, EvidenceSource } from './client.js';
 import type { RunState } from './types.js';
 import type { RecorderLimitContext } from './limit.js';
@@ -6,7 +6,7 @@ import { readNdjson } from '../evidence/ndjson.js';
 import { hashFile } from './files.js';
 
 const terminalAbsence = new Set(['session-not-settled', 'native-terminal-not-observed', 'terminal-not-observed']);
-type SegmentEvidence = { segmentId: string; evidence: NormalizedEvidenceV1 };
+type SegmentEvidence = { segmentId: string; evidence: NormalizedEvidence };
 type SegmentInventory = { segmentId: string; inventory: EvidenceInventory };
 export type ContinuationProofContext = Pick<RunState, 'execution_declaration' | 'execution_declaration_sha256' | 'limits'> & Pick<RecorderLimitContext, 'segments'>;
 
@@ -30,7 +30,7 @@ async function preservedPrefix(earlier: EvidenceSource, later: EvidenceSource, c
 }
 
 /** Resolve only historical root-terminal absence, leaving the original segment indexes and all raw sources untouched. */
-export async function resolveResumedRootTerminals(run: ContinuationProofContext, records: SegmentEvidence[], inventories: SegmentInventory[], merged: NormalizedEvidenceV1): Promise<void> {
+export async function resolveResumedRootTerminals(run: ContinuationProofContext, records: SegmentEvidence[], inventories: SegmentInventory[], merged: NormalizedEvidence): Promise<void> {
   if (run.execution_declaration.continuation_policy !== 'same_session' || records.length < 2) return;
   const resolutions: JsonObject[] = []; let gapOffset = 0;
   for (let index = 0; index < records.length; index++) {

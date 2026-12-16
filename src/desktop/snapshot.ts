@@ -19,6 +19,7 @@ export async function findTranscript(run: RunState, options: CollectDesktopOptio
   let files: string[];
   try { files = (await readdir(directory)).filter(name => name.endsWith('.jsonl') && sessionPattern.test(name.slice(0, -6))); }
   catch { throw new ContributeError('DESKTOP_TRANSCRIPT_MISSING', 'No readable project folder for this trial was found.', 6, 'Finish the fresh Code tab session in the prepared folder. If the app uses another project location, supply its exact --transcript path.'); }
+  if (files.length === 0) throw new ContributeError('DESKTOP_TRANSCRIPT_MISSING', 'No native transcript is available for this trial.', 6, 'Preserve the local output and disclose limited evidence.');
   const file = files[0], id = file?.slice(0, -6);
   if (!file || !id || files.length !== 1 || (options.sessionId !== undefined && id !== options.sessionId) ||
       (options.transcript !== undefined && basename(options.transcript) !== file))
@@ -27,8 +28,9 @@ export async function findTranscript(run: RunState, options: CollectDesktopOptio
 }
 
 export async function captureHooks(run: RunState, stage?: string): Promise<EvidenceSource | null> {
-  const directory = await resolveWithin(run.run_directory, 'private/hooks/segment-1');
-  const files = (await readdir(directory)).sort();
+  let directory: string, files: string[];
+  try { directory = await resolveWithin(run.run_directory, 'private/hooks/segment-1'); files = (await readdir(directory)).sort(); }
+  catch (error) { if (run.task.extensions?.evidence_policy === 'reviewed' && (error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error; }
   if (!files.length) return null;
   if (!files.includes('.sequence.json')) desktopError('The app hook sequence journal is missing.');
   const state = object(parseJsonStrict(await readBounded(await resolveWithin(directory, '.sequence.json'), 4096)));
@@ -58,6 +60,7 @@ export async function captureHooks(run: RunState, stage?: string): Promise<Evide
 // Recheck the exact original at seal. Appending guidance or restarting the
 // conversation after collection must not leave a stale, apparently clean export.
 export async function verifyDesktopCapture(run: RunState, inventory: EvidenceInventory) {
+  if (inventory.rootSessionId === null) desktopError('The private desktop capture has no native session identity.');
   const transcript = inventory.sources.find(s => s.format === 'claude-code:transcript');
   if (!transcript) desktopError('The app transcript is missing from the private capture.');
   const locator = relative(run.run_directory, join(dirname(transcript.path), 'locator.json')).split('\\').join('/');

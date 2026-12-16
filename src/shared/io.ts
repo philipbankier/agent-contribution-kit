@@ -2,6 +2,8 @@ import { constants } from 'node:fs';
 import { lstat, mkdir, open, realpath, rename, unlink } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { parseJsonStrict } from '../contracts/json.js';
+import type { JsonValue } from '../contracts/types.js';
 import { ContributeError } from './errors.js';
 
 /** Read one regular file without following a final symlink or allocating beyond a declared bound. */
@@ -24,6 +26,11 @@ export async function readBounded(path: string, limit: number): Promise<Buffer> 
     }
     return data.subarray(0, offset);
   } finally { await handle.close(); }
+}
+/** Read and strictly parse one JSON file under a single limit. Evidence files grow with the length of a trial,
+ * and the parser alone stops at 1 MiB whatever size the read allowed. */
+export async function readJson(path: string, limit: number): Promise<JsonValue> {
+  return parseJsonStrict(await readBounded(path, limit), { maxBytes: limit, maxNodes: Math.max(200_000, Math.floor(limit / 16)) });
 }
 
 /** Atomic replacement in an already trusted directory; never use this as a path validation substitute. */

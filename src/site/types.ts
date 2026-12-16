@@ -1,4 +1,4 @@
-import type { ProjectV1, TaskV1, SubmissionV1, ValidationReportV1, AcceptanceReceiptV1, EvaluationV1, ReferenceEntryV1 } from '../contracts/index.js';
+import type { ProjectV1, TaskV1, Submission, ValidationReport, AcceptanceReceipt, EvaluationV1, ReferenceEntryV1 } from '../contracts/index.js';
 export interface ToolchainPin {
     repository: string;
     tag: string;
@@ -34,10 +34,10 @@ export interface PublishedMedia {
     caption: string;
 }
 export interface PublicRun {
-    submission: SubmissionV1;
+    submission: Submission;
     task: TaskV1;
-    report: ValidationReportV1;
-    receipt: AcceptanceReceiptV1;
+    report: ValidationReport;
+    receipt: AcceptanceReceipt;
     evaluations: EvaluationV1[];
     unverified_evaluations?: { record: EvaluationV1; reason: 'proof_unavailable' }[];
     downloads: PublicDownload[];

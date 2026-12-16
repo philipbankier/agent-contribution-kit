@@ -1,14 +1,14 @@
 # Agent Contribution Kit
 
-**New projects** · Start with [participation choices](docs/participation.md). The default measures a fresh session using the contributor’s setup. Restrict a reproducible experiment explicitly. Claude app collection is experimental until a real app trial completes.
+**New projects** · Start with [participation choices](docs/participation.md). Paste a joining prompt into your existing Codex or Claude session, complete one fresh attempt, review the proposed public files and approve submission. Missing execution proof can be accepted with an honest limited-evidence label. Restrict a reproducible experiment explicitly. Claude app collection is experimental until a real app trial completes.
 
 Publish a task, let supporters run it with their own agent subscription, and collect evidence-backed benchmark records or reviewed improvements.
 
 This is a development kit for independent testing. The release manifest identifies the exact tested candidate and remaining live checks. Passing local or CI tests does not certify public custody, hardware playability or human usability.
 
-Creators publish a versioned seed and its requirements. A contributor pastes the joining prompt into their agent, runs one whole attempt, reviews the evidence, and submits one PR. Acceptance checks faithful execution and preserved files. Quality, playability and source adoption are separate decisions, so an honestly recorded poor result remains useful.
+Creators publish a versioned seed and its requirements. A contributor pastes the joining prompt into their agent, runs one whole attempt, reviews the evidence, and submits one PR. Acceptance checks preserved files, the declared task conditions and available execution evidence. Strict evidence requirements are optional for new tasks; published historical requirements stay intact. Quality, playability and source adoption are separate decisions, so an honestly recorded poor result remains useful.
 
-The kit includes native Claude Code, Codex and Antigravity CLI adapters; resumable recording and artifact transfers; strict GitHub validation and creator custody; static result pages and blind player packets; and OpenPop map/character profiles. Exact live verification limits are in [compatibility](docs/compatibility.md).
+The kit includes native Claude Code, Codex and Antigravity CLI adapters; resumable recording and artifact transfers; policy-aware GitHub validation and creator custody; static result pages and blind player packets; and OpenPop map/character profiles. Exact live verification limits are in [compatibility](docs/compatibility.md).
 
 Start with the [creator guide](docs/creator.md) or [contributor guide](docs/donor.md). [OpenPop requirements](docs/openpop.md) explain the original and community conditions. [Release readiness](docs/releases/STATUS.md) lists the required live demonstrations still outstanding.
 
@@ -16,7 +16,7 @@ The [Codex handoff](HANDOFF.md) and supplied candidate manifest identify what to
 
 Try the [three examples](examples/README.md): a tiny SVG sculpture, the exact Cagematch hand benchmark, and OpenPop. The hand and starter templates use the same contribution flow without game or VR requirements. [Cross-project validation](docs/examples.md) distinguishes configuration tests from the real demonstrations still required.
 
-From an extracted offline release, run `node dist/src/cli.js --help` inside that directory. Runtime dependencies are included; do not reinstall them. Node 22.19 or a newer supported LTS, Git, GitHub CLI and the chosen signed-in native client are external prerequisites. Unity, Android tools and licenses are required only for tasks that declare them.
+From an extracted offline release, run `node dist/src/cli.js --help` inside that directory. Runtime dependencies are included; do not reinstall them. Node 22.19 or a newer supported LTS, and the chosen signed-in native client are external prerequisites for local work. GitHub access and GitHub CLI are needed only for submission. Unity, Android tools and licenses are required only for tasks that declare them.
 
 To work on the source checkout:
 

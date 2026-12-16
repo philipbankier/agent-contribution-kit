@@ -1,9 +1,10 @@
 import { corroborateCodexWeb, readCodexWebSource, decodeCodex164WebRecord } from '../clients/codex-web.js';
 import type { EvidenceSource } from '../core/client.js';
 import { mkdir, open, chmod } from 'node:fs/promises';
-import { join } from 'node:path';
+import { homedir, userInfo } from 'node:os';
+import { basename, join } from 'node:path';
 import { assertRecord, canonicalJson, DEFAULT_LIMITS, parseJsonStrict, parseRecord, recordDigest, sha256Bytes } from '../contracts/index.js';
-import type { JsonValue, NormalizedEvidenceV1, SourceReference } from '../contracts/types.js';
+import type { JsonValue, NormalizedEvidence, SourceReference } from '../contracts/types.js';
 import { ContributeError } from '../shared/errors.js';
 import { readBounded, resolveWithin, writeAtomic } from '../shared/io.js';
 import { getRun } from '../core/state.js';
@@ -12,23 +13,64 @@ import { hashFile, copyVerifiedFile } from '../core/files.js';
 import type { RunState, SealedFile } from '../core/types.js';
 import { readNdjson } from './ndjson.js';
 
-export interface RedactionRule { artifact_id: string; record_ordinal: number; json_pointer: string; category: 'secret' | 'account' | 'home_path' | 'unrelated' | 'other'; required?: boolean }
+export interface RedactionRule { artifact_id: string; record_ordinal: number; json_pointer: string; category: 'secret' | 'account' | 'home_path' | 'unrelated' | 'other'; required?: boolean;
+  /** In the closing message, hide only paths and the account name. Without it the whole field is removed. */
+  mask?: boolean }
 export interface RedactionChange { record_ordinal: number; json_pointer: string; category: RedactionRule['category']; affects_required_evidence: boolean }
 export interface EvidenceExport {
-  schema_version: 1; run_id: string; reviewed: true; admission: 'pending' | 'needs_evidence';
+  schema_version: 1; run_id: string;
+  /** Private selection bound to the seal and export journal; contains IDs, never host paths. */
+  excluded_output_ids?: string[];
+  /** A private derivative has been prepared for privacy review; never a grant to publish it. */
+  reviewed: true; admission: 'pending' | 'needs_evidence';
   files: { id: string; role: string; name: string; path: string; sha256: string; size_bytes: number }[];
   redaction_manifest: { schema_version: 1; run_id: string; files: { artifact_id: string; sha256: string; size_bytes: number; changes: RedactionChange[] }[]; required_evidence_redacted: boolean };
 }
 export interface ExportOptions {
   runDirectory: string; outputDirectory: string; reviewed: boolean; rules?: RedactionRule[];
+  excludeOutputIds?: string[];
   /** Exact secret values stay only in memory and the private original. They are never written into a manifest or hashed separately. */
   secretValues?: string[];
 }
+/** Only sealed generated outputs may be withheld. Required roles and execution evidence stay intact. */
+export function selectExportFiles(run: RunState, exclusions: unknown = []): { excludedOutputIds: string[]; files: SealedFile[] } {
+  if (!Array.isArray(exclusions) || exclusions.some(id => typeof id !== 'string' || !/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(id)) || new Set(exclusions).size !== exclusions.length)
+    throw new ContributeError('INVALID_OUTPUT_EXCLUSION', 'Withheld output IDs must be distinct artifact identifiers.', 2, 'Select exact optional generated artifact IDs from the sealed run.');
+  const excludedOutputIds = [...exclusions].sort() as string[];
+  for (const id of excludedOutputIds) {
+    const file = run.sealed_files.find(entry => entry.id === id);
+    if (!file) throw new ContributeError('UNKNOWN_OUTPUT_EXCLUSION', 'A withheld output ID is not in the sealed run.', 2, 'Select exact optional generated artifact IDs from the sealed run.');
+    if (['native-evidence', 'recorder', 'normalized-evidence', 'shared-skill', 'redaction-manifest'].includes(file.role) ||
+      !file.path.startsWith(`sealed/artifacts/${file.id}/`) || run.task.deliverables.some(deliverable => deliverable.role === file.role && deliverable.required_for_success))
+      throw new ContributeError('OUTPUT_EXCLUSION_FORBIDDEN', 'Execution evidence and required deliverables cannot be withheld from a package.', 3, 'Only optional generated outputs can be excluded; keep required files and all evidence selected.');
+  }
+  return { excludedOutputIds, files: run.sealed_files.filter(file => !excludedOutputIds.includes(file.id)) };
+}
+/** Places that belong to one person: home folders, however they are written, and mounted drives. */
+const homePath = /(?:\/(?:Users|home)\/[^/\s"']+\/|\/Volumes\/[^/\s"']|[a-z]:[\\/]+Users[\\/][^\\/\s"']+[\\/]|[\\/](?:[a-z]-)?-(?:Users|home)-[^\\/\s"']|(?:(?<![=\w])~|\$\{?HOME\}?|%USERPROFILE%|\$env:USERPROFILE)[\\/][\w.])/i;
+/** The local home folder, and the folder name Claude Code makes from it, such as "-Users-name". A home one level
+ * deep, such as "/root" in a container, names nobody and would match ordinary paths like "app/root.tsx". */
+function homeNames(): string[] {
+  const home = homedir();
+  return /[\\/][^\\/]+[\\/][^\\/]/.test(home) ? [home, home.replace(/[^A-Za-z0-9]/g, '-')] : [];
+}
+export function hasHomePath(value: string): boolean { return homePath.test(value) || homeNames().some(name => value.includes(name)); }
+const literal = (value: string) => value.replace(/[^A-Za-z0-9]/g, '\\$&');
+/** Matches the local account and home folder names, also inside "name-mbp" but not inside a longer word, and computer names such as "name.local". */
+export function accountNames(): RegExp {
+  const names = new Set([basename(homedir())]);
+  try { names.add(userInfo().username); } catch { /* Some minimal hosts have no user database. */ }
+  const known = [...names].filter(name => name.length >= 3).sort((a, b) => b.length - a.length).map(literal);
+  return new RegExp(`(?<![a-z])(?:${[...known, '[\\w-]{1,63}\\.local(?![\\w.-])'].join('|')})(?![a-z])`, 'gi');
+}
+/** The part before "@" is bounded, so a long unbroken text stays fast to check. */
+export const emailAddress = /\b[^\s<>@]{1,64}@[^\s<>@]+\.[A-Za-z]{2,}\b/;
+export const sensitiveEnv = /(?:^|\b)(?:ANTHROPIC_AUTH_TOKEN|ANTHROPIC_API_KEY|OPENAI_API_KEY|CLAUDE_CODE_OAUTH_TOKEN|CODEX_ACCESS_TOKEN|GITHUB_TOKEN|GH_TOKEN)\s*[=:]\s*["']?[^\s"'`]+/i;
 const secretKey = /^(?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|authorization|password|client[_-]?secret|private[_-]?key)$/i;
 const tokenPatterns = [ /\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_-]{20,})\b/g, /\bBearer\s+[A-Za-z0-9._~+\/=\-]{12,}/gi, /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g ];
 const escaped = (key: string) => key.replaceAll('~', '~0').replaceAll('/', '~1');
 const overlaps = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
-function criticalReferences(evidence: NormalizedEvidenceV1): SourceReference[] { return [...evidence.observations.model.flatMap(o => o.evidence ? [o.evidence] : []), ...evidence.observations.effort.flatMap(o => o.evidence ? [o.evidence] : []), ...[evidence.observations.seed, evidence.observations.response, evidence.observations.terminal].filter((r): r is SourceReference => r !== null)]; }
+function criticalReferences(evidence: NormalizedEvidence): SourceReference[] { return [...evidence.observations.model.flatMap(o => o.evidence ? [o.evidence] : []), ...evidence.observations.effort.flatMap(o => o.evidence ? [o.evidence] : []), ...[evidence.observations.seed, evidence.observations.response, evidence.observations.terminal].filter((r): r is SourceReference => r !== null)]; }
 function cleanString(value: string, secrets: string[]): { value: string; changed: boolean } {
   let next = value;
   for (const pattern of tokenPatterns) next = next.replace(pattern, '[REDACTED:secret]');
@@ -37,8 +79,39 @@ function cleanString(value: string, secrets: string[]): { value: string; changed
   for (const secret of secrets) if (secret) next = next.split(secret).join('[REDACTED:secret]');
   return { value: next, changed: next !== value };
 }
-function redact(value: JsonValue, pointer: string, ordinal: number, rules: RedactionRule[], secrets: string[], required: (pointer: string) => boolean, changes: RedactionChange[], matched: Set<RedactionRule>, key = '', desktop?: Pick<RunState, 'workspace' | 'run_id' | 'task'>): JsonValue {
+type MaskText = (pointer: string, value: string) => string | null;
+/** The start of a path that is not one of this trial's own: private as above, absolute, parent-relative, a drive, a share or encoded. */
+const otherPath = new RegExp([homePath.source, /%(?:2f|5c)/, /:\/\/file\//, /~(?:[a-z_][\w.-]*)?[\\/]/, /\.\.[\\/]/, /\b[a-z]:[\\/]/, /\\\\\w/, /file:\/\/(?!\[REDACTED)/, /\b(?:smb|afp|nfs|cifs|sftp|ssh):\/\//,
+  /(?<![a-z0-9./]|\[REDACTED:home_path\])\/(?![\s/*>]|(?<=<\/)[a-z][\w-]*>)[^\s/]*\//].map(part => typeof part === 'string' ? part : part.source).join('|'), 'gi');
+/** Hide each of those paths through to the end of its quotes, link or line, because a folder name can hold a space. */
+function maskOtherPaths(line: string): string {
+  const marker = '[REDACTED:home_path]', homes = homeNames();
+  for (let from = 0; ;) {
+    otherPath.lastIndex = from;
+    const starts = [otherPath.exec(line)?.index ?? -1, ...homes.map(name => line.indexOf(name, from))].filter(at => at !== -1);
+    if (!starts.length) return line;
+    const start = Math.min(...starts), before = line.slice(0, start);
+    const ends = [['`', '`'], ['"', '"'], ['(', ')'], ['<', '>']].map(([open, close]) =>
+      (open === close ? before.split(open!).length % 2 === 0 : before.lastIndexOf(open!) > before.lastIndexOf(close!)) ? line.indexOf(close!, start) : -1).filter(at => at !== -1);
+    line = before + marker + (ends.length ? line.slice(Math.min(...ends)) : ''); from = start + marker.length;
+  }
+}
+/** A closing message usually names its files by full path. Hide the paths and the account name and keep the words.
+ * Returns null when nothing changed, or when an email address or a credential is left, so the caller removes the whole field. */
+export function maskClosingText(value: string, folders: string[], secrets: string[] = []): string | null {
+  let next = value;
+  for (const folder of [...folders].sort((a, b) => b.length - a.length)) next = next.replace(new RegExp(`${literal(folder)}(?![\\w-]|\\.\\w)`, 'g'), '[REDACTED:home_path]');
+  next = next.split('\n').map(maskOtherPaths).join('\n').replace(accountNames(), '[REDACTED:account]');
+  return next === value || hasHomePath(next) || emailAddress.test(next) || sensitiveEnv.test(next) || evidenceNeedsPrivacyChange(next, secrets) ? null : next;
+}
+function redact(value: JsonValue, pointer: string, ordinal: number, rules: RedactionRule[], secrets: string[], required: (pointer: string) => boolean, changes: RedactionChange[], matched: Set<RedactionRule>, key = '', desktop?: Pick<RunState, 'workspace' | 'run_id' | 'task'>, maskText?: MaskText, masked?: Set<RedactionChange>): JsonValue {
   const rule = rules.find(r => r.record_ordinal === ordinal && r.json_pointer === pointer);
+  const kept = rule?.mask === true && rule.required !== true && typeof value === 'string' ? maskText?.(pointer, value) ?? null : null;
+  if (rule && kept !== null) {
+    const change: RedactionChange = { record_ordinal: ordinal, json_pointer: pointer, category: rule.category, affects_required_evidence: false };
+    matched.add(rule); changes.push(change); masked?.add(change);
+    return kept;
+  }
   if (rule) { matched.add(rule); changes.push({ record_ordinal: ordinal, json_pointer: pointer, category: rule.category, affects_required_evidence: rule.required === true || required(pointer) });
     // Desktop admission binds the exact workspace to this run. Keep only the public run ID,
     // never a donor-supplied replacement or any private directory component.
@@ -60,10 +133,10 @@ function redact(value: JsonValue, pointer: string, ordinal: number, rules: Redac
   if (typeof value === 'string') {
     const cleaned = cleanString(value, secrets); if (cleaned.changed) changes.push({ record_ordinal: ordinal, json_pointer: pointer, category: 'secret', affects_required_evidence: required(pointer) }); return cleaned.value;
   }
-  if (Array.isArray(value)) return value.map((entry, index) => redact(entry, `${pointer}/${index}`, ordinal, rules, secrets, required, changes, matched, '', desktop));
+  if (Array.isArray(value)) return value.map((entry, index) => redact(entry, `${pointer}/${index}`, ordinal, rules, secrets, required, changes, matched, '', desktop, maskText, masked));
   if (value && typeof value === 'object') {
     const result: { [key: string]: JsonValue } = Object.create(null) as { [key: string]: JsonValue };
-    for (const [name, entry] of Object.entries(value)) result[name] = redact(entry, `${pointer}/${escaped(name)}`, ordinal, rules, secrets, required, changes, matched, name, desktop);
+    for (const [name, entry] of Object.entries(value)) result[name] = redact(entry, `${pointer}/${escaped(name)}`, ordinal, rules, secrets, required, changes, matched, name, desktop, maskText, masked);
     return result;
   }
   return value;
@@ -74,10 +147,12 @@ export function evidenceNeedsPrivacyChange(value: JsonValue, secretValues: strin
   redact(value, '', 0, [], secretValues, () => true, changes, new Set());
   return changes.length > 0;
 }
-/** Export only sealed selected-run files after an explicit review. It never scans a client history directory. */
+/** Prepare a private derivative of only the sealed selected-run files after selecting redactions.
+ * The caller must still show and approve the exact publication preview. This never scans client history. */
 export async function exportEvidence(options: ExportOptions): Promise<EvidenceExport> {
-  if (!options.reviewed) throw new ContributeError('EXPORT_REVIEW_REQUIRED', 'Review the selected files and redaction summary before export.', 3, 'Inspect the sealed bundle and confirm the export selection.');
+  if (!options.reviewed) throw new ContributeError('EXPORT_REVIEW_REQUIRED', 'Select privacy redactions before preparing the local export.', 3, 'Use the suggested privacy redactions, then review the resulting publication preview.');
   const run = await getRun(options.runDirectory); await verifyRunSeal(run);
+  const selection = selectExportFiles(run, options.excludeOutputIds);
   const normalizedFile = run.sealed_files.find(f => f.id === 'normalized'); if (!normalizedFile) throw new ContributeError('MISSING_EVIDENCE', 'The sealed bundle has no normalized index.', 6, 'Preserve the incomplete run.');
   const evidence = parseRecord('normalized-evidence', await readBounded(await resolveWithin(run.run_directory, normalizedFile.path), 16 * 1024 * 1024));
   const desktop = evidence.extensions?.desktop ? run : undefined;
@@ -87,19 +162,25 @@ export async function exportEvidence(options: ExportOptions): Promise<EvidenceEx
     if (file) nativeSources.push({ ...source, path: await resolveWithin(run.run_directory, file.path) });
   }
   const webReports = new Map<string, Awaited<ReturnType<typeof corroborateCodexWeb>>>();
-  if (run.capabilities.client === 'codex') for (const segment of run.segments) {
+  if (run.capabilities.client === 'codex' && evidence.root_session_id !== null) for (const segment of run.segments) {
     const sources = nativeSources.filter(source => source.id.startsWith(`${segment.id}-`) && source.artifact_id.startsWith(`${segment.id}-`));
     webReports.set(segment.id, await corroborateCodexWeb(sources, evidence.root_session_id, run.capabilities.version));
   }
   const critical = criticalReferences(evidence), rules = options.rules ?? [], secrets = options.secretValues ?? [], matched = new Set<RedactionRule>();
+  const closing = [evidence.observations.response, evidence.observations.terminal], masked = new Set<RedactionChange>();
+  // Claude's final record is referenced as a whole, but only these fields show which run ended, how, and what it said.
+  // The rest, such as the inputs of denied tool calls, can be hidden without losing that proof.
+  const endFields = run.capabilities.client === 'claude-code' && evidence.observations.terminal?.json_pointer === '' ? ['/type', '/subtype', '/session_id', '/is_error', '/result'] : null;
+  const relies = (reference: SourceReference, pointer: string) => endFields && reference === evidence.observations.terminal
+    ? endFields.some(field => overlaps(field, pointer)) : overlaps(reference.json_pointer, pointer);
   const prefixHashes = new Set<string>();
   const prefixProofs = evidence.extensions?.resumed_root_terminals;
   if (Array.isArray(prefixProofs)) for (const proof of prefixProofs) if (proof && typeof proof === 'object' && !Array.isArray(proof) && Array.isArray(proof.coverage)) for (const pair of proof.coverage) if (pair && typeof pair === 'object' && !Array.isArray(pair)) for (const hash of [pair.earlier_sha256, pair.later_sha256]) if (typeof hash === 'string') prefixHashes.add(hash);
   if (secrets.some(s => typeof s !== 'string' || !s || s.length > 1024 * 1024) || rules.some(r => !run.sealed_files.some(f => f.id === r.artifact_id) || !Number.isSafeInteger(r.record_ordinal) || r.record_ordinal < 0 || !/^(?:\/(?:[^~]|~[01])*)*$/.test(r.json_pointer))) throw new ContributeError('INVALID_REDACTION', 'A redaction rule does not identify a selected field.', 2, 'Use a selected artifact ID, source ordinal and JSON pointer.');
   await mkdir(options.outputDirectory, { mode: 0o700 });
-  const result: EvidenceExport = { schema_version: 1, run_id: run.run_id, reviewed: true, admission: 'pending', files: [], redaction_manifest: { schema_version: 1, run_id: run.run_id, files: [], required_evidence_redacted: false } };
+  const result: EvidenceExport = { schema_version: 1, run_id: run.run_id, ...(selection.excludedOutputIds.length ? { excluded_output_ids: selection.excludedOutputIds } : {}), reviewed: true, admission: 'pending', files: [], redaction_manifest: { schema_version: 1, run_id: run.run_id, files: [], required_evidence_redacted: false } };
   const digestMap = new Map<string, string>(), privateJournal: { artifact_id: string; original_sha256: string; exported_sha256: string }[] = [];
-  for (const file of run.sealed_files.filter(f => f.id !== 'normalized')) {
+  for (const file of selection.files.filter(f => f.id !== 'normalized')) {
     const source = await resolveWithin(run.run_directory, file.path), relativeOut = `${file.id}/${file.name}`;
     await mkdir(join(options.outputDirectory, file.id), { mode: 0o700 }); const destination = await resolveWithin(options.outputDirectory, relativeOut, true);
     const changes: RedactionChange[] = [], fileRules = rules.filter(r => r.artifact_id === file.id);
@@ -125,9 +206,12 @@ export async function exportEvidence(options: ExportOptions): Promise<EvidenceEx
             const lossless = decodeCodex164WebRecord(item.raw!, run.capabilities.version, run.limits.ndjson_line_bytes);
             if (evidenceNeedsPrivacyChange(lossless.id_occurrences.map(id => id.value), secrets)) throw new ContributeError('WEB_PROOF_REDACTION', 'Privacy review requires changing a duplicate ID witness.', 6, 'Keep this evidence private; its exact-byte compatibility proof is revoked.');
           }
-          const required = (pointer: string) => file.role === 'recorder' || prefixHashes.has(file.sha256) || critical.some(r => r.artifact_sha256 === file.sha256 && r.record_ordinal === item.ordinal && overlaps(r.json_pointer, pointer));
+          const witnessed = (pointer: string) => critical.filter(r => r.artifact_sha256 === file.sha256 && r.record_ordinal === item.ordinal && relies(r, pointer));
+          const exactBytes = file.role === 'recorder' || prefixHashes.has(file.sha256);
+          const required = (pointer: string) => exactBytes || witnessed(pointer).length > 0;
+          const maskText: MaskText = (pointer, value) => { const proof = exactBytes ? [] : witnessed(pointer); return proof.length && proof.every(r => closing.includes(r)) ? maskClosingText(value, [run.workspace, run.run_directory], secrets) : null; };
           const beforeChanges = changes.length;
-          const cleaned = redact(item.value, '', item.ordinal, fileRules, secrets, required, changes, matched, '', desktop);
+          const cleaned = redact(item.value, '', item.ordinal, fileRules.filter(r => r.record_ordinal === item.ordinal), secrets, required, changes, matched, '', desktop, maskText, masked);
           if (protectedWeb && changes.length !== beforeChanges) throw new ContributeError('WEB_PROOF_REDACTION', 'Privacy review requires changing a web compatibility source.', 6, 'Keep this evidence private; its exact-byte compatibility proof is revoked.');
           await target.writeFile(changes.length === beforeChanges ? item.raw! : `${JSON.stringify(cleaned)}\n`);
         }
@@ -156,7 +240,7 @@ export async function exportEvidence(options: ExportOptions): Promise<EvidenceEx
       return false;
     });
   }
-  const referenceRedacted = (reference: SourceReference | null) => reference !== null && result.redaction_manifest.files.some(file => { const original = run.sealed_files.find(f => f.id === file.artifact_id); return original?.sha256 === reference.artifact_sha256 && file.changes.some(change => change.record_ordinal === reference.record_ordinal && overlaps(change.json_pointer, reference.json_pointer)); });
+  const referenceRedacted = (reference: SourceReference | null) => reference !== null && result.redaction_manifest.files.some(file => { const original = run.sealed_files.find(f => f.id === file.artifact_id); return original?.sha256 === reference.artifact_sha256 && file.changes.some(change => !masked.has(change) && change.record_ordinal === reference.record_ordinal && relies(reference, change.json_pointer)); });
   for (const observation of [...evidence.observations.model, ...evidence.observations.effort]) if (referenceRedacted(observation.evidence)) { observation.value = null; observation.source = 'unavailable'; observation.evidence = null; }
   for (const name of ['seed', 'response', 'terminal'] as const) if (referenceRedacted(evidence.observations[name])) evidence.observations[name] = null;
   for (const event of evidence.events) if (referenceRedacted(event.reference)) { event.model = null; event.effort = null; }
@@ -175,7 +259,7 @@ export async function exportEvidence(options: ExportOptions): Promise<EvidenceEx
   // Private source digests do not appear in the public redaction manifest.
   // Regenerating an identical export must leave its existing journal intact.
   const journal = join(run.run_directory, 'private', `export-${recordDigest(result)}.json`);
-  const bytes = Buffer.from(canonicalJson({ run_id: run.run_id, files: privateJournal }));
+  const bytes = Buffer.from(canonicalJson({ run_id: run.run_id, ...(selection.excludedOutputIds.length ? { excluded_output_ids: selection.excludedOutputIds } : {}), files: privateJournal }));
   try {
     const prior = await readBounded(journal, bytes.length);
     if (!prior.equals(bytes)) throw new ContributeError('EXPORT_JOURNAL_CHANGED', 'The export journal differs from the sealed source mapping.', 7, 'Preserve both records for review.');

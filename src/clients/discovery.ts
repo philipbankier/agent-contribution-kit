@@ -30,6 +30,24 @@ async function usable(path: string, cwd: string): Promise<boolean> {
   } catch { return false; }
 }
 
+function macCodexPaths(home: string): string[] {
+  const roots = ['/Applications'];
+  if (isAbsolute(home)) roots.push(join(home, 'Applications'));
+  return roots.flatMap(root => [
+    'Codex.app/Contents/Resources/codex',
+    'Codex.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
+    'ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
+  ].map(cli => join(root, cli)));
+}
+
+// Resolve the host's CLI before stripping session variables from the trial.
+// Only accept paths that ordinary app discovery would also consider.
+export async function activeCodexExecutable(environment: NodeJS.ProcessEnv): Promise<string | undefined> {
+  const path = environment.CODEX_APP_RUNTIME_CLI_PATH;
+  if (process.platform !== 'darwin' || !path || !macCodexPaths(environment.HOME || homedir()).includes(path)) return;
+  if (await usable(path, await realpath(process.cwd()))) return path;
+}
+
 /** Only called when the donor did not supply --client-executable. No shell,
  * install, login, desktop UI launch or version selection by trial and error. */
 export async function resolveClientExecutable(client: ClientId, environment: NodeJS.ProcessEnv): Promise<string> {
@@ -46,17 +64,8 @@ export async function resolveClientExecutable(client: ClientId, environment: Nod
   }
 
   if (client === 'codex') {
-    const roots = ['/Applications'];
-    if (isAbsolute(home)) roots.push(join(home, 'Applications'));
-    for (const root of roots) {
-      for (const cli of [
-        'Codex.app/Contents/Resources/codex',
-        'Codex.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
-        'ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex',
-      ]) {
-        const path = join(root, cli);
-        if (await usable(path, cwd)) return path;
-      }
+    for (const path of macCodexPaths(home)) {
+      if (await usable(path, cwd)) return path;
     }
   } else if (isAbsolute(home)) {
     const standalone = join(home, '.local/share/claude/ClaudeCode.app/Contents/MacOS/claude');

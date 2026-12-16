@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { ContributeError } from '../../src/shared/errors.js';
-import { assertRecord, assertDeliveryComponent, validateRecord, parseRecord, parseJsonStrict, canonicalJson, recordDigest, sha256Bytes, assertSafeRelativePath, assertSafeRelativePattern, assertUniquePaths, DEFAULT_LIMITS, recordSchemas } from '../../src/contracts/index.js';
+import { assertRecord, assertDeliveryComponent, validateRecord, parseRecord, parseJsonStrict, canonicalJson, recordDigest, sha256Bytes, assertSafeRelativePath, assertSafeRelativePattern, assertUniquePaths, DEFAULT_LIMITS, recordSchemas, recordSchemasV2 } from '../../src/contracts/index.js';
 import type { RecordKind, RecordMap, SubmissionV1, TaskV1 } from '../../src/contracts/index.js';
 import * as f from '../../fixtures/contracts/builders.js';
 
@@ -33,7 +33,7 @@ for (const kind of Object.keys(examples) as RecordKind[]) {
     const record = examples[kind](); valid(kind, record);
     assert.equal(canonicalJson(parseRecord(kind, canonicalJson(record))), canonicalJson(record));
     invalid(kind, { ...record, untrusted_override: true }, 'SCHEMA_INVALID');
-    invalid(kind, { ...record, schema_version: 2 }, 'SCHEMA_INVALID');
+    invalid(kind, { ...record, schema_version: 3 }, 'SCHEMA_INVALID');
   });
 }
 
@@ -191,4 +191,8 @@ test('same-session continuation retains multiple raw transcript captures with un
   record.segments.push({ ...record.segments[0]!, id: 'segment-2', started_at: '2026-12-05T12:02:00.000Z', ended_at: '2026-12-05T12:03:00.000Z', recorder_seq_start: 6, recorder_seq_end: 10 });
   valid('submission', record);
   record.evidence.transcripts.push({ session_id: 'different-child', artifact_id: later.id }); invalid('submission', record, 'DUPLICATE_ID');
+});
+
+test('v2 schema exports are separate from immutable v1 schemas', async () => {
+  for (const [id, schema] of Object.entries(recordSchemasV2)) assert.equal(await readFile(`schemas/v2/${id}.schema.json`, 'utf8'), canonicalJson(schema));
 });

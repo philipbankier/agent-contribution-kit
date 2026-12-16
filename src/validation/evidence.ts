@@ -1,5 +1,5 @@
 import { parseRecord, sha256Bytes, canonicalJson, DEFAULT_LIMITS } from '../contracts/index.js';
-import type { JsonValue, NormalizedEvidenceV1, SourceReference } from '../contracts/types.js';
+import type { JsonValue, NormalizedEvidence, NormalizedEvidenceV1, SourceReference, EvidenceFinding, EvidenceFindingKind } from '../contracts/types.js';
 import type { EvidenceInventory, EvidenceSource } from '../core/client.js';
 import { mergeEvidence } from '../core/seal.js';
 import { readBounded } from '../shared/io.js';
@@ -11,9 +11,11 @@ import { corroborateCodexWeb, readCodexWebSource } from '../clients/codex-web.js
 import { normalizeEvidence } from '../clients/evidence.js';
 import { check, object } from './shared.js';
 import type { EvidenceOptions, EvidenceVerdict } from './types.js';
-import { verifyRecordedBoundaries } from './recorded.js';
+import { verifyRecordedBoundaries, verifySubmittedRecorder } from './recorded.js';
 import { inspectDesktopEvidence } from '../desktop/evidence.js';
 import { ContributeError } from '../shared/errors.js';
+import { nativeGapFinding, type EvidenceIssueSink } from './findings.js';
+import { verifyPublicRedactions, referenceWasRedacted, type RedactionEvidence } from './redaction.js';
 
 interface Source extends EvidenceSource { segment: string; public_id: string; public_artifact_id: string; count: number; owner: string | null }
 const safeSession = (value: string) => /^[a-zA-Z0-9_./:-]{1,256}$/.test(value) && !value.includes('..');
@@ -29,20 +31,39 @@ async function referenceValue(reference: SourceReference, sources: Source[], opt
 }
 /** Read only submitted bytes. Donor indexes provide locators; native content establishes observations and graph coverage. */
 export async function verifyNativeEvidence(options: EvidenceOptions): Promise<EvidenceVerdict> {
-  const { task, submission, artifacts } = options, gaps: string[] = [], ineligible: string[] = [];
-  const missing = (message: string) => { if (!gaps.includes(message)) gaps.push(message); };
-  const reject = (message: string) => { if (!ineligible.includes(message)) ineligible.push(message); };
+  const { task, submission, artifacts } = options, gaps: string[] = [], ineligible: string[] = [], findings: EvidenceFinding[] = [];
+  const add = (code: string, kind: EvidenceFindingKind, message: string) => { if (!findings.some(f => f.code === code && f.kind === kind && f.message === message)) findings.push({ code, kind, message }); };
+  const missing: EvidenceIssueSink = (message, kind = 'integrity_violation', code = 'unclassified-evidence-failure') => { if (!gaps.includes(message)) gaps.push(message); add(code, kind, message); };
+  const absent = (message: string, code = 'native-evidence-unavailable') => missing(message, 'missing_evidence', code);
+  const reject = (message: string, code = 'native-condition-violation') => { if (!ineligible.includes(message)) ineligible.push(message); add(code, 'condition_violation', message); };
+  const finish = (evidence: NormalizedEvidence | null): EvidenceVerdict => {
+    const status = ineligible.length || submission.schema_version === 2 && findings.some(f => f.kind === 'integrity_violation') ? 'fail' : gaps.length ? 'inconclusive' : 'pass';
+    return { evidence, checks: [check('native-evidence', status, [...ineligible, ...gaps].join(' ') || 'Exact seed, native model/response, final ending and complete descendant evidence were independently rederived.')], gaps, ineligible, findings };
+  };
+  const redactions = await verifyPublicRedactions(options, missing);
+  const recorder = await verifySubmittedRecorder(options, missing);
   if (task.extensions?.participation && !publicSharedSkillsValid(submission, artifacts))
     reject('Shared skill files must match the separately disclosed supplemental inventory.');
   if (submission.harness.surface !== 'desktop' && submission.extensions?.desktop !== undefined)
     reject('A CLI submission cannot claim an app evidence summary.');
   const normalizedFile = artifacts.find(artifact => artifact.id === submission.evidence.normalized);
-  if (!normalizedFile) return { evidence: null, checks: [check('native-evidence', 'inconclusive', 'Normalized evidence is absent.')], gaps: ['Normalized evidence is absent.'], ineligible };
-  let claimed: NormalizedEvidenceV1;
+  if (!normalizedFile) {
+    if (submission.evidence.normalized !== null) missing('The declared normalized evidence artifact is absent.', 'integrity_violation', 'normalized-reference-missing');
+    else absent('Normalized evidence is absent.', 'normalized-evidence-unavailable');
+    if (artifacts.some(file => file.role === 'native-evidence')) missing('Retained native evidence requires a bound normalized index.', 'integrity_violation', 'unindexed-native-evidence');
+    if (submission.configuration.observed.model.source === 'native' || submission.configuration.observed.effort.source === 'native') missing('Native observations are claimed without retained normalized evidence.', 'integrity_violation', 'unsupported-native-claim');
+    if (submission.evidence.normalized === null) await verifyUnidentifiedEvidence(options, { schema_version: 2, run_id: submission.run_id, root_session_id: null, sessions: [], sources: [], events: [], gaps: [], observations: { model: [], effort: [], seed: null, response: null, terminal: null } }, missing, absent, redactions);
+    return finish(null);
+  }
+  let claimed: NormalizedEvidence;
   try { await hashFile(normalizedFile.path, { expectedSha256: normalizedFile.sha256, expectedSizeBytes: normalizedFile.size_bytes, maxBytes: 16 * 1024 * 1024 }); claimed = parseRecord('normalized-evidence', await readBounded(normalizedFile.path, 16 * 1024 * 1024)); }
-  catch { return { evidence: null, checks: [check('native-evidence', 'inconclusive', 'The normalized index is malformed or oversized.')], gaps: ['The normalized index is malformed or oversized.'], ineligible }; }
-  if (claimed.run_id !== submission.run_id || claimed.root_session_id !== submission.segments[0]!.native_session_id) reject('The native root or run identity contradicts the submission.');
+  catch { missing('The normalized index is malformed or oversized.', 'integrity_violation', 'normalized-index-invalid'); return finish(null); }
+  if (claimed.run_id !== submission.run_id || claimed.root_session_id !== submission.segments[0]!.native_session_id) missing('The native root or run identity contradicts the submission.', 'integrity_violation', 'native-identity-contradiction');
   const root = submission.segments[0]!.native_session_id, sources: Source[] = [];
+  if (root === null) {
+    await verifyUnidentifiedEvidence(options, claimed, missing, absent, redactions);
+    return finish(claimed);
+  }
   if (new Set(claimed.sources.map(source => source.artifact_id)).size !== claimed.sources.length) missing('Multiple source identities reuse the same native artifact.');
   const expectedFormats = new Set(['stream', 'transcript', 'hooks', 'stderr'].map(suffix => `${submission.harness.client}:${suffix}`));
   for (const declared of claimed.sources) {
@@ -69,7 +90,7 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
         reject('App evidence requires one fresh, untimed, existing Claude Code desktop trial with native permissions.');
       if (submission.evidence.transcripts.length !== 1 || selected.some(source => source.format.endsWith(':transcript') && source.owner !== root) ||
           submission.evidence.native_streams.length !== selected.filter(item => item.format === 'claude-code:hooks').length)
-        missing('App transcript and optional hook roles do not identify the same trial.');
+        missing('App transcript and optional hook roles do not identify the same trial.', 'integrity_violation', 'app-trial-identity');
       try {
         const observed = await inspectDesktopEvidence({ task, seed: options.seed, inventory });
         const summary = { evidence: observed.desktop.evidence, replies: observed.desktop.replies };
@@ -82,14 +103,14 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
         inventories.push({ segmentId: segment.id, inventory });
         records.push({ segmentId: segment.id, evidence: observed.evidence });
       } catch (error) {
-        missing(error instanceof ContributeError && error.code === 'DESKTOP_EVIDENCE' ? error.message : 'The app transcript cannot be independently validated.');
+        missing(error instanceof ContributeError && error.code === 'DESKTOP_EVIDENCE' ? error.message : 'The app transcript cannot be independently validated.', 'integrity_violation', 'app-evidence-invalid');
       }
       continue;
     }
     if (claimed.extensions?.desktop !== undefined) reject('CLI evidence cannot claim desktop collection.');
     // Recompute from submitted hash-checked raw bytes; donor compatibility annotations are never consulted.
     const compatibility = submission.harness.client === 'codex' ? await corroborateCodexWeb(selected, root, submission.harness.client_version) : null;
-    const gap = (code: string, session: string | null = null, source: string | null = null) => { if (!inventory.gaps.some(item => item.code === code && item.session_id === session && item.source_id === source)) inventory.gaps.push({ code, description: `Independent native evidence check: ${code}.`, session_id: session, source_id: source, required: true }); };
+    const gap = (code: string, session: string | null = null, source: string | null = null) => { if (!inventory.gaps.some(item => item.code === code && item.session_id === session && item.source_id === source)) inventory.gaps.push({ code, description: `Independent native evidence check: ${code}.`, session_id: session, source_id: source, required: true }); const finding = nativeGapFinding(code, `Independent native evidence check: ${code}.`); if (finding.kind === 'integrity_violation') missing(finding.message, finding.kind, finding.code); };
     const session = (id: string, parent: string | null) => {
       if (!safeSession(id)) { gap('invalid-session-id'); return null; }
       const prior = sessions.get(id); if (prior) { if (parent && prior.parent_id !== parent) gap('parent-link-conflict', id); return prior; }
@@ -154,7 +175,7 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
     const lastChildHook = new Map<string, boolean>();
     for (const source of ordered) {
       if (source.format.endsWith(':stderr')) continue;
-      let active = source.owner ?? root, fork: string | null = null, inherited = false, identity = !source.format.endsWith(':transcript'), transcriptSeedIdentity = false;
+      let active: string = source.owner ?? root, fork: string | null = null, inherited = false, identity = !source.format.endsWith(':transcript'), transcriptSeedIdentity = false;
       for await (const line of readCodexWebSource(source, compatibility, { maxLineBytes: DEFAULT_LIMITS.ndjson_line_bytes, maxTotalBytes: 1024 * 1024 * 1024 })) {
         source.count++;
         if (source.count > 100_000 || line.kind === 'gap') { source.complete = false; gap('native-parse-gap', active, source.id); if (source.count > 100_000) break; continue; }
@@ -193,7 +214,7 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
         }
         if (inherited) continue;
         const codexChildHook = submission.harness.client === 'codex' && source.format.endsWith(':hooks') && fact.child && ['SubagentStart', 'SubagentStop'].includes(fact.type);
-        const actor = (codexChildHook ? sessions.get(fact.child!)?.parent_id : null) ?? fact.session ?? active;
+        const actor: string = (codexChildHook ? sessions.get(fact.child!)?.parent_id : null) ?? fact.session ?? active;
         if (!sessions.has(actor) && actor !== root && source.format.endsWith(':hooks')) { gap('unlinked-hook-session', actor, source.id); continue; }
         const owner = session(actor, actor === root ? null : sessions.get(actor)?.parent_id ?? fact.parent ?? root); if (!owner) continue;
         if (!owner.source_ids.includes(source.id)) owner.source_ids.push(source.id);
@@ -235,40 +256,45 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
     inventories.push({ segmentId: segment.id, inventory });
     try {
       const normalized = await normalizeEvidence(submission.harness.client, inventory);
+      if (normalized.root_session_id === null) throw new Error('Known native root disappeared during normalization');
       if (streamTerminalReference && normalized.observations.terminal && normalized.sources.some(source => source.sha256 === normalized.observations.terminal!.artifact_sha256 && source.format.endsWith(':hooks'))) normalized.observations.terminal = streamTerminalReference;
-      records.push({ segmentId: segment.id, evidence: normalized });
+      records.push({ segmentId: segment.id, evidence: { ...normalized, schema_version: 1, root_session_id: normalized.root_session_id } });
     }
-    catch { missing(`Segment ${segment.id} cannot be normalized within strict bounds.`); }
+    catch { missing(`Segment ${segment.id} cannot be normalized within strict bounds.`, 'integrity_violation', 'normalization-invalid'); }
   }
-  if (records.length !== submission.segments.length) return { evidence: null, checks: [check('native-evidence', 'inconclusive', gaps.join(' '))], gaps, ineligible };
+  if (records.length !== submission.segments.length) absent('One or more segments lack independently normalized evidence.', 'native-normalization-unavailable');
+  if (!records.length) return finish(null);
   let evidence: NormalizedEvidenceV1;
-  try { evidence = mergeEvidence(records); } catch { return { evidence: null, checks: [check('native-evidence', 'inconclusive', 'Contradictory native session graph.')], gaps: [...gaps, 'Contradictory native session graph.'], ineligible }; }
+  try { const merged = mergeEvidence(records); if (merged.schema_version !== 1) throw new Error('Unexpected native graph version'); evidence = merged; } catch { missing('Contradictory native session graph.', 'integrity_violation', 'native-session-graph-contradiction'); return finish(null); }
   if (submission.harness.surface === 'desktop') {
     // Redaction updates source digests and references. Compare all independently
     // derived facts after rebuilding those references from the exported bytes.
-    if (canonicalJson(claimed) !== canonicalJson(evidence)) missing('The exported app index differs from the independently reconstructed evidence.');
+    if (canonicalJson({ ...claimed, schema_version: 1 }) !== canonicalJson(evidence)) missing('The exported app index differs from the independently reconstructed evidence.');
   }
-  await verifyRecordedBoundaries(options, records, inventories, evidence, missing);
-  for (const gap of evidence.gaps.filter(item => item.required)) missing(`${gap.code}${gap.session_id ? ` (${gap.session_id})` : ''}.`);
+  await verifyRecordedBoundaries(options, records, inventories, evidence, missing, redactions, recorder);
+  verifyClaimedFacts(claimed, evidence, missing);
+  for (const gap of evidence.gaps.filter(item => item.required)) { const finding = nativeGapFinding(gap.code, `${gap.code}${gap.session_id ? ` (${gap.session_id})` : ''}.`); missing(finding.message, finding.kind, finding.code); }
   for (const gap of claimed.gaps.filter(item => item.required)) {
     const independentlyResolved = gap.session_id === root && gap.source_id === null && ['session-not-settled', 'native-terminal-not-observed', 'terminal-not-observed'].includes(gap.code) && evidence.gaps.some(derived => derived.code === gap.code && derived.session_id === root && !derived.required) && (evidence.extensions?.recorder_limit !== undefined || evidence.extensions?.resumed_root_terminals !== undefined);
-    if (!independentlyResolved) missing(`Exported required evidence gap: ${gap.code}${gap.session_id ? ` (${gap.session_id})` : ''}.`);
+    if (!independentlyResolved) { const finding = nativeGapFinding(gap.code, `Exported required evidence gap: ${gap.code}${gap.session_id ? ` (${gap.session_id})` : ''}.`); missing(finding.message, finding.kind, finding.code); }
   }
   if (!task.execution.subagents && evidence.sessions.length > 1) reject('The native trial used subagents forbidden by this task condition.');
   const seed = evidence.observations.seed ? await referenceValue(evidence.observations.seed, sources, options) : undefined;
-  if (typeof seed !== 'string' || !Buffer.from(seed).equals(options.seed) || sha256Bytes(options.seed) !== submission.seed_sha256) missing('The exact initial seed was not corroborated by native inference evidence.');
-  if (!evidence.observations.response) missing('No native response after the seed is retained.');
+  if (typeof seed !== 'string' || seed.includes('[REDACTED:') && referenceWasRedacted(redactions, evidence.observations.seed)) absent('The exact initial seed was not corroborated by native inference evidence.', 'native-seed-unavailable');
+  else if (!Buffer.from(seed).equals(options.seed) || sha256Bytes(options.seed) !== submission.seed_sha256) missing('The exact initial seed was not corroborated by native inference evidence.', 'condition_violation', 'native-seed-mismatch');
+  if (!evidence.observations.response) absent('No native response after the seed is retained.', 'native-response-unavailable');
   const seedReference = evidence.observations.seed;
   if (seedReference && evidence.events.some(event => event.actor_id === root && event.reference.artifact_sha256 === seedReference.artifact_sha256 && event.ordinal < seedReference.record_ordinal && ['assistant_output', 'tool_call', 'agent_spawn'].includes(event.kind))) missing('Native inference activity precedes the exact initial seed in the root transcript.');
-  const models = evidence.observations.model.filter(item => item.source === 'native' && item.value !== null && item.evidence && evidence.events.some(event => event.actor_id === root && event.reference.artifact_sha256 === item.evidence!.artifact_sha256 && event.reference.record_ordinal === item.evidence!.record_ordinal));
-  if (!models.length) missing('The model identity is unavailable in native evidence.');
+  const observedModels = evidence.observations.model.filter(item => item.source === 'native' && item.value !== null && item.evidence && evidence.events.some(event => event.actor_id === root && event.reference.artifact_sha256 === item.evidence!.artifact_sha256 && event.reference.record_ordinal === item.evidence!.record_ordinal));
+  const models = observedModels.filter(item => !item.value!.includes('[REDACTED:') || !referenceWasRedacted(redactions, item.evidence));
+  if (observedModels.length !== models.length) absent('A required model identity was redacted.', 'model-redacted');
+  if (!models.length) absent('The model identity is unavailable in native evidence.', 'native-model-unavailable');
   const requested = submission.configuration.requested.model;
   // The CLI may echo a selected alias in hooks and emit the resolved ID on
   // assistant turns. A second resolved ID still counts as a model switch.
   const alias = ['1.5.0', '1.6.0'].includes(submission.harness.adapter_version) && submission.harness.client === 'claude-code' &&
     task.condition.settings === 'contributor_selected' && ['haiku', 'sonnet', 'opus'].includes(requested);
   const resolved = new Set(models.map(item => item.value!).filter(name => name !== requested));
-  if (models.some(item => item.value!.includes('[REDACTED:'))) missing('A required model identity was redacted.');
   if (task.execution.model_switch_policy === 'forbidden' && resolved.size) {
     const [id] = resolved;
     const family = /^claude-(?:\d+(?:-\d+)?-)?(haiku|sonnet|opus)-\d+(?:-\d+)*$/.exec(id!)?.[1];
@@ -278,10 +304,102 @@ export async function verifyNativeEvidence(options: EvidenceOptions): Promise<Ev
     const declared = submission.configuration.observed[key];
     const rootObservations = evidence.observations[key].filter(item => item.evidence && evidence.events.some(event => event.actor_id === root && event.reference.artifact_sha256 === item.evidence!.artifact_sha256 && event.ordinal === item.evidence!.record_ordinal));
     if (declared.source === 'native' && !rootObservations.some(item => canonicalJson(item) === canonicalJson(declared))) missing(`The claimed observed ${key} does not resolve to a retained root native record.`);
-    if (key === 'effort' && submission.configuration.requested.effort !== null && rootObservations.some(item => item.value !== null && item.value !== submission.configuration.requested.effort)) reject('Native root effort differs from the predeclared requested effort.');
+    if (key === 'effort' && rootObservations.some(item => item.value?.includes('[REDACTED:') && referenceWasRedacted(redactions, item.evidence))) absent('The native effort observation was redacted.', 'effort-redacted');
+    if (key === 'effort' && submission.configuration.requested.effort !== null && rootObservations.some(item => item.value !== null && !(item.value.includes('[REDACTED:') && referenceWasRedacted(redactions, item.evidence)) && item.value !== submission.configuration.requested.effort)) reject('Native root effort differs from the predeclared requested effort.');
     if (declared.source === 'unavailable' && declared.value !== null) missing(`Unavailable ${key} was assigned a value.`);
   }
-  if (!evidence.observations.terminal) missing('No allowed final terminal boundary is established.');
-  const status = ineligible.length ? 'fail' : gaps.length ? 'inconclusive' : 'pass';
-  return { evidence, checks: [check('native-evidence', status, [...ineligible, ...gaps].join(' ') || 'Exact seed, native model/response, final ending and complete descendant evidence were independently rederived.')], gaps, ineligible };
+  if (!evidence.observations.terminal) absent('No allowed final terminal boundary is established.', 'native-terminal-unavailable');
+  return finish(claimed.schema_version === 2 ? { ...evidence, schema_version: 2 } : evidence);
+}
+
+/** No native root is invented to make an ordinary attempt fit a strict record.
+ * Retained facts still have to resolve to their exact source bytes. */
+async function verifyUnidentifiedEvidence(options: EvidenceOptions, claimed: NormalizedEvidence,
+  problem: EvidenceIssueSink, absent: (message: string, code?: string) => void, redactions: RedactionEvidence): Promise<void> {
+  const { submission, artifacts } = options;
+  absent('The native root session identity is unavailable.', 'native-session-unavailable');
+  const sourceRecords = new Map<string, { value: JsonValue; fact: ReturnType<typeof nativeFact> }[]>();
+  if (new Set(claimed.sources.map(source => source.artifact_id)).size !== claimed.sources.length) problem('Multiple source identities reuse the same native artifact.', 'integrity_violation', 'duplicate-native-source');
+  for (const source of claimed.sources) {
+    const file = artifacts.find(artifact => artifact.id === source.artifact_id);
+    if (!file || file.sha256 !== source.sha256 || source.format === 'kit:recorder' && source.artifact_id !== submission.evidence.recorder || source.format !== 'kit:recorder' && file.role !== 'native-evidence') {
+      problem('A retained source is not bound to its declared artifact.', 'integrity_violation', 'unbound-native-source'); continue;
+    }
+    await hashFile(file.path, { expectedSha256: file.sha256, expectedSizeBytes: file.size_bytes, maxBytes: DEFAULT_LIMITS.native_export_bytes });
+    if (source.format === 'kit:recorder') continue;
+    if (!submission.evidence.native_streams.includes(file.id) && !submission.evidence.transcripts.some(item => item.artifact_id === file.id)) problem('A retained native source has no declared evidence role.', 'integrity_violation', 'native-role-mismatch');
+    if (![`${submission.harness.client}:stream`, `${submission.harness.client}:transcript`, `${submission.harness.client}:hooks`, `${submission.harness.client}:stderr`].includes(source.format)) {
+      absent('A native source uses an unsupported recorder format.', 'native-format-unavailable'); continue;
+    }
+    if (source.format.endsWith(':stderr')) continue;
+    const records: { value: JsonValue; fact: ReturnType<typeof nativeFact> }[] = [];
+    let count = 0, complete = true;
+    for await (const line of readNdjson(file.path, { maxLineBytes: DEFAULT_LIMITS.ndjson_line_bytes, maxTotalBytes: DEFAULT_LIMITS.native_export_bytes })) {
+      if (++count > 100_000) { complete = false; absent('A native source exceeds bounded normalization coverage.', 'normalization-limit'); break; }
+      if (line.kind === 'gap') { complete = false; absent('A native source contains unreadable records.', 'native-parse-gap'); continue; }
+      const fact = nativeFact(submission.harness.client, line.value, source.format);
+      if (source.format.endsWith(':stream') && fact.kind === 'session_start' && fact.session !== null) problem('The claimed absent root identity contradicts a retained native session start.', 'integrity_violation', 'native-root-omitted');
+      if (source.format.endsWith(':transcript') && line.ordinal === 0) {
+        const value = object(line.value), declaredOwner = submission.evidence.transcripts.find(item => item.artifact_id === source.artifact_id)?.session_id;
+        const codexRoot = submission.harness.client === 'codex' && value?.type === 'session_meta' && fact.session !== null && fact.parent === null;
+        const claudeRoot = submission.harness.client === 'claude-code' && typeof value?.sessionId === 'string' && typeof value.agentId !== 'string';
+        if (codexRoot || claudeRoot) problem('The claimed absent root identity contradicts retained owning transcript metadata.', 'integrity_violation', 'native-root-omitted');
+        const owner = submission.harness.client === 'codex' && value?.type === 'session_meta' ? fact.session : submission.harness.client === 'claude-code' ? value?.agentId ?? value?.sessionId : null;
+        if (typeof owner === 'string' && typeof declaredOwner === 'string' && owner !== declaredOwner) problem('The retained transcript identity contradicts its declared owner.', 'integrity_violation', 'transcript-identity-mismatch');
+      }
+      records[line.ordinal] = { value: line.value, fact };
+    }
+    sourceRecords.set(source.sha256, records);
+    if (count !== source.record_count || complete !== source.complete) problem('The normalized source count or completeness differs from retained bytes.', 'integrity_violation', 'source-index-mismatch');
+  }
+  if (artifacts.some(file => file.role === 'native-evidence' && !claimed.sources.some(source => source.artifact_id === file.id))) problem('The bundle has unindexed native evidence.', 'integrity_violation', 'unindexed-native-evidence');
+  const referenceFact = (reference: SourceReference | null) => reference ? sourceRecords.get(reference.artifact_sha256)?.[reference.record_ordinal] : undefined;
+  for (const kind of ['model', 'effort'] as const) {
+    for (const observation of claimed.observations[kind]) {
+      const native = referenceFact(observation.evidence);
+      if (observation.source === 'native' && (!native || native.fact[kind] !== observation.value || native.fact[`${kind}Pointer`] !== observation.evidence?.json_pointer)) problem(`A claimed native ${kind} is not present at its retained source reference.`, 'integrity_violation', 'unsupported-native-claim');
+    }
+    const observation = submission.configuration.observed[kind];
+    if (observation.source === 'native' && !claimed.observations[kind].some(item => canonicalJson(item) === canonicalJson(observation))) problem(`The claimed observed ${kind} is not retained in the normalized observations.`, 'integrity_violation', 'unsupported-native-claim');
+  }
+  for (const kind of ['seed', 'response', 'terminal'] as const) {
+    const reference = claimed.observations[kind], native = referenceFact(reference);
+    if (!reference) { absent(`The native ${kind} observation is unavailable.`, `native-${kind}-unavailable`); continue; }
+    const pointerMatches = kind === 'terminal' ? native?.fact.terminal !== null && reference.json_pointer === '' : native?.fact[`${kind}Pointer`] === reference.json_pointer;
+    if (!native || !pointerMatches) problem(`The claimed ${kind} is not present at its retained native source reference.`, 'integrity_violation', 'unsupported-native-claim');
+    else if (kind === 'seed') {
+      const seed = pointer(native.value, reference.json_pointer);
+      if (typeof seed !== 'string' || seed.includes('[REDACTED:') && referenceWasRedacted(redactions, reference)) absent('The exact initial seed is not retained.', 'native-seed-unavailable');
+      else if (!Buffer.from(seed).equals(options.seed)) problem('The retained initial seed differs from the published prompt.', 'condition_violation', 'native-seed-mismatch');
+    }
+  }
+  for (const event of claimed.events) {
+    const native = referenceFact(event.reference);
+    if (!native || native.fact.kind !== event.kind || native.fact.model !== event.model || native.fact.effort !== event.effort || native.fact.type !== event.native_type) problem('A normalized event contradicts its retained native source.', 'integrity_violation', 'normalized-event-contradiction');
+  }
+  for (const gap of claimed.gaps.filter(item => item.required)) { const finding = nativeGapFinding(gap.code, `Exported required evidence gap: ${gap.code}.`); problem(finding.message, finding.kind, finding.code); }
+  absent('The recorder cannot establish native session boundaries without a native root identity.', 'native-boundary-unavailable');
+  absent('The requested model cannot be attributed to a known root session.', 'native-model-attribution-unavailable');
+}
+
+/** A partial index may omit unavailable observations; retained assertions must
+ * never contradict independently reconstructed source facts. */
+function verifyClaimedFacts(claimed: NormalizedEvidence, actual: NormalizedEvidence, problem: EvidenceIssueSink): void {
+  for (const kind of ['model', 'effort'] as const) for (const observation of claimed.observations[kind]) {
+    if (observation.source === 'native' && !actual.observations[kind].some(item => canonicalJson(item) === canonicalJson(observation))) problem(`The normalized ${kind} observation is not independently supported.`, 'integrity_violation', 'normalized-observation-contradiction');
+  }
+  for (const kind of ['seed', 'response', 'terminal'] as const) if (claimed.observations[kind] && canonicalJson(claimed.observations[kind]) !== canonicalJson(actual.observations[kind])) problem(`The normalized ${kind} reference differs from the independently derived observation.`, 'integrity_violation', 'normalized-observation-contradiction');
+  for (const session of claimed.sessions) {
+    const derived = actual.sessions.find(item => item.id === session.id);
+    if (!derived || session.parent_id !== derived.parent_id || session.terminal_observed && !derived.terminal_observed) problem('The claimed native session graph or terminal state is not supported.', 'integrity_violation', 'normalized-session-contradiction');
+  }
+  const eventKey = (event: NormalizedEvidence['events'][number]) => `${event.source_id}:${event.ordinal}`;
+  const events = new Map(actual.events.map(event => [eventKey(event), event]));
+  const comparable = ({ received_at: _received, model: _model, effort: _effort, ...event }: NormalizedEvidence['events'][number]) => canonicalJson(event);
+  if (claimed.events.some(event => {
+    const derived = events.get(eventKey(event));
+    // Privacy export can remove observations while retaining the event itself.
+    // Absence is not an assertion, but every non-null value must still match.
+    return !derived || comparable(event) !== comparable(derived) || event.model !== null && event.model !== derived.model || event.effort !== null && event.effort !== derived.effort;
+  })) problem('A claimed normalized event contradicts its reconstructed native source.', 'integrity_violation', 'normalized-event-contradiction');
 }
