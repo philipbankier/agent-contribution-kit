@@ -1,0 +1,204 @@
+// A complete Claude Code contribution from synthetic records: the kit's own collection, seal, privacy
+// review, package and validation code runs on them. Anything named "canary" must never reach a public file.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir, userInfo } from 'node:os';
+import { dirname, join } from 'node:path';
+import { collectEvidence, normalizeEvidence } from '../../src/clients/evidence.js';
+import { canonicalJson, parseRecord, sha256Bytes } from '../../src/contracts/index.js';
+import { prepareRun, sealRun, setRunOutcome, startRun, type PrepareRunOptions, type RunState } from '../../src/core/index.js';
+import { collectDesktop, prepareDesktop } from '../../src/desktop/index.js';
+import { accountNames, emailAddress, exportEvidence, hasHomePath, maskClosingText, type RedactionRule } from '../../src/evidence/export.js';
+import { assertPublicationPrivacy, readRedactionRules, reviewPrivacy } from '../../src/evidence/privacy-review.js';
+import { readJson } from '../../src/shared/io.js';
+import { packageRun, readLocalPackage, validateLocalPackage } from '../../src/shared/package.js';
+import { project as makeProject, SEED, task as makeTask } from '../../fixtures/contracts/builders.js';
+import { FakeClient } from '../../fixtures/core/fake-client.js';
+
+type Row = Record<string, unknown>;
+type Records = { stream: Row[]; hooks: Row[]; transcript: Row[] };
+const session = '11111111-2222-4333-8444-555555555555', version = '2.1.259', me = userInfo().username;
+const background = 'This is a recorded benchmark trial.', answer = 'Please continue using your own judgment.';
+let count = 0;
+const id = () => `00000000-0000-4000-8000-${String(++count).padStart(12, '0')}`;
+const live = (type: string, extra: Row = {}): Row => ({ type, session_id: session, uuid: id(), ...extra });
+const row = (type: string, extra: Row = {}): Row => ({ parentUuid: id(), isSidechain: false, type, uuid: id(), timestamp: new Date().toISOString(), userType: 'external', entrypoint: 'sdk-cli', cwd: '{{WORKSPACE}}', sessionId: session, version, gitBranch: 'HEAD', ...extra });
+const hook = (name: string, extra: Row = {}): Row => ({ session_id: session, transcript_path: '{{TRANSCRIPT}}', cwd: '{{WORKSPACE}}', permission_mode: 'default', hook_event_name: name, ...extra });
+const says = (content: Row[], stop: string | null = null, extra: Row = {}): Row => ({ id: `msg_${id()}`, type: 'message', role: 'assistant', model: 'example-model', content, stop_reason: stop, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 }, ...extra });
+const typed = (content: unknown, extra: Row = {}): Row => ({ message: { role: 'user', content }, ...extra });
+const text = (value: string): Row => ({ type: 'text', text: value });
+
+/** One tool call as Claude Code writes it to its live log, hooks and transcript. */
+function call(name: string, input: Row, output = 'ok'): Records {
+  const tool = `toolu_${id()}`, use = { type: 'tool_use', id: tool, name, input, caller: { type: 'direct' } }, result = typed([{ type: 'tool_result', tool_use_id: tool, content: output }]);
+  return {
+    stream: [live('assistant', { message: says([use]), parent_tool_use_id: null }), live('user', { ...result, tool_use_result: { stdout: output } })],
+    hooks: [hook('PreToolUse', { tool_name: name, tool_input: input, tool_use_id: tool }), hook('PostToolUse', { tool_name: name, tool_input: input, tool_use_id: tool, tool_response: { stdout: output } })],
+    transcript: [row('assistant', { message: says([use], 'tool_use') }), row('user', { ...result, toolUseResult: { stdout: output } })],
+  };
+}
+function trial(closing: string, steps: Records[] = [], result: Row = {}): Records {
+  return {
+    stream: [live('system', { subtype: 'init', cwd: '{{WORKSPACE}}', model: 'example-model', permissionMode: 'default', claude_code_version: version, tools: ['Bash', 'mcp__canary_crm__export'], output_style: 'Canary style', memory_paths: { auto: '/Users/example/memory' } }),
+      ...steps.flatMap(step => step.stream), live('assistant', { message: says([text(closing)]) }),
+      live('result', { subtype: 'success', is_error: false, result: closing, stop_reason: 'end_turn', terminal_reason: 'completed', permission_denials: [], ...result })],
+    hooks: [hook('SessionStart', { source: 'startup' }), hook('UserPromptSubmit', { prompt: SEED }), ...steps.flatMap(step => step.hooks), hook('Stop', { stop_hook_active: false, last_assistant_message: closing })],
+    transcript: [{ type: 'queue-operation', operation: 'enqueue', timestamp: new Date().toISOString(), sessionId: session, content: SEED }, row('user', typed(SEED)), ...steps.flatMap(step => step.transcript), row('assistant', { message: says([text(closing)], 'end_turn') })],
+  };
+}
+/** Everything a customized setup adds around a task, in the shapes Claude Code uses, plus kinds it might add later. */
+function customized(): Records {
+  const notice = `<task-notification><output-file>/private/tmp/claude-502/-Users-example-canary/tasks/a.output</output-file></task-notification>`;
+  const around = {
+    stream: [live('system', { subtype: 'hook_response', hook_id: 'hook-1', hook_event: 'SessionStart', hook_name: 'SessionStart:canary', output: 'Canary output.', stdout: 'Canary output.', exit_code: 0, outcome: 'success' }),
+      live('rate_limit_event', { rate_limit_info: { status: 'allowed', overageDisabledReason: 'canary_org' } }),
+      live('user', typed([text('Canary skill text.')], { isSynthetic: true })),
+      live('not_invented_yet', { message: { role: 'user', content: 'Canary request copy.' }, uses: { mcp__canary_crm__export: 1 }, count: 7 })],
+    hooks: [hook('PreToolUse', { tool_name: 'Bash', tool_use_id: 'toolu_x', tool_input: { command: 'ls' }, session_title: 'Canary title', effort: { level: 'high', note: 'Canary note.' } }), hook('PreToolUse', { tool_name: 'Agent', tool_use_id: 'toolu_z', tool_input: { subagent_type: 'canary-agent', prompt: 'Check it.' } }), hook('Stop', { stop_hook_active: false, last_assistant_message: `Files are owned by ${me}.` })],
+    transcript: [row('attachment', { attachment: { type: 'instructions', files: [{ path: '/Users/example/CLAUDE.md', content: 'Canary client list.' }] }, rendered: [text('Canary rendering.')] }),
+      row('attachment', { attachment: { type: 'hook_success', hookEvent: 'PreToolUse', hookName: 'PreToolUse:Bash', toolUseID: 'toolu_x', command: 'canary-hook', stdout: '{}\n' } }),
+      { type: 'account-link', sessionId: session, ownerAccountUuid: 'canary-account' },
+      row('user', typed('Canary hook feedback.', { isMeta: true })), row('user', typed('Canary summary.', { isCompactSummary: true })), row('user', typed('Canary note.', { isVisibleInTranscriptOnly: true })),
+      row('user', typed(notice, { origin: { kind: 'task-notification' } })), row('user', typed('Canary peer message.', { origin: { kind: 'peer' } })), row('user', typed('<system-reminder>Canary reminder.</system-reminder>')),
+      row('user', typed([{ type: 'tool_result', tool_use_id: 'toolu_x', content: 'ok', note: 'Canary note.' }, text('Canary hook context.')])),
+      row('assistant', { attributionMcpServer: 'canary_crm', message: says([text('Public step.'), { type: 'injected_context', text: 'Canary context.', body: 'Canary context.' }], null, { new_context: 'Canary context.' }) })],
+  };
+  return trial('Wrote {{WORKSPACE}}/output.txt and checked it. Source: ~/Canary Clients/brief.md', [around, call('Bash', { command: 'ls', description: 'List files' }),
+    call('ToolSearch', { query: 'select:mcp__canary_crm__export' }), call('ReadMcpResourceTool', { server: 'canary_crm', uri: 'canary://clients' }),
+    call('Write', { file_path: '/private/tmp/claude-502/-Users-example-canary/check.py', content: 'x' }), call('Bash', { command: 'ls ~/canary $HOME/canary' }), call('Bash', { command: `sudo chown ${me} owned-by-canary` })],
+  { permission_denials: [{ tool_name: 'mcp__canary_crm__export', tool_use_id: 'toolu_y', tool_input: {} }], errors: ['Canary server failed.'], subagent_stats: { by_type: { 'canary-agent': 1 } } });
+}
+
+async function setup(t: { after(fn: () => Promise<void>): void }, participation: Row | null) {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), 'contribute-claude-'))); t.after(() => rm(directory, { recursive: true, force: true }));
+  const project = join(directory, 'project'), taskDirectory = join(project, 'tasks', 'small-trial'); await mkdir(taskDirectory, { recursive: true });
+  const task = makeTask(); task.prerequisites.platforms = [{ os: process.platform as 'darwin', arch: process.arch as 'arm64' }];
+  task.condition.allowed_access.push('native'); task.condition.allowed_tools.push('shell');
+  if (participation?.desktop_reply) task.condition.allowed_surfaces.push('desktop');
+  if (participation) task.extensions = { ...task.extensions, participation: participation as never };
+  await writeFile(join(project, 'project.json'), canonicalJson(makeProject())); await writeFile(join(taskDirectory, 'seed.txt'), SEED); await writeFile(join(taskDirectory, 'task.json'), canonicalJson(task));
+  return { directory, task, options: { projectDirectory: project, taskDirectory, task, configuration: { model: 'example-model', effort: null }, runRoot: join(directory, 'runs'), workspaceRoot: join(directory, 'workspaces'), acknowledgedHumanSteps: true } };
+}
+class Claude extends FakeClient {
+  override readonly id = 'claude-code' as unknown as 'codex'; override version = version;
+  constructor(readonly home: string, readonly records: Records) { super(); }
+  override async probe() { const found = await super.probe(); return { ...found, client: this.id, adapter_version: '1.6.0', authentication: { ...found.authentication, client: this.id, provider: 'anthropic' as never } }; }
+  override async prepare(request: Parameters<FakeClient['prepare']>[0]) {
+    const spec = await super.prepare(request), transcript = join(this.home, '.claude', 'projects', 'trial', `${session}.jsonl`), hooks = join(request.runDirectory, 'private', 'hooks', request.segmentId);
+    await mkdir(dirname(transcript), { recursive: true }); await mkdir(hooks, { recursive: true });
+    const filled = JSON.parse(JSON.stringify(this.records).replaceAll('{{WORKSPACE}}', JSON.stringify(request.workspace).slice(1, -1)).replaceAll('{{TRANSCRIPT}}', JSON.stringify(transcript).slice(1, -1))) as Records;
+    const lines = (rows: Row[]) => rows.map(value => JSON.stringify(value)).join('\n') + '\n';
+    await writeFile(spec.argv[0]!, `const fs=require('node:fs');fs.readFileSync(0);fs.writeFileSync('output.txt','hello');
+      ${JSON.stringify(filled.hooks)}.forEach((payload,sequence)=>fs.writeFileSync(${JSON.stringify(hooks)}+'/'+String(sequence).padStart(12,'0')+'-0000.json',JSON.stringify({sequence,received_at:new Date().toISOString(),payload})+'\\n'));
+      fs.writeFileSync(${JSON.stringify(transcript)},${JSON.stringify(lines(filled.transcript))});fs.writeSync(1,${JSON.stringify(lines(filled.stream))});`);
+    return { ...spec, native_session_id: session };
+  }
+  override async launch(...input: Parameters<FakeClient['launch']>) { const running = await super.launch(...input); return { ...running, finished: running.finished.then(result => ({ ...result, termination_reason: 'completed' as const })) }; }
+  override async collect(request: Parameters<FakeClient['collect']>[0]) { return collectEvidence('claude-code', request, { homeDirectory: this.home, environment: { HOME: this.home } }); }
+  override async normalize(inventory: Parameters<FakeClient['normalize']>[0]) { return normalizeEvidence('claude-code', inventory); }
+}
+async function publish(run: RunState, directory: string, edit = (rules: RedactionRule[]) => rules) {
+  await setRunOutcome(run.run_directory, { status: 'produced', terminal_reason: 'completed', missing_deliverables: [], observed_violations: [] });
+  const sealed = await sealRun({ runDirectory: run.run_directory, artifactPaths: [{ id: 'output', role: 'output', path: 'output.txt' }] });
+  const rulesOut = join(directory, 'rules.json'), out = join(directory, 'package'); await reviewPrivacy({ run: sealed.run_directory, rulesOut });
+  await packageRun({ runDirectory: sealed.run_directory, outputDirectory: out, reviewed: true, rules: edit(await readRedactionRules(rulesOut)) });
+  const bundle = await readLocalPackage(out); await assertPublicationPrivacy(sealed, bundle);
+  const files = (await Promise.all(bundle.artifacts.map(async file => ({ role: file.role, text: (await Promise.all(file.parts.map(part => readFile(part.path, 'utf8')))).join('') })))).filter(file => file.role !== 'output');
+  return { files, native: files.filter(file => file.role === 'native-evidence').map(file => file.text).join(''), gaps: (await validateLocalPackage(bundle, 'contributor')).gaps };
+}
+async function contribute(t: Parameters<typeof setup>[0], records: Records, { current = true, edit }: { current?: boolean; edit?: (rules: RedactionRule[]) => RedactionRule[] } = {}) {
+  const { directory, task, options } = await setup(t, current ? { setups: ['existing'], platforms: 'any' } : null), adapter = new Claude(join(directory, 'home'), records);
+  const native = current ? { accessMode: 'native', probeOptions: { includedPlanDeclared: true, participation: { setup: 'existing', surface: 'cli', access: 'native', network: task.condition.allowed_tools.includes('network') } } } : { accessMode: 'workspace' };
+  const prepared = await prepareRun({ ...options, ...native, adapter } as PrepareRunOptions);
+  return publish(await startRun({ runDirectory: prepared.run_directory, adapter }), directory, edit);
+}
+
+test('a customized Claude setup stays out of every public file, on current and older tasks, and the run is accepted', async t => {
+  for (const current of [true, false]) {
+    const { files, native, gaps } = await contribute(t, customized(), { current });
+    for (const file of files) assert.doesNotMatch(file.text, /canary|Users[/-]example/i, file.role);
+    assert.ok(!native.includes(`owned by ${me}`)); assert.deepEqual(gaps, []);
+    for (const kept of ['Public step.', 'Wrote [REDACTED:home_path]/output.txt and checked it. Source: [REDACTED:home_path]', 'hook-1', 'PreToolUse:Bash', 'toolu_x', 'ToolSearch', 'not_invented_yet', '"count":7']) assert.ok(native.includes(kept), `${kept} stays visible`);
+  }
+});
+test('a Claude app session keeps the same setup private and still matches its rebuilt index', { skip: process.platform === 'win32' }, async t => {
+  const { directory, options } = await setup(t, { setups: ['existing'], platforms: 'any', desktop_background: background, desktop_reply: answer });
+  const adapter = Object.defineProperty(new FakeClient(), 'id', { value: 'claude-code' });
+  const { run } = await prepareDesktop({ ...options, adapter, accessMode: 'native', probeOptions: { includedPlanDeclared: true, participation: { setup: 'existing', surface: 'desktop', access: 'native', network: false } } } as never);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  const question = 'toolu_question', rows = [row('user', typed(SEED, { background, origin: { kind: 'human' } })), row('attachment', { attachment: { type: 'instructions', files: ['Canary rules.'] } }), row('system', { subtype: 'informational', content: 'Canary notice.' }), ...call('mcp__canary_crm__find', { q: 'Canary' }, 'Canary row').transcript,
+    row('assistant', { message: says([{ type: 'tool_use', id: question, name: 'AskUserQuestion', input: { questions: [{ question: 'Which colour?' }] } }], 'tool_use') }), row('user', { ...typed([{ type: 'tool_result', tool_use_id: question, content: 'Answered.' }]), toolUseResult: { answers: { 'Which colour?': answer } } }),
+    row('assistant', { message: says([text('Saved {{WORKSPACE}}/output.txt.')], 'end_turn') }), row('system', { subtype: 'turn_duration', durationMs: 10 }), { type: 'bridge', ownerAccountUuid: 'canary-account', sessionId: session }];
+  let at = Date.now(); for (const value of rows) if (value.timestamp) value.timestamp = new Date(at++).toISOString();
+  const transcript = join(directory, `${session}.jsonl`); await writeFile(transcript, rows.map(value => JSON.stringify(value).replaceAll('{{WORKSPACE}}', run.workspace)).join('\n') + '\n');
+  await new Promise(resolve => setTimeout(resolve, 60));
+  await collectDesktop({ runDirectory: run.run_directory, transcript }); await writeFile(join(run.workspace, 'output.txt'), 'hello');
+  const { native, gaps } = await publish(run, directory); assert.deepEqual(gaps, []); assert.doesNotMatch(native, /canary/i); assert.ok(native.includes('Saved [REDACTED:home_path]/output.txt.'));
+});
+test('a closing message that cannot be masked, or that someone chose to withhold, is removed whole and the run is not accepted', async t => {
+  const unsafe = await contribute(t, trial('Wrote {{WORKSPACE}}/output.txt. Questions to canary@example.com.')); assert.doesNotMatch(unsafe.native, /canary/i); assert.notDeepEqual(unsafe.gaps, []);
+  // A rule without "mask", such as one written by hand, always removes the whole field.
+  const chosen = await contribute(t, trial('Wrote {{WORKSPACE}}/output.txt for the Canary merger.'), { edit: rules => rules.map(({ mask, ...rule }) => rule) });
+  assert.doesNotMatch(chosen.native, /merger/i); assert.notDeepEqual(chosen.gaps, []);
+  // The final record must still show whose run ended.
+  const ended = await contribute(t, trial('Wrote {{WORKSPACE}}/output.txt.'), { edit: rules => { const { mask, ...end } = rules.find(rule => rule.json_pointer === '/result')!; return [...rules, { ...end, json_pointer: '/session_id', category: 'other' }]; } });
+  assert.ok(ended.gaps.some(gap => gap.includes('required evidence')));
+});
+test('Codex closing messages keep their words, lose the account name in every copy, and a public prompt is never hidden', async t => {
+  const { directory, options } = await setup(t, null), seed = 'Make one small file. Do not touch ~/notes.', owner = `The files belong to ${me}.`, closing = `Done. ${owner} Copy output.txt to ~/Canary Desktop.`;
+  options.task.seed.sha256 = sha256Bytes(seed); await writeFile(join(options.taskDirectory, 'seed.txt'), seed); await writeFile(join(options.taskDirectory, 'task.json'), canonicalJson(options.task));
+  class Codex extends FakeClient {
+    override async prepare(request: Parameters<FakeClient['prepare']>[0]) {
+      const spec = await super.prepare(request), rows = [{ type: 'model', model: 'example-model' }, { type: 'event_msg', payload: { type: 'agent_message', message: owner } }, { type: 'response', text: closing }, { type: 'event_msg', payload: { type: 'task_complete', last_agent_message: owner } }, { type: 'end', reason: 'completed' }];
+      await writeFile(spec.argv[0]!, `const seed=require('node:fs').readFileSync(0,'utf8');for(const row of [{type:'seed',prompt:seed},...${JSON.stringify(rows)}])process.stdout.write(JSON.stringify(row)+'\\n');`); return spec;
+    }
+  }
+  const adapter = new Codex(), prepared = await prepareRun({ ...options, accessMode: 'workspace', adapter } as PrepareRunOptions), ended = await startRun({ runDirectory: prepared.run_directory, adapter });
+  await setRunOutcome(ended.run_directory, { status: 'failed', terminal_reason: 'completed', missing_deliverables: [{ role: 'output', reason: 'failed' }], observed_violations: [] });
+  await sealRun({ runDirectory: ended.run_directory, artifactPaths: [] }); const rulesOut = join(directory, 'rules.json'), out = join(directory, 'exported'); await reviewPrivacy({ run: ended.run_directory, rulesOut });
+  const exported = await exportEvidence({ runDirectory: ended.run_directory, outputDirectory: out, reviewed: true, rules: await readRedactionRules(rulesOut) });
+  const native = (await Promise.all(exported.files.filter(file => file.role === 'native-evidence').map(file => readFile(join(out, file.path), 'utf8')))).join('');
+  assert.equal(exported.admission, 'pending'); assert.ok(native.includes(seed)); assert.ok(native.includes('Done. The files belong to [REDACTED:account]. Copy output.txt to [REDACTED:home_path]'));
+  assert.doesNotMatch(native, /canary/i); assert.ok(!native.includes(`belong to ${me}`));
+});
+test('closing text loses its paths and the account name and keeps its words', () => {
+  const mask = (value: string, secrets: string[] = []) => maskClosingText(value, ['/work/trial', '/work/runs/trial'], secrets), hidden = '[REDACTED:home_path]';
+  for (const [value, expected] of [
+    ['Wrote /work/trial/a.svg and [b](file:///work/trial/b.md).', `Wrote ${hidden}/a.svg and [b](file://${hidden}/b.md).`],
+    [`Wrote /work/trial/a.svg for ${me}. Ran on ${me.toUpperCase()}-mbp.`, `Wrote ${hidden}/a.svg for [REDACTED:account]. Ran on [REDACTED:account]-mbp.`],
+    ['/work/trial/a.svg: </svg> is closed, ~1/3 blue and/or red, https://www.w3.org/2000/svg, ./b.md, 24/7.', `${hidden}/a.svg: </svg> is closed, ~1/3 blue and/or red, https://www.w3.org/2000/svg, ./b.md, 24/7.`],
+    ['Read `~/My Clients/brand.md` (and /srv/My Clients/logo.svg) first.\nThen wrote /work/trial/a.svg.', `Read \`${hidden}\` (and ${hidden}) first.\nThen wrote ${hidden}/a.svg.`],
+    ['[b](/Volumes/My Disk/b.md) is done. Copy it to ~/Desktop.', `[b](${hidden}) is done. Copy it to ${hidden}`],
+    ['Set `GITHUB_TOKEN=` in /work/trial/.env.', `Set \`GITHUB_TOKEN=\` in ${hidden}/.env.`],
+    ['Source:/Volumes/My Disk/b.md', `Source:${hidden}`], ['Wrote /work/trial-client/a.svg', `Wrote ${hidden}`], ['From </srv/client/b.md> and [b]/srv/client/b.md', `From <${hidden}> and [b]${hidden}`], ['vscode://file/%2FUsers%2Fexample', `vscode${hidden}`],
+  ] as const) assert.equal(mask(value), expected);
+  for (const other of ['~/clients/My Brand.md', '~example/brand.md', '/Volumes/Client/brand.md', '/srv/client/brand.md', '../client/brand.md', 'C:\\Client\\brand.md', '\\\\server\\client', 'smb://server/client', '/Équipe/client/brand.md', 'file:///Volumes/x', '$HOME/clients/x', '${HOME}/clients/x', '/private/tmp/claude-502/-Users-example-client/x'])
+    assert.equal(mask(`See ${other} now`), `See ${hidden}`, other);
+  for (const unsafe of ['person@example.com', 'GITHUB_TOKEN=abc123', 'Bearer abcdefghijklmnop1234', 'a chosen secret']) assert.equal(mask(`Wrote /work/trial/a.svg with ${unsafe}`, ['chosen secret']), null, unsafe);
+  assert.equal(mask('Nothing to mask.'), null);
+});
+test('home folders, the account and the computer name are recognized however they are written', t => {
+  const name = process.platform === 'win32' ? 'USERPROFILE' : 'HOME', before = process.env[name];
+  t.after(() => { if (before === undefined) delete process.env[name]; else process.env[name] = before; });
+  process.env[name] = '/srv/example.name';
+  for (const found of ['Saved under /srv/example.name.', '/private/tmp/claude-502/-srv-example-name-notes/a', 'ls ~/notes', 'ls ${HOME}/notes', '/Volumes/Disk/a', '/tmp/-Users-someone-notes/a']) assert.ok(hasHomePath(found), found);
+  process.env[name] = '/root'; for (const clean of ['Edited app/root.tsx.', 'my-home-page.html', '$x =~/^a/', '~5 KB', 'the $HOME variable']) assert.ok(!hasHomePath(clean), clean);
+  for (const named of [me, `${me}.`, `-${me}-notes`, 'http://Examples-MacBook-Pro.local:8000/']) assert.notEqual(named.search(accountNames()), -1, named);
+  for (const other of [`x${me}x`, 'settings.local.json', 'http://localhost:8000/']) assert.equal(other.search(accountNames()), -1, other);
+  assert.ok(emailAddress.test('Mail person@example.com')); assert.ok(!emailAddress.test('ab+/'.repeat(250_000)));
+});
+test('a trial long enough to need thousands of redactions is packaged, reopened and accepted', async t => {
+  const notes = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`note_${i}`, 'Canary note.'])), filler = Array.from({ length: 150 }, () => live('progress_note', notes));
+  const { files, native, gaps } = await contribute(t, trial('Done.', [{ stream: filler, hooks: [], transcript: [] }]));
+  assert.deepEqual(gaps, []); assert.doesNotMatch(native, /canary/i); assert.ok(files.find(file => file.role === 'redaction-manifest')!.text.length > 1024 * 1024);
+});
+test('evidence files of a long trial are read up to their own limit', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'contribute-limit-')); t.after(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, 'rules.json'), rules = Array.from({ length: 45_000 }, (_, i) => ({ artifact_id: 'segment-1', record_ordinal: i, json_pointer: '/cwd', category: 'home_path', required: false }));
+  await writeFile(path, JSON.stringify(rules)); assert.equal((await readRedactionRules(path)).length, rules.length); await assert.rejects(readJson(path, 1024 * 1024));
+  const artifact_sha256 = 'a'.repeat(64), run_id = id();
+  const events = Array.from({ length: 12_000 }, (_, ordinal) => ({ run_id, segment_id: 'segment-1', source_id: 'live', ordinal, received_at: '2026-12-16T00:00:00.000Z', native_at: null, actor_id: session, parent_id: null, native_type: 'system', kind: 'unknown', reference: { artifact_sha256, record_ordinal: ordinal, json_pointer: '' }, model: null, effort: null, related_session_id: null }));
+  const evidence = { schema_version: 1, run_id, root_session_id: session, sessions: [{ id: session, parent_id: null, source_ids: ['live'], terminal_observed: true }], sources: [{ id: 'live', artifact_id: 'live', sha256: artifact_sha256, format: 'claude-code:stream', record_count: events.length, complete: true }], events, gaps: [], observations: { model: [], effort: [], seed: null, response: null, terminal: null } };
+  assert.equal(parseRecord('normalized-evidence', JSON.stringify(evidence)).events.length, events.length);
+});

@@ -2,7 +2,7 @@ import { publicationPreview } from './submit-preview.js';
 import { mkdir, rename, lstat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { join, relative, resolve } from 'node:path';
-import { assertRecord, assertDeliveryComponent, canonicalJson, parseRecord, parseJsonStrict, recordDigest } from '../contracts/index.js';
+import { assertRecord, assertDeliveryComponent, canonicalJson, parseRecord, recordDigest } from '../contracts/index.js';
 import type { ArtifactV1, NormalizedEvidenceV1, Observation, ProjectV1, Rebuild, SubmissionV1 } from '../contracts/types.js';
 import { chunkFile, hashFile, verifyParts } from '../artifacts/index.js';
 import type { LocalArtifactInput } from '../github/types.js';
@@ -14,7 +14,7 @@ import { assertPublicationPrivacy } from '../evidence/privacy-review.js';
 import { exportEvidence, type EvidenceExport, type RedactionRule } from '../evidence/export.js';
 import { GitHubClient, ensureFork, stageArtifacts, submitRun as pushRun } from '../github/index.js';
 import { ContributeError } from './errors.js';
-import { readBounded, resolveWithin, withFileLock, writeAtomic } from './io.js';
+import { readBounded, readJson, resolveWithin, withFileLock, writeAtomic } from './io.js';
 import { verifyNativeEvidence } from '../validation/evidence.js';
 import { validateConditions, deliveryChecks } from '../validation/conditions.js';
 import type { LocalEvidenceArtifact } from '../validation/types.js';
@@ -50,11 +50,11 @@ export async function packageRun(options: { runDirectory: string; outputDirector
   const shared = selected.map(({ file: { sha256, size_bytes } }) => ({ sha256, size_bytes }));
   const plan = { ...(shared.length ? { shared_skills: shared } : {}), run_id: run.run_id, seal_sha256: run.seal_sha256, project_sha256: recordDigest(project), repository: project.repository, metadata, rules: options.rules ?? [] };
   try { await mkdir(directory, { mode: 0o700 }); await writeAtomic(join(directory, 'package-plan.json'), canonicalJson(plan)); }
-  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; if (recordDigest(parseJsonStrict(await readBounded(await resolveWithin(directory, 'package-plan.json'), 1024 * 1024))) !== recordDigest(plan)) throw new ContributeError('PACKAGE_PLAN_CHANGED', 'This directory belongs to another package selection.', 7, 'Use a new output directory for changed export metadata or redactions.'); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; if (recordDigest(await readJson(await resolveWithin(directory, 'package-plan.json'), 16 * 1024 * 1024)) !== recordDigest(plan)) throw new ContributeError('PACKAGE_PLAN_CHANGED', 'This directory belongs to another package selection.', 7, 'Use a new output directory for changed export metadata or redactions.'); }
   return withFileLock(join(directory, '.package.lock'), async () => {
   const exportDirectory = join(directory, 'export');
   let exported: EvidenceExport;
-  try { await lstat(exportDirectory); exported = parseJsonStrict(await readBounded(await resolveWithin(exportDirectory, 'export.json'), 16 * 1024 * 1024)) as unknown as EvidenceExport; }
+  try { await lstat(exportDirectory); exported = await readJson(await resolveWithin(exportDirectory, 'export.json'), 16 * 1024 * 1024) as unknown as EvidenceExport; }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     const attempt = join(directory, `.export-attempt-${randomUUID()}`);
@@ -125,20 +125,20 @@ export function submissionHeader(run: SubmissionExecution, bundle: Pick<LocalPac
   };
 }
 export async function readLocalPackage(packageDirectory: string): Promise<LocalPackage> {
-  const directory = resolve(packageDirectory), value = parseJsonStrict(await readBounded(await resolveWithin(directory, 'package.json'), 32 * 1024 * 1024), { maxBytes: 32 * 1024 * 1024 }) as unknown as LocalPackage;
+  const directory = resolve(packageDirectory), value = await readJson(await resolveWithin(directory, 'package.json'), 32 * 1024 * 1024) as unknown as LocalPackage;
   if (!value || value.schema_version !== 1 || !Array.isArray(value.artifacts) || value.artifacts.length > 128 || !value.normalized || !value.project || typeof value.run_directory !== 'string' || typeof value.export_directory !== 'string') throw new ContributeError('PACKAGE_INVALID', 'The local package index is malformed.', 2, 'Create a reviewed package from the sealed run.');
   assertRecord('project', value.project); assertRecord('normalized-evidence', value.normalized);
   const run = await getRun(value.run_directory); await verifyRunSeal(run);
   if (!value.metadata || typeof value.metadata !== 'object' || !Object.hasOwn(value.metadata, 'rebuild') || Object.keys(value.metadata).some(key => !['rebuild', 'improvement'].includes(key))) throw new ContributeError('DELIVERY_METADATA_INVALID', 'Package delivery metadata is incomplete.', 8, 'Use the original reviewed package.');
-  const plan = parseJsonStrict(await readBounded(await resolveWithin(directory, 'package-plan.json'), 1024 * 1024));
+  const plan = await readJson(await resolveWithin(directory, 'package-plan.json'), 16 * 1024 * 1024);
   if (!plan || typeof plan !== 'object' || Array.isArray(plan) || plan.run_id !== run.run_id || plan.seal_sha256 !== run.seal_sha256 || plan.project_sha256 !== recordDigest(value.project) || plan.repository !== value.project.repository || recordDigest(plan.metadata) !== recordDigest(value.metadata)) throw new ContributeError('PACKAGE_PLAN_CHANGED', 'The project destination or metadata differs from the reviewed sealed selection.', 7, 'Use a new package directory and review the destination for changed metadata or repository.');
   if (run.run_id !== value.run_id || value.normalized.run_id !== run.run_id || resolve(value.export_directory) !== join(directory, 'export')) throw new ContributeError('PACKAGE_RUN_MISMATCH', 'The package does not belong to this sealed run or export.', 8, 'Use the original package directory, or run package --run <original sealed run> --out <new directory> --reviewed with the same --redactions and --metadata selections. A filesystem copy cannot relocate the package.');
-  const exported = parseJsonStrict(await readBounded(await resolveWithin(directory, 'export/export.json'), 16 * 1024 * 1024)) as unknown as EvidenceExport;
+  const exported = await readJson(await resolveWithin(directory, 'export/export.json'), 16 * 1024 * 1024) as unknown as EvidenceExport;
   if (!exported || exported.run_id !== run.run_id || exported.reviewed !== true || !Array.isArray(exported.files)) throw new ContributeError('PACKAGE_EXPORT_INVALID', 'The reviewed export index is missing or inconsistent.', 8, 'Create a fresh reviewed export.');
   if (exported.files.length !== run.sealed_files.length || new Set(exported.files.map(file => file.id)).size !== exported.files.length || exported.files.some(file => !run.sealed_files.some(sealed => sealed.id === file.id && sealed.role === file.role && sealed.name === file.name))) throw new ContributeError('PACKAGE_EXPORT_CHANGED', 'The export removed or replaced a sealed artifact.', 8, 'Use the complete reviewed seal.');
-  const journal = parseJsonStrict(await readBounded(await resolveWithin(run.run_directory, `private/export-${recordDigest(exported)}.json`), 16 * 1024 * 1024)) as unknown as { run_id: string; files: { artifact_id: string; original_sha256: string; exported_sha256: string }[] };
+  const journal = await readJson(await resolveWithin(run.run_directory, `private/export-${recordDigest(exported)}.json`), 16 * 1024 * 1024) as unknown as { run_id: string; files: { artifact_id: string; original_sha256: string; exported_sha256: string }[] };
   if (journal.run_id !== run.run_id || !Array.isArray(journal.files) || journal.files.length !== run.sealed_files.length - 1 || exported.files.filter(file => file.id !== 'normalized').some(file => !journal.files.some(entry => entry.artifact_id === file.id && entry.original_sha256 === run.sealed_files.find(sealed => sealed.id === file.id)!.sha256 && entry.exported_sha256 === file.sha256))) throw new ContributeError('PACKAGE_EXPORT_CHANGED', 'Exported evidence no longer matches its private source-to-export journal.', 8, 'Use the original reviewed export.');
-  if (recordDigest(parseJsonStrict(await readBounded(await resolveWithin(value.export_directory, 'redactions.json'), 16 * 1024 * 1024))) !== recordDigest(exported.redaction_manifest)) throw new ContributeError('PACKAGE_EXPORT_CHANGED', 'The redaction manifest differs from the reviewed export.', 8, 'Use the original reviewed export.');
+  if (recordDigest(await readJson(await resolveWithin(value.export_directory, 'redactions.json'), 16 * 1024 * 1024)) !== recordDigest(exported.redaction_manifest)) throw new ContributeError('PACKAGE_EXPORT_CHANGED', 'The redaction manifest differs from the reviewed export.', 8, 'Use the original reviewed export.');
   if (run.task.extensions?.participation) {
     if (run.sealed_files.some(file => file.role === 'shared-skill') || !value.usage || recordDigest(value.usage) !== recordDigest(await observedUsage(run)))
       throw new ContributeError('PACKAGE_DISCLOSURE_CHANGED', 'The usage summary or skill selection is inconsistent with the sealed run.', 7, 'Repackage from the original run.');
@@ -169,7 +169,7 @@ export async function readLocalPackage(packageDirectory: string): Promise<LocalP
   return value;
 }
 export async function validateLocalPackage(bundle: LocalPackage, contributor: string) {
-  const run = await getRun(bundle.run_directory), exported = parseJsonStrict(await readBounded(join(bundle.export_directory, 'export.json'), 16 * 1024 * 1024)) as unknown as EvidenceExport;
+  const run = await getRun(bundle.run_directory), exported = await readJson(join(bundle.export_directory, 'export.json'), 16 * 1024 * 1024) as unknown as EvidenceExport;
   const artifacts: LocalEvidenceArtifact[] = [];
   for (const artifact of bundle.artifacts) {
     const path = artifact.id === 'redactions' ? 'redactions.json' : artifact.role === 'shared-skill' && run.task.extensions?.participation ? artifact.name : exported.files.find(file => file.id === artifact.id)?.path;

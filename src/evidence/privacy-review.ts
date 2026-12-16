@@ -1,28 +1,45 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { userInfo } from 'node:os';
-import { parseJsonStrict, parseRecord, canonicalJson, sha256Bytes } from '../contracts/index.js';
+import { parseRecord, canonicalJson, sha256Bytes } from '../contracts/index.js';
 import type { JsonValue } from '../contracts/types.js';
 import { getRun } from '../core/state.js';
 import { verifyRunSeal } from '../core/seal.js';
-import { readBounded, resolveWithin } from '../shared/io.js';
+import { readBounded, readJson, resolveWithin } from '../shared/io.js';
 import type { LocalPackage } from '../shared/package.js';
 import type { RunState } from '../core/types.js';
 import { isPublicTool, observedUsage } from './usage.js';
 import { auditCodexContext } from './codex-context.js';
 import { ContributeError } from '../shared/errors.js';
-import { evidenceNeedsPrivacyChange, type EvidenceExport, type RedactionRule } from './export.js';
+import { accountNames, emailAddress, evidenceNeedsPrivacyChange, hasHomePath, sensitiveEnv, type EvidenceExport, type RedactionRule } from './export.js';
 import { readNdjson } from './ndjson.js';
 
 const categories = ['secret', 'account', 'home_path', 'unrelated', 'other'] as const;
-const homePath = /(?:\/(?:Users|home)\/[^/\s"']+\/|[a-z]:[\\/]+Users[\\/][^\\/\s"']+[\\/]|~\/[.](?:codex|agents)\/)/i;
 const skillFile = /(?:^|[\\/])SKILL\.md\b/i;
 const ambientText = /<user_instructions>|<environment_context>|<app-context>|<skills_instructions>|# AGENTS\.md instructions|<developer_instructions>/i;
 const localGuidance = /(?:^|[^a-z0-9_.-])(?:SKILL|CLAUDE(?:\.local)?|AGENTS(?:\.override)?)\.md\b|<(?:INSTRUCTIONS|system-reminder)>|[/\\]\.(?:codex|agents|claude)[/\\](?:plugins|skills|rules|memory)[/\\]/i;
 const privateCatalog = new Set(['tools','skills','agents','slash_commands','mcp_servers','plugins','mcpServers','dynamic_tools','tool_definitions','installed_plugins','active_plugins','user_instructions','memory','plugin_metadata','customInstructions','instructions','permission_suggestions','permissions','permission_denials','systemPrompt','system_prompt']);
-const sensitiveEnv = /(?:^|\b)(?:ANTHROPIC_AUTH_TOKEN|ANTHROPIC_API_KEY|OPENAI_API_KEY|CLAUDE_CODE_OAUTH_TOKEN|CODEX_ACCESS_TOKEN|GITHUB_TOKEN|GH_TOKEN)\s*[=:]\s*["']?[^\s"']+/i;
 const accountField = /^(?:creator_(?:user|account)_id|account_id|user_email|email_address)$/i;
 const privateContext = new Set(['base_instructions','developer_instructions','system_instructions','internal_chat_message_metadata_passthrough','runtime_workspace_roots','turn_attribution','disabled_plugin_ids','rate_limits','permission_profile','sandbox_policy','file_system_sandbox_policy','collaboration_mode','encrypted_content','reasoning_content','cyber_access_program']);
+/** The fields a Claude trial needs from each transcript, live log and hook record. Around the task, Claude Code also
+ * writes attached context, hook output, request copies, account links and the names of skills, plugins and
+ * connectors, in kinds that change between versions. Every other record, message and content kind stays private,
+ * including kinds this version does not know. */
+const claudeFields = new Set(['type','subtype','uuid','parentUuid','sessionId','session_id','agentId','timestamp','received_at','version','claude_code_version',
+  'entrypoint','requestId','request_id','promptId','parent_tool_use_id','sourceToolAssistantUUID','leafUuid','hook_id','hook_event','outcome','operation',
+  'model','effort','permissionMode','promptSource','cwd','background']);
+const claudeTurnFields = new Set([...claudeFields, 'message', 'toolUseResult']);
+const claudeResultFields = new Set([...claudeFields, 'is_error', 'result', 'stop_reason', 'terminal_reason', 'usage', 'modelUsage', 'fast_mode_state']);
+const claudeHookFields = new Set(['hook_event_name','session_id','prompt_id','agent_id','permission_mode','cwd','model','effort','source','reason','prompt',
+  'tool_name','tool_input','tool_use_id','last_assistant_message']);
+const claudeMessageFields = new Set(['id','type','role','model','content','stop_reason','stop_sequence','usage']);
+const claudeContent = new Set(['text','thinking','redacted_thinking','tool_use','tool_result']);
+const claudeBlockFields = new Set(['type','id','text','name','input','caller','tool_use_id','content']);
+const attachmentFields = new Set(['type','hookEvent','toolUseID']);
+/** Fields of any client that hold prose, output or commands, where the account name can appear as a word. */
+const freeText = new Set(['text','message','last_agent_message','last_assistant_message','result','content','output','aggregated_output','prompt','command','description','query']);
+/** Built-in tools whose input names the person's own skills or connectors. */
+const setupTools = new Set(['Skill','ToolSearch','ListMcpResourcesTool','ReadMcpResourceTool']);
+const builtInAgents = new Set(['general-purpose','Explore','Plan','claude','claude-code-guide','statusline-setup','output-style-setup','fork','worker']);
 const escapePointer = (key: string) => key.replaceAll('~', '~0').replaceAll('/', '~1');
 const obj = (v: JsonValue | undefined) => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
 
@@ -52,16 +69,16 @@ function hasContent(value: JsonValue): boolean {
 
 export async function readRedactionRules(path?: string): Promise<RedactionRule[]> {
   if (!path) return [];
-  const rules = parseJsonStrict(await readBounded(resolve(path), 16 * 1024 * 1024));
+  const rules = await readJson(resolve(path), 16 * 1024 * 1024);
   const seen = new Set<string>();
   if (!Array.isArray(rules) || rules.length > 100_000 || rules.some(item => {
     const rule = obj(item), id = JSON.stringify([rule.artifact_id, rule.record_ordinal, rule.json_pointer]);
     if (seen.has(id)) return true;
     seen.add(id);
-    return Object.keys(rule).some(k => !['artifact_id','record_ordinal','json_pointer','category','required'].includes(k)) ||
+    return Object.keys(rule).some(k => !['artifact_id','record_ordinal','json_pointer','category','required','mask'].includes(k)) ||
       typeof rule.artifact_id !== 'string' || !Number.isSafeInteger(rule.record_ordinal) || Number(rule.record_ordinal) < 0 ||
       typeof rule.json_pointer !== 'string' || !/^(?:\/(?:[^~]|~[01])*)*$/.test(rule.json_pointer) ||
-      !categories.some(c => c === rule.category) || (rule.required !== undefined && typeof rule.required !== 'boolean');
+      !categories.some(c => c === rule.category) || [rule.required, rule.mask].some(flag => flag !== undefined && typeof flag !== 'boolean');
   })) throw new ContributeError('INVALID_REDACTION', 'The local selection is not an array of distinct supported redaction rules.', 2, 'Review the private rules file produced by review-privacy --run, then pass it with --redactions.');
   const selected = rules as unknown as RedactionRule[];
   for (const rule of selected) {
@@ -112,13 +129,17 @@ export async function assertPublicationPrivacy(run: RunState, bundle: ScanPackag
 
 async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalScan = false) {
   const root = bundle?.export_directory ?? run.run_directory;
-  const exported = bundle ? parseJsonStrict(await readBounded(await resolveWithin(root, 'export.json'), 16 * 1024**2)) as unknown as EvidenceExport : null;
+  const exported = bundle ? await readJson(await resolveWithin(root, 'export.json'), 16 * 1024**2) as unknown as EvidenceExport : null;
   const participation = Boolean(run.task.extensions?.participation);
+  // Claude Code loads the person's own setup for every task, including older ones without this extension.
+  const claudeRun = run.capabilities.client === 'claude-code', detailed = participation || claudeRun;
   const files = exported ? [...exported.files, ...bundle!.artifacts.filter(a => a.id === 'redactions' || (participation && a.role === 'shared-skill')).map(a => ({ ...a, path: a.id === 'redactions' ? 'redactions.json' : a.name }))] : run.sealed_files;
   const norm = files.find(f => f.id === 'normalized');
   const evidence = norm ? parseRecord('normalized-evidence', await readBounded(await resolveWithin(root, norm.path), 16 * 1024**2)) : null;
-  let localAccount: string | null = null;
-  try { localAccount = userInfo().username; } catch { /* Some minimal hosts have no user database. */ }
+  const names = accountNames();
+  const protocol = obj(run.task.extensions?.participation);
+  const publicText = (value: JsonValue) => typeof value === 'string' &&
+    (sha256Bytes(value) === run.seed_sha256 || value === protocol.desktop_reply || value === protocol.desktop_background);
   const rules: RedactionRule[] = [];
   const blockers: PrivacyBlocker[] = [];
   const inventory = [];
@@ -128,13 +149,15 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalSc
     const role = file.role, format = evidence?.sources.find(s => s.artifact_id === file.id)?.format;
     const structured = role === 'native-evidence' || role === 'recorder';
     const skillCalls = new Set<string>(), childCalls = new Set<string>();
-    const privacy = participation && role === 'native-evidence';
-    const claude = privacy && run.capabilities.client === 'claude-code';
+    const privacy = detailed && role === 'native-evidence';
+    const claude = claudeRun && role === 'native-evidence';
+    const closing = [evidence?.observations.response, evidence?.observations.terminal].filter(r => r?.artifact_sha256 === file.sha256);
     const add = (ordinal: number, pointer: string, category: RedactionRule['category'], reason?: BlockerReason) => {
       counts[category] = (counts[category] ?? 0) + 1;
       if (rules.length >= 100_000) throw new ContributeError('PRIVACY_REVIEW_LIMIT', 'The scan exceeded its bounded number of findings.', 8, 'Inspect the sealed files locally before considering an export.');
       const target = { artifact_id:file.id, record_ordinal:ordinal, json_pointer:pointer };
-      rules.push({ ...target, category });
+      const mask = (category === 'home_path' || category === 'account') && closing.some(r => r!.record_ordinal === ordinal && (pointer + '/').startsWith(r!.json_pointer + '/'));
+      rules.push({ ...target, category, ...(mask ? { mask } : {}) });
       if (reason) blockers.push({ ...target, reason });
     };
     const path = await resolveWithin(root, file.path);
@@ -144,7 +167,7 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalSc
           const text = line.raw.toString('utf8');
           if (redacted.test(text)) continue;
           if (evidenceNeedsPrivacyChange(text)) add(line.ordinal, '', 'secret', 'secret');
-          else add(line.ordinal, '', homePath.test(text) ? 'home_path' : 'other', privacy ? 'workstation_state' : undefined);
+          else add(line.ordinal, '', hasHomePath(text) ? 'home_path' : 'other', privacy ? 'workstation_state' : undefined);
         } else opaqueRecords++;
         continue;
       }
@@ -153,7 +176,7 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalSc
       const call = typeof payload.call_id === 'string' ? payload.call_id : null;
       const args = typeof payload.arguments === 'string' ? payload.arguments : typeof payload.input === 'string' ? payload.input : '';
       const privateCall = (name: JsonValue | undefined, input: JsonValue | undefined) =>
-        name === 'Skill' || (typeof name === 'string' && !isPublicTool(name)) || localGuidance.test(JSON.stringify(input ?? ''));
+        (typeof name === 'string' && (setupTools.has(name) || !isPublicTool(name))) || localGuidance.test(JSON.stringify(input ?? ''));
       if (call && (payload.type === 'function_call' || payload.type === 'custom_tool_call') &&
           (skillFile.test(args) || (privacy && privateCall(payload.name, args)))) skillCalls.add(call);
       if (call && (payload.name === 'spawn_agent' || payload.name === 'collaboration.spawn_agent')) childCalls.add(call);
@@ -170,12 +193,9 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalSc
       const privateHook = privacy && typeof hook.tool_name === 'string' && privateCall(hook.tool_name, hook.tool_input);
       function visit(value: JsonValue, pointer: string, key: string, parent: Record<string,JsonValue>) {
         if (value === null || value === '' || typeof value === 'string' && redacted.test(value)) return;
-        if (privacy && typeof value === 'string' && ['text','message','content','prompt','background'].includes(key)) {
-          const protocol = obj(run.task.extensions?.participation);
-          if (sha256Bytes(value) === run.seed_sha256 || value === protocol.desktop_reply || value === protocol.desktop_background) return;
-        }
+        if (['text','message','content','prompt','background'].includes(key) && publicText(value)) return;
         if (claude && pointer === '/toolUseResult' && typeof value === 'object' && !Array.isArray(value)) {
-          const answers = obj(value.answers), protocol = obj(run.task.extensions?.participation);
+          const answers = obj(value.answers);
           if (Object.keys(value).length === 1 && Object.keys(answers).length && typeof protocol.desktop_reply === 'string' &&
               Object.entries(answers).every(([name,answer],i) => name === '[REDACTED:unrelated]#' + i && answer === protocol.desktop_reply)) return;
         }
@@ -208,7 +228,8 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalSc
           (privateHook && ['tool_input','tool_response','tool_result'].includes(key)) ||
           (parent.type === 'command_execution' && ['command','aggregated_output'].includes(key) && localGuidance.test(JSON.stringify(parent.command ?? ''))) ||
           (key === 'aggregated_output' && localGuidance.test(JSON.stringify(parent.command ?? ''))) ||
-          (typeof value === 'string' && localGuidance.test(value) && key !== 'prompt' && parent.role !== 'user' && record.type !== 'user'));
+          (claude && key === 'subagent_type' && typeof value === 'string' && !builtInAgents.has(value)) ||
+          (typeof value === 'string' && localGuidance.test(value) && (claude || (key !== 'prompt' && parent.role !== 'user' && record.type !== 'user'))));
         if (privateInput || privateName || privateOutput || privateMetadata) {
           if (hasContent(value)) add(line.ordinal, pointer, 'unrelated', 'private_instructions');
           return;
@@ -233,10 +254,10 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalSc
         else if (privateContext.has(key)) category = 'unrelated';
         else if (typeof value === 'string') {
           if (privacy && (sensitiveEnv.test(value) || evidenceNeedsPrivacyChange(value))) category = 'secret';
-          else if (privacy && /\b[^\s<>@]+@[^\s<>@]+\.[A-Za-z]{2,}\b/.test(value)) category = 'account';
+          else if (privacy && emailAddress.test(value)) category = 'account';
           else if (skillFile.test(value)) category = 'unrelated';
-          else if (homePath.test(value) || value.includes(run.workspace) || value.includes(run.run_directory)) category = 'home_path';
-          else if (localAccount && localAccount.length >= 3 && ['aggregated_output','output','text'].includes(key) && value.split(/[^a-zA-Z0-9_.-]+/).includes(localAccount)) category = 'account';
+          else if (hasHomePath(value) || value.includes(run.workspace) || value.includes(run.run_directory)) category = 'home_path';
+          else if (freeText.has(key) && value.search(names) !== -1 && !publicText(value)) category = 'account';
           else if (evidenceNeedsPrivacyChange(value) || /^(?:api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|private[_-]?key)$/i.test(key)) category = 'secret';
         }
         if (category) {
@@ -251,12 +272,49 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalSc
         if (Array.isArray(value)) value.forEach((v, i) => visit(v, pointer + '/' + i, String(i), {}));
         else if (typeof value === 'object') for (const [k,v] of Object.entries(value)) visit(v, pointer + '/' + escapePointer(k), k, value);
       }
-      visit(line.value, '', '', {});
+      // A skill, hook, summary or notice that Claude Code adds as a user turn keeps its place, not its text.
+      const origin = obj(record.origin).kind;
+      const injected = record.type === 'user' && ((origin !== undefined && origin !== 'human') ||
+        [record.isMeta, record.isSynthetic, record.isCompactSummary, record.isVisibleInTranscriptOnly].includes(true));
+      /** Numbers, flags, public task text and the "{}" of a hook with nothing to say are not private. */
+      function hide(value: JsonValue, pointer: string) {
+        if (typeof value === 'string' ? hasContent(value) && value.trim() !== '{}' && !publicText(value) : value !== null && typeof value === 'object' && Object.keys(value).length)
+          add(line.ordinal, pointer, 'unrelated', 'private_instructions');
+      }
+      /** Check the listed fields and hide every other one. */
+      function visitListed(fields: Record<string,JsonValue>, pointer: string, listed: Set<string>) {
+        const event = fields.hook_event ?? fields.hookEvent;
+        for (const [k,v] of Object.entries(fields)) {
+          const at = pointer + '/' + escapePointer(k), nested = obj(v) === v ? obj(v) : null;
+          if (nested && at === '/attachment') visitListed(nested, at, attachmentFields);
+          else if (nested && at === '/payload' && format?.endsWith(':hooks')) visitListed(nested, at, claudeHookFields);
+          else if (nested && at === '/message' && listed.has(k)) visitListed(nested, at, claudeMessageFields);
+          else if (nested && at === '/payload/effort') visitListed(nested, at, new Set(['level']));
+          else if (at === '/message/content' && Array.isArray(v)) {
+            // Keep a list a list: evidence checks read a plain string here as the first prompt. Text beside a
+            // tool result is added by Claude Code too, because nobody types in the middle of a tool call.
+            const result = v.some(part => obj(part).type === 'tool_result');
+            v.forEach((part, i) => {
+              const block = obj(part), kind = String(block.type);
+              if (injected || !claudeContent.has(kind) || (result && kind === 'text')) hide(part, at + '/' + i);
+              else visitListed(block, at + '/' + i, claudeBlockFields);
+            });
+          }
+          // "PreToolUse:Bash" says no more than the event and a built-in tool.
+          else if ((k === 'hook_name' || k === 'hookName') && typeof v === 'string' && typeof event === 'string' &&
+            (v === event || (v.startsWith(event + ':') && isPublicTool(v.slice(event.length + 1))))) continue;
+          else if (listed.has(k) && !(injected && at === '/message/content')) visit(v, at, k, fields);
+          else hide(v, at);
+        }
+      }
+      if (!claude) visit(line.value, '', '', {});
+      else if (record !== line.value) hide(line.value, '');
+      else visitListed(record, '', record.type === 'result' ? claudeResultFields : record.type === 'user' || record.type === 'assistant' ? claudeTurnFields : claudeFields);
     }
     inventory.push({ id:file.id, role, name:file.name, path:file.path, size_bytes:file.size_bytes, sha256:file.sha256,
       scan:structured ? 'native-record-markers' : 'manual-file-review', marker_counts:counts, opaque_records:opaqueRecords });
   }
-  if (!originalScan && participation && exported && bundle) {
+  if (!originalScan && detailed && exported && bundle) {
     // Masking a call's name or arguments can make its result look harmless on
     // a second scan. Require coverage for the original findings as well. Never
     // disclose the original values or paths, even when reporting a missing rule.

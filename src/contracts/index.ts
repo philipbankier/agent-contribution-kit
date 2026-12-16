@@ -61,5 +61,6 @@ export function assertDeliveryComponent(kind: 'rebuild' | 'improvementResult' | 
 }
 export function parseRecord<K extends RecordKind>(kind: K, input: string | Uint8Array, options: ValidationOptions & { maxBytes?: number } = {}): RecordMap[K] {
   const maxBytes = options.maxBytes ?? (kind === 'submission' ? (options.limits ?? DEFAULT_LIMITS).submission_bytes : 16 * 1024 * 1024);
-  const value = parseJsonStrict(input, { maxBytes }); assertRecord(kind, value, options); return value;
+  // One native record becomes one event of about 18 values, so a trial of a few hours passes the parser's default count.
+  const value = parseJsonStrict(input, { maxBytes, ...(kind === 'normalized-evidence' ? { maxNodes: 1_000_000 } : {}) }); assertRecord(kind, value, options); return value;
 }

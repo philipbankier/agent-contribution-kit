@@ -1,12 +1,12 @@
 import { desktopProtocol } from '../desktop/capabilities.js';
 import { verifyDerivedHistory } from '../derived/proof.js';
-import { DEFAULT_LIMITS, parseJsonStrict, canonicalJson, recordDigest } from '../contracts/index.js';
+import { DEFAULT_LIMITS, canonicalJson, recordDigest } from '../contracts/index.js';
 import type { NormalizedEvidenceV1, TerminationReason } from '../contracts/types.js';
 import { inspectRecorder } from '../core/recorder.js';
 import { proveRecorderLimit, addRecorderLimitTerminal, type RecorderLimitContext } from '../core/limit.js';
 import { resolveResumedRootTerminals } from '../core/continuation.js';
 import type { EvidenceInventory } from '../core/client.js';
-import { readBounded } from '../shared/io.js';
+import { readJson } from '../shared/io.js';
 import { hashFile } from '../artifacts/index.js';
 import { object } from './shared.js';
 import type { EvidenceOptions } from './types.js';
@@ -31,7 +31,7 @@ export async function verifyRecordedBoundaries(options: EvidenceOptions, records
     const redaction = artifacts.find(artifact => artifact.id === submission.evidence.redaction_manifest);
     if (!redaction) missing('The declared redaction manifest is absent.');
     else {
-      const manifest = object(parseJsonStrict(await readBounded(redaction.path, 4 * 1024 * 1024)));
+      const manifest = object(await readJson(redaction.path, 16 * 1024 * 1024));
       if (!manifest || Object.keys(manifest).sort().join(',') !== 'files,required_evidence_redacted,run_id,schema_version' || manifest.schema_version !== 1 || manifest.run_id !== submission.run_id || typeof manifest.required_evidence_redacted !== 'boolean' || !Array.isArray(manifest.files) || manifest.files.length > DEFAULT_LIMITS.artifact_count) missing('The public redaction manifest is malformed.');
       else {
         const seen = new Set<string>();
