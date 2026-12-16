@@ -40,7 +40,9 @@ export function registerCreatorCommands(program: Command, output: Output): void 
       if (!configuration || typeof configuration !== 'object' || typeof configuration.directory !== 'string' || !Array.isArray(configuration.tasks) || !configuration.readiness) throw new ContributeError('INIT_CONFIG_INVALID', 'The creator setup file is incomplete.', 2, 'Provide the documented creator configuration and rerun the preview.');
       const plan = await planProjectInitialization(configuration);
       if (!options.apply) output(plan, 'Creator configuration preview; no files changed.', `Review these files, then repeat with --apply ${plan.plan_sha256}.`);
-      else output(await applyProjectInitialization(plan, { expected_plan_sha256: options.apply }), 'Project configured locally; GitHub readiness is not yet verified.', 'Publish the reviewed starter files and configure branch protection, then run verify-setup.');
+      else output(await applyProjectInitialization(plan, { expected_plan_sha256: options.apply }), 'Project configured locally; GitHub readiness is not yet verified.', configuration.policy.acceptance_mode === 'protected'
+        ? 'Publish the reviewed starter files and configure the selected branch protection, then run verify-setup.'
+        : 'Publish the reviewed starter files, then run verify-setup. Existing repository protections remain in effect.');
     });
   program.command('verify-setup').description('Verify public repository, protection, workflows and exact kit release')
     .requiredOption('--project <path>', 'Configured creator project directory').action(async options => {
