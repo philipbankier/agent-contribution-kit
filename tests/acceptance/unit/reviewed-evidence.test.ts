@@ -104,8 +104,8 @@ test('bad task outcomes remain distinct from explicit condition and delivery vio
   assert.equal(assessEvidence(definition, deliveryFindings(submission, definition)).admission, 'ineligible');
 });
 
-async function bindReviewedTask(f: Awaited<ReturnType<typeof fixture>>) {
-  f.task.extensions = { ...f.task.extensions, evidence_policy: 'reviewed' };
+async function bindReviewedTask(f: Awaited<ReturnType<typeof fixture>>, evidencePolicy: 'reviewed' | 'strict' = 'reviewed') {
+  f.task.extensions = { ...f.task.extensions, evidence_policy: evidencePolicy };
   const taskHash = recordDigest(f.task);
   f.submission.task_definition_sha256 = taskHash;
   f.submission.execution_declaration.task_definition_sha256 = taskHash;
@@ -123,33 +123,43 @@ async function bindReviewedTask(f: Awaited<ReturnType<typeof fixture>>) {
   await f.sync();
 }
 
-test('trusted PR validation uses task policy for v1 submissions and rejects corrupted artifacts', async t => {
+test('trusted validation and acceptance apply reviewed and strict policies to the same limited evidence', async t => {
   const { AcceptanceClient } = await import('./fixture.js');
   const { policy, H } = await import('../../github/fixture.js');
   const { prepareTrustedContext } = await import('../../../src/github/trusted.js');
   const { validateForWorkflow } = await import('../../../src/validation/workflow.js');
-  const f = await fixture(t);
-  f.submission.evidence.native_streams = f.submission.evidence.native_streams.filter(id => id !== 'segment-1-hooks');
-  f.artifacts.splice(f.artifacts.findIndex(file => file.id === 'segment-1-hooks'), 1);
-  f.normalized.sources = f.normalized.sources.filter(source => source.artifact_id !== 'segment-1-hooks');
-  f.normalized.events = f.normalized.events.filter(event => event.source_id !== 'segment-1-hooks');
-  for (const session of f.normalized.sessions) session.source_ids = session.source_ids.filter(id => id !== 'segment-1-hooks');
-  await bindReviewedTask(f);
-  const client = new AcceptanceClient(f);
-  const context = await prepareTrustedContext(client, policy, { kind: 'local', pr_number: 1, head_sha: H });
-  assert.equal(context.submission?.schema_version, 1);
-  const report = await validateForWorkflow(context, client);
-  assert.equal(report.schema_version, 2);
-  if (report.schema_version !== 2) throw new Error('Expected reviewed v2 report');
-  assert.equal(report.admission, 'eligible', report.evidence_gaps.join('\n'));
-  assert.equal(report.evidence_coverage, 'limited');
-  assert(report.limitations.some(message => message.includes('hooks-not-observed')));
-  const part = f.submission.artifacts.find(artifact => artifact.id === 'segment-1-transcript')!.parts[0]!;
-  const stored = client.assets.get(part.asset_id)!;
-  stored.bytes = Buffer.alloc(stored.bytes.length);
-  const corrupted = await validateForWorkflow(context, client);
-  assert.equal(corrupted.admission, 'ineligible');
-  assert(corrupted.schema_version === 2 && corrupted.findings.some(finding => finding.kind === 'integrity_violation'));
+  const { acceptRun } = await import('../../../src/creator/accept.js');
+  for (const evidencePolicy of ['reviewed', 'strict'] as const) {
+    const f = await fixture(t);
+    f.submission.evidence.native_streams = f.submission.evidence.native_streams.filter(id => id !== 'segment-1-hooks');
+    f.artifacts.splice(f.artifacts.findIndex(file => file.id === 'segment-1-hooks'), 1);
+    f.normalized.sources = f.normalized.sources.filter(source => source.artifact_id !== 'segment-1-hooks');
+    f.normalized.events = f.normalized.events.filter(event => event.source_id !== 'segment-1-hooks');
+    for (const session of f.normalized.sessions) session.source_ids = session.source_ids.filter(id => id !== 'segment-1-hooks');
+    await bindReviewedTask(f, evidencePolicy);
+    const client = new AcceptanceClient(f);
+    const context = await prepareTrustedContext(client, policy, { kind: 'local', pr_number: 1, head_sha: H });
+    assert.equal(context.submission?.schema_version, 1);
+    const report = await validateForWorkflow(context, client);
+    assert.equal(report.schema_version, 2);
+    if (report.schema_version !== 2) throw new Error('Expected policy-aware v2 report');
+    assert.equal(report.evidence_policy, evidencePolicy);
+    assert.equal(report.admission, evidencePolicy === 'reviewed' ? 'eligible' : 'needs_evidence', report.evidence_gaps.join('\n'));
+    assert.equal(report.evidence_coverage, 'limited');
+    assert(report.limitations.some(message => message.includes('hooks-not-observed')));
+    if (evidencePolicy === 'strict') {
+      await assert.rejects(acceptRun(client, { policy, prNumber: 1, headSha: H, decision: 'accepted_record', journalDirectory: join(f.directory, 'acceptance') }), { code: 'ADMISSION_REQUIRED' });
+      assert.equal(client.uploads, 0);
+      assert.equal(client.pr.merged, false);
+      assert(!client.events.includes('receipt-published'));
+    }
+    const part = f.submission.artifacts.find(artifact => artifact.id === 'segment-1-transcript')!.parts[0]!;
+    const stored = client.assets.get(part.asset_id)!;
+    stored.bytes = Buffer.alloc(stored.bytes.length);
+    const corrupted = await validateForWorkflow(context, client);
+    assert.equal(corrupted.admission, 'ineligible');
+    assert(corrupted.schema_version === 2 && corrupted.findings.some(finding => finding.kind === 'integrity_violation'));
+  }
 });
 
 test('unknown trusted admission checks and fake normalized v1 claims cannot bypass reviewed validation', async t => {
