@@ -60,7 +60,7 @@ test('Codex Git preparation cannot follow inherited repository redirects', async
 });
 test('API environment, hidden provider TOML, malformed config and missing sign-in block before inference', async () => {
   const home = await mkdtemp(join(tmpdir(), 'client-conflict-')); await mkdir(join(home, '.codex'));
-  for (const config of ['[model_providers.alt]\nenv_key="CUSTOM_SECRET"\n', '"model_provider"="elsewhere"\n', 'this is not TOML']) {
+  for (const config of ['model_provider="alt"\n[model_providers.alt]\nenv_key="CUSTOM_SECRET"\n', '"model_provider"="elsewhere"\n', 'this is not TOML']) {
     await writeFile(join(home, '.codex/config.toml'), config); const calls: string[][] = [];
     const result = await probeClient('codex', { homeDirectory: home, environment: {} }, fixtureProbe('codex', calls));
     assert.equal(result.supported, false); assert.equal(result.blockers[0]?.code, 'AUTH_MODE_CONFLICT'); assert(!JSON.stringify(result).includes('CUSTOM_SECRET'));
@@ -95,7 +95,7 @@ test('existing Codex checks the active route and leaves dormant provider definit
   const options = { environment: { CODEX_HOME: home }, includedPlanDeclared: true,
     participation: { setup: 'existing', surface: 'cli', access: 'workspace-write', network: true } as const };
   const unused = '[model_providers.unused]\nbase_url="https://example.invalid/v1"\nenv_key="UNUSED_EXAMPLE"\n';
-  for (const source of [unused, 'model_provider="openai"\n' + unused]) {
+  for (const source of [unused, 'model_provider="openai"\n' + unused, unused + '[profiles.other_project]\nmodel_provider="unused"\n']) {
     await writeFile(config, source);
     const calls: string[][] = [];
     const caps = await probeClient('codex', options, fixtureProbe('codex', calls));
@@ -106,14 +106,14 @@ test('existing Codex checks the active route and leaves dormant provider definit
     assert(!JSON.stringify(caps).includes('UNUSED_EXAMPLE'));
   }
   assert.equal((await probeClient('codex', options, fixtureProbe('codex', [], false))).blockers[0]?.code, 'SUBSCRIPTION_SIGN_IN_REQUIRED');
-  assert.deepEqual(await configurationConflicts('codex', { environment: options.environment }), ['configuration:provider_override']);
+  assert.deepEqual(await configurationConflicts('codex', { environment: options.environment }), []);
   await writeFile(workspace, unused);
-  assert.deepEqual(await configurationConflicts('codex', options, [workspace]), ['configuration:provider_override']);
+  assert.deepEqual(await configurationConflicts('codex', options, [workspace]), []);
   assert.deepEqual(await configurationConflicts('codex', { ...options, environment: { ...options.environment, OPENAI_BASE_URL: 'https://example.invalid' } }), ['environment:OPENAI_BASE_URL']);
   for (const source of ['model_provider="unused"\n' + unused, unused.replace('.unused]', '.openai]'),
     'forced_login_method="api"\n' + unused, 'base_url="https://example.invalid"\n' + unused,
-    unused + 'api_key="example"\n', 'model_providers = []', 'model_providers.alt = "invalid"',
-    '[model_providers.alt]\nbase_url = { api_key = "example" }', 'invalid TOML']) {
+    'model_providers = []', 'model_providers.openai = "invalid"',
+    '[model_providers.openai]\nbase_url = { api_key = "example" }', 'invalid TOML']) {
     await writeFile(config, source);
     assert.equal((await probeClient('codex', options, fixtureProbe('codex', []))).blockers[0]?.code, 'AUTH_MODE_CONFLICT');
   }

@@ -1,5 +1,5 @@
 import { sha256Bytes, recordDigest } from '../contracts/index.js';
-import type { SubmissionV1 } from '../contracts/types.js';
+import type { Submission, EvidenceAssessment } from '../contracts/types.js';
 import type { LocalArtifactInput, Repository } from '../github/types.js';
 import { contributionPullRequest, packageIdentity, remotePartName } from '../github/staging.js';
 import { ContributeError } from './errors.js';
@@ -15,7 +15,7 @@ export async function readContributorNote(path?: string): Promise<string | undef
 }
 
 /** Public data only. GitHub assigns numeric asset IDs when the reviewed bytes are staged. */
-export function publicationPreview(repository: Repository, donorId: number, header: Omit<SubmissionV1, 'artifacts'>, artifacts: LocalArtifactInput[], note?: string) {
+export function publicationPreview(repository: Repository, donorId: number, header: Omit<Submission, 'artifacts'>, artifacts: LocalArtifactInput[], note?: string, assessment?: Pick<EvidenceAssessment, 'evidence_policy' | 'evidence_coverage' | 'limitations' | 'admission'>) {
   const run = header.run_id;
   const packageHash = packageIdentity(run, artifacts);
   const fork = `${header.contributor}/${repository.name}`;
@@ -25,8 +25,9 @@ export function publicationPreview(repository: Repository, donorId: number, head
       donor_name: remotePartName(a.id, p.index, p.sha256), creator_name: `${a.id}-${p.index}-${p.sha256}.bin` }))
   }));
   const review = {
+    ...(assessment ? { admission: assessment.admission, evidence_policy: assessment.evidence_policy, evidence_coverage: assessment.evidence_coverage, limitations: assessment.limitations } : {}),
     repository: repository.full_name, repository_id: repository.id, base_branch: repository.default_branch,
-    donor_id: donorId, donor_fork: fork, donor_branch: `contributions/${run}`, donor_release_tag: `contribute-${run}-${packageHash.slice(0, 16)}`,
+    donor_id: donorId, submission_route: repository.owner.id === donorId ? 'owner_branch' : 'fork', donor_fork: fork, donor_branch: `contributions/${run}`, donor_release_tag: `contribute-${run}-${packageHash.slice(0, 16)}`,
     donor_release_index: 'artifact-index.json', manifest_path: `submissions/${run}/submission.json`,
     manifest_fields_before_staging: header, artifact_bytes: artifacts.reduce((n, a) => n + a.size_bytes, 0),
     package_sha256: packageHash, artifacts: files, pull_request: contributionPullRequest(header),

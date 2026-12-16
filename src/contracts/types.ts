@@ -125,6 +125,26 @@ export interface SubmissionV1 extends Versioned {
   evidence: EvidenceReferences; artifacts: ArtifactV1[]; rebuild: Rebuild | null;
   improvement?: { target_id: string; baseline_sha256: string; change_manifest_artifact_id: string; before_artifact_ids: string[]; after_artifact_ids: string[]; summary: string };
 }
+/** V2 records keep absence explicit rather than manufacturing native identities. */
+export type EvidencePolicy = 'reviewed' | 'strict';
+export type EvidenceCoverage = 'complete' | 'limited';
+export type EvidenceFindingKind = 'missing_evidence' | 'integrity_violation' | 'condition_violation' | 'task_outcome';
+export interface EvidenceFinding { code: string; kind: EvidenceFindingKind; message: string }
+export interface EvidenceAssessment {
+  admission: Admission; evidence_policy: EvidencePolicy; evidence_coverage: EvidenceCoverage;
+  limitations: string[]; findings: EvidenceFinding[];
+}
+export interface SegmentV2 extends Omit<Segment, 'native_session_id' | 'recorder_seq_start' | 'recorder_seq_end'> {
+  native_session_id: string | null; recorder_seq_start: number | null; recorder_seq_end: number | null;
+}
+export interface EvidenceReferencesV2 extends Omit<EvidenceReferences, 'transcripts' | 'recorder' | 'normalized'> {
+  transcripts: { session_id: string | null; artifact_id: string }[];
+  recorder: string | null; normalized: string | null;
+}
+export interface SubmissionV2 extends Omit<SubmissionV1, 'schema_version' | 'segments' | 'evidence'> {
+  schema_version: 2; segments: SegmentV2[]; evidence: EvidenceReferencesV2;
+}
+export type Submission = SubmissionV1 | SubmissionV2;
 export type ChangeOperation =
   | { path: string; operation: 'add'; after_sha256: string; candidate_file: string }
   | { path: string; operation: 'replace'; before_sha256: string; after_sha256: string; candidate_file: string }
@@ -145,6 +165,10 @@ export interface NormalizedEvidenceV1 extends Versioned {
   gaps: { code: string; description: string; session_id: string | null; source_id: string | null; required: boolean }[];
   observations: { model: Observation[]; effort: Observation[]; seed: SourceReference | null; response: SourceReference | null; terminal: SourceReference | null };
 }
+export interface NormalizedEvidenceV2 extends Omit<NormalizedEvidenceV1, 'schema_version' | 'root_session_id'> {
+  schema_version: 2; root_session_id: string | null;
+}
+export type NormalizedEvidence = NormalizedEvidenceV1 | NormalizedEvidenceV2;
 export interface CheckResult {
   id: string; status: CheckStatus; actor: string; revision: string;
   evidence: SourceReference[]; artifact_sha256: string | null; message: string;
@@ -155,6 +179,8 @@ export interface ValidationReportV1 extends Versioned {
   validated_at: string; admission: Admission; checks: CheckResult[]; evidence_gaps: string[];
   route: 'submission' | 'creator_data' | 'maintenance'; reviewer: string | null;
 }
+export interface ValidationReportV2 extends Omit<ValidationReportV1, 'schema_version'>, EvidenceAssessment { schema_version: 2 }
+export type ValidationReport = ValidationReportV1 | ValidationReportV2;
 export interface CanonicalArtifact {
   artifact_id: string; size_bytes: number; sha256: string;
   parts: { index: number; size_bytes: number; sha256: string; source: GithubLocator; canonical: GithubLocator; custody_verified_at: string; anonymous_readback_at: string }[];
@@ -167,6 +193,10 @@ export interface AcceptanceReceiptV1 extends Versioned {
   canonical_baseline_refs: BaselineReference[]; artifact_published_at: string; merge_verified_at: string;
   supersedes: string | null;
 }
+export interface AcceptanceReceiptV2 extends Omit<AcceptanceReceiptV1, 'schema_version'> {
+  schema_version: 2; evidence_policy: EvidencePolicy; evidence_coverage: EvidenceCoverage; limitations: string[];
+}
+export type AcceptanceReceipt = AcceptanceReceiptV1 | AcceptanceReceiptV2;
 export interface EvaluationV1 extends Versioned {
   id: string; run_id: string; artifact_sha256: string; rubric_revision: string; reviewer: string; evaluated_at: string;
   blindness: 'assisted_blind' | 'unblinded' | 'not_applicable'; findings: CheckResult[];
@@ -178,9 +208,9 @@ export interface ReferenceEntryV1 extends Versioned {
   evidence_limits: string[]; imported_by: string; imported_at: string;
 }
 export interface RecordMap {
-  project: ProjectV1; task: TaskV1; submission: SubmissionV1; 'execution-declaration': ExecutionDeclarationV1;
-  artifact: ArtifactV1; 'change-manifest': ChangeManifestV1; 'normalized-evidence': NormalizedEvidenceV1;
-  'validation-report': ValidationReportV1; 'acceptance-receipt': AcceptanceReceiptV1; evaluation: EvaluationV1;
+  project: ProjectV1; task: TaskV1; submission: Submission; 'execution-declaration': ExecutionDeclarationV1;
+  artifact: ArtifactV1; 'change-manifest': ChangeManifestV1; 'normalized-evidence': NormalizedEvidence;
+  'validation-report': ValidationReport; 'acceptance-receipt': AcceptanceReceipt; evaluation: EvaluationV1;
   'reference-entry': ReferenceEntryV1;
 }
 export type RecordKind = keyof RecordMap;

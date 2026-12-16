@@ -10,7 +10,7 @@ import { canonicalJson, parseRecord, sha256Bytes } from '../../src/contracts/ind
 import { prepareRun, sealRun, setRunOutcome, startRun, type PrepareRunOptions, type RunState } from '../../src/core/index.js';
 import { collectDesktop, prepareDesktop } from '../../src/desktop/index.js';
 import { accountNames, emailAddress, exportEvidence, hasHomePath, maskClosingText, type RedactionRule } from '../../src/evidence/export.js';
-import { assertPublicationPrivacy, readRedactionRules, reviewPrivacy } from '../../src/evidence/privacy-review.js';
+import { assertPublicationPrivacy, readRedactionRules, reviewPrivacy, suggestPrivacyRedactions } from '../../src/evidence/privacy-review.js';
 import { readJson } from '../../src/shared/io.js';
 import { packageRun, readLocalPackage, validateLocalPackage } from '../../src/shared/package.js';
 import { project as makeProject, SEED, task as makeTask } from '../../fixtures/contracts/builders.js';
@@ -121,6 +121,50 @@ test('a customized Claude setup stays out of every public file, on current and o
     assert.ok(!native.includes(`owned by ${me}`)); assert.deepEqual(gaps, []);
     for (const kept of ['Public step.', 'Wrote [REDACTED:home_path]/output.txt and checked it. Source: [REDACTED:home_path]', 'hook-1', 'PreToolUse:Bash', 'toolu_x', 'ToolSearch', 'not_invented_yet', '"count":7']) assert.ok(native.includes(kept), `${kept} stays visible`);
   }
+});
+test('ordinary instruction-file references do not erase Claude closing responses', async t => {
+  for (const closing of [
+    'I followed CLAUDE.md and AGENTS.md. Wrote {{WORKSPACE}}/output.txt.',
+    'CLAUDE.md was already loaded. AGENTS.override.md also applied. Done.',
+    'SKILL.md was consulted; the output is ready.',
+    'CLAUDE.md instructions were followed. The result is in output.txt.',
+    'Done. See `AGENTS.md` for project guidance and `CLAUDE.local.md` for local setup.',
+  ]) {
+    const { native, gaps } = await contribute(t, trial(closing));
+    assert.deepEqual(gaps, [], closing);
+    assert.ok(native.includes(closing.replaceAll('{{WORKSPACE}}', '[REDACTED:home_path]')), closing);
+  }
+});
+test('instruction blocks and quoted contents stay private even in a closing response', async t => {
+  for (const closing of [
+    'CLAUDE.md says: "Canary private customer policy." Done.',
+    'AGENTS.md contents: "Canary internal escalation steps."',
+    'CLAUDE.local.md:\n> Canary hidden contact list.',
+    '<INSTRUCTIONS>Canary private instruction.</INSTRUCTIONS> Done.',
+    '# AGENTS.md instructions\nCanary restricted project details.',
+  ]) {
+    const { native, gaps } = await contribute(t, trial(closing));
+    assert.doesNotMatch(native, /canary/i);
+    assert.notDeepEqual(gaps, [], 'withholding a response must not claim it was observed');
+  }
+});
+test('automatic redaction selection is deterministic and does not change sealed originals', async t => {
+  const { directory, task, options } = await setup(t, { setups: ['existing'], platforms: 'any' });
+  const adapter = new Claude(join(directory, 'home'), customized());
+  const prepared = await prepareRun({ ...options, accessMode: 'native', adapter,
+    probeOptions: { includedPlanDeclared: true, participation: { setup: 'existing', surface: 'cli', access: 'native', network: task.condition.allowed_tools.includes('network') } } } as PrepareRunOptions);
+  const run = await startRun({ runDirectory: prepared.run_directory, adapter });
+  await setRunOutcome(run.run_directory, { status: 'produced', terminal_reason: 'completed', missing_deliverables: [], observed_violations: [] });
+  const sealed = await sealRun({ runDirectory: run.run_directory, artifactPaths: [{ id: 'output', role: 'output', path: 'output.txt' }] });
+  const originals = await Promise.all(sealed.sealed_files.map(file => readFile(join(sealed.run_directory, file.path))));
+  const first = await suggestPrivacyRedactions(sealed.run_directory);
+  assert.ok(first.length > 0); assert.deepEqual(first, await suggestPrivacyRedactions(sealed.run_directory));
+  assert.doesNotMatch(JSON.stringify(first), /canary|Users[/-]example/i, 'the plan contains pointers, not private values');
+  const out = join(directory, 'auto-package');
+  await packageRun({ runDirectory: sealed.run_directory, outputDirectory: out, reviewed: true, rules: first });
+  await assertPublicationPrivacy(sealed, await readLocalPackage(out));
+  const after = await Promise.all(sealed.sealed_files.map(file => readFile(join(sealed.run_directory, file.path))));
+  assert.deepEqual(after, originals, 'export must never alter the sealed native originals');
 });
 test('a Claude app session keeps the same setup private and still matches its rebuilt index', { skip: process.platform === 'win32' }, async t => {
   const { directory, options } = await setup(t, { setups: ['existing'], platforms: 'any', desktop_background: background, desktop_reply: answer });

@@ -103,28 +103,53 @@ export async function probeCodexGit(executable: string, options: ProbeOptions, u
   } finally { await rmdir(isolated).catch(() => {}); }
 }
 
-function inspectConfiguration(client: ClientId, value: unknown, existingCodexHome = false): boolean {
+/** Inspect only settings that participate in this client's active billing route.
+ * Credentials for unrelated tools and unselected provider/profile tables are
+ * not native model authentication. Never read or print credential values. */
+function inspectAuthentication(client: ClientId, value: unknown): boolean {
   const config = object(value);
   for (const [key, item] of Object.entries(config)) {
-    // The Codex launch explicitly selects OpenAI with ChatGPT login. A saved
-    // alternative's endpoint and key *name* do not select it or supply a key.
-    if (existingCodexHome && key === 'model_providers') {
-      if (!item || typeof item !== 'object' || Array.isArray(item)) return true;
-      for (const [id, provider] of Object.entries(item)) {
-        if (!provider || typeof provider !== 'object' || Array.isArray(provider)) return true;
-        const { base_url, env_key, ...other } = object(provider);
-        if ([base_url, env_key].some(v => v !== undefined && typeof v !== 'string')) return true;
-        if (inspectConfiguration(client, id === 'openai' ? provider : other)) return true;
-      }
-      continue;
-    }
     if (dangerousKeys[client].has(key) && active(item) && !isOfficialEndpoint(client, key, item)) return true;
-    if (client === 'codex' && key === 'model_provider' && active(item) && item !== 'openai') return true;
-    if (client === 'codex' && key === 'forced_login_method' && active(item) && item !== 'chatgpt') return true;
-    if (client === 'antigravity-cli' && key === 'modelProvider' && active(item)) return true;
-    if (typeof item === 'object' && item !== null && (Array.isArray(item) ? item.some(v => inspectConfiguration(client, v)) : inspectConfiguration(client, item))) return true;
   }
-  return false;
+  if (client === 'codex') return (active(config.model_provider) && config.model_provider !== 'openai') ||
+    (active(config.forced_login_method) && config.forced_login_method !== 'chatgpt') ||
+    ['openai_base_url','chatgpt_base_url'].some(key => active(config[key]));
+  if (client === 'antigravity-cli' && active(config.modelProvider)) return true;
+  return client === 'claude-code' && inspectAuthenticationEnvironment(config.env);
+}
+function inspectAuthenticationEnvironment(value: unknown): boolean {
+  const env = object(value);
+  return providerEnvironment['claude-code'].some(key => active(env[key]) && !isOfficialEndpoint('claude-code', key, env[key]));
+}
+function mergeConfiguration(base: JsonObject, higher: JsonObject): JsonObject {
+  const result: JsonObject = Object.assign(Object.create(null) as JsonObject, base);
+  for (const [key, value] of Object.entries(higher)) {
+    result[key] = value && typeof value === 'object' && !Array.isArray(value) &&
+      result[key] && typeof result[key] === 'object' && !Array.isArray(result[key])
+      ? mergeConfiguration(object(result[key]), object(value)) : value;
+  }
+  return result;
+}
+/** Resolve the selected profile before examining its provider. Dormant profiles
+ * cannot select a billing route; the native CLI still validates their syntax. */
+function codexConfigurationConflict(config: JsonObject, profileOverride: string | undefined, legacyProfiles: boolean): boolean {
+  const selected = legacyProfiles ? profileOverride ?? config.profile : undefined;
+  if (selected !== undefined && (typeof selected !== 'string' || !selected)) return true;
+  const profiles = object(config.profiles);
+  if (selected !== undefined && (!Object.hasOwn(profiles, selected) || !profiles[selected] || typeof profiles[selected] !== 'object' || Array.isArray(profiles[selected]))) return true;
+  const effective = selected === undefined ? config : mergeConfiguration(config, object(profiles[selected]));
+  if (inspectAuthentication('codex', effective)) return true;
+  const providerId = typeof effective.model_provider === 'string' ? effective.model_provider : 'openai';
+  if (effective.model_providers !== undefined && (!effective.model_providers || typeof effective.model_providers !== 'object' || Array.isArray(effective.model_providers))) return true;
+  const providers = object(effective.model_providers), provider = providers[providerId];
+  if (provider !== undefined && (!provider || typeof provider !== 'object' || Array.isArray(provider))) return true;
+  const activeProvider = object(provider);
+  return inspectAuthentication('codex', activeProvider) || activeProvider.requires_openai_auth === false ||
+    ['auth','gateway_oauth','http_headers','env_http_headers'].some(key => Object.keys(object(activeProvider[key])).length > 0);
+}
+function legacyCodexProfiles(version: string | undefined): boolean {
+  const match = /^0\.(\d+)\./.exec(version ?? PINNED_CLIENTS.codex);
+  return !!match && Number(match[1]) < 134;
 }
 export function clientHome(client: ClientId, options: ProbeOptions = {}): string {
   const env = options.environment ?? process.env, home = options.homeDirectory ?? (process.platform === 'win32' ? env.USERPROFILE ?? env.HOME : env.HOME) ?? homedir();
@@ -134,26 +159,47 @@ export async function configurationConflicts(client: ClientId, options: ProbeOpt
   const environment = options.environment ?? process.env, home = options.homeDirectory ?? (process.platform === 'win32' ? environment.USERPROFILE ?? environment.HOME : environment.HOME) ?? homedir(), root = clientHome(client, options);
   const conflicts: string[] = [];
   for (const name of providerEnvironment[client]) if (active(environment[name]) && !isOfficialEndpoint(client, name, environment[name])) conflicts.push(`environment:${name}`);
+  const legacyProfiles = legacyCodexProfiles(options.clientVersion);
+  const profile = options.configurationProfile;
+  if (client === 'codex' && profile !== undefined && !/^[a-zA-Z0-9_-]+$/.test(profile)) return [...conflicts, 'configuration:profile_unavailable'];
+  const profilePath = client === 'codex' && profile && !legacyProfiles ? join(root, profile + '.config.toml') : null;
   const paths = client === 'claude-code'
-    ? [join(root, 'settings.json'), join(root, 'settings.local.json'), join(root, '.credentials.json'), join(home, '.claude.json'), '/etc/claude-code/managed-settings.json']
-    : client === 'codex' ? [join(root, 'config.toml'), '/etc/codex/config.toml', '/etc/codex/requirements.toml']
-    : [join(root, 'antigravity-cli', 'settings.json'), join(root, 'settings.json'), join(root, 'config', 'settings.json')];
-  for (const path of [...paths, ...additionalPaths]) {
+    ? [join(home, '.claude.json'), join(root, '.credentials.json'), join(root, 'settings.json'), join(root, 'settings.local.json'), ...additionalPaths, '/etc/claude-code/managed-settings.json']
+    : client === 'codex' ? ['/etc/codex/config.toml', join(root, 'config.toml'), ...(profilePath ? [profilePath] : []), ...additionalPaths]
+    : [join(root, 'antigravity-cli', 'settings.json'), join(root, 'settings.json'), join(root, 'config', 'settings.json'), ...additionalPaths];
+  let effective: JsonObject = {};
+  for (const path of paths) {
     try {
       const bytes = await readBounded(path, 4 * 1024 * 1024);
       const data = path.endsWith('.toml') ? parseToml(bytes.toString('utf8')) : parseJsonStrict(bytes);
-      const existingCodexHome = client === 'codex' && options.participation?.setup === 'existing' && path === join(root, 'config.toml');
-      if (inspectConfiguration(client, data, existingCodexHome)) conflicts.push('configuration:provider_override');
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid configuration object');
+      const layer = object(data);
+      // Modern native project layers cannot select an account or provider.
+      // Mirror that boundary instead of treating ignored project data as active.
+      if (client === 'codex' && !legacyProfiles && additionalPaths.includes(path)) for (const key of ['openai_base_url','chatgpt_base_url','model_provider','model_providers','profile','profiles']) delete layer[key];
+      effective = mergeConfiguration(effective, layer);
     } catch (error) {
-      if (object(error).code !== 'ENOENT') conflicts.push('configuration:unreadable');
+      if (object(error).code !== 'ENOENT' || path === profilePath) conflicts.push('configuration:unreadable');
     }
   }
+  if (client === 'codex' ? codexConfigurationConflict(effective, profile, legacyProfiles) : inspectAuthentication(client, effective)) conflicts.push('configuration:provider_override');
+  // Requirements are constraints, not another configuration layer. Do not let a
+  // higher user setting hide an enforced account/provider restriction.
+  if (client === 'codex') try {
+    const requirements = parseToml((await readBounded('/etc/codex/requirements.toml', 4 * 1024 * 1024)).toString('utf8'));
+    if (inspectAuthentication(client, requirements)) conflicts.push('configuration:provider_override');
+  } catch (error) { if (object(error).code !== 'ENOENT') conflicts.push('configuration:unreadable'); }
   return [...new Set(conflicts)];
 }
 const flags: Record<ClientId, string[]> = {
   'claude-code': ['--include-hook-events', '--forward-subagent-text', '--session-id', '--effort', '--settings', '--resume'],
   codex: ['--json', '--model', '--sandbox'],
   'antigravity-cli': ['--output-format', '--conversation', '--effort', '--settings', '--input-format'],
+};
+const recordingFlags: Record<ClientId, string[]> = {
+  'claude-code': ['--include-hook-events', '--forward-subagent-text', '--session-id', '--output-format', '--verbose', '--resume'],
+  codex: ['--json'],
+  'antigravity-cli': [],
 };
 export async function probeClient(client: ClientId, options: ProbeOptions = {}, execute = probeCommand): Promise<ClientCapabilities> {
   let environment = withoutSubmissionCredentials(options.environment ?? process.env);
@@ -196,9 +242,16 @@ export async function probeClient(client: ClientId, options: ProbeOptions = {}, 
   }
   const help = await execute(executable, client === 'codex' ? ['exec', '--help'] : ['--help'], environment, options.profileDirectory);
   const advertised = new Set((help.stdout + help.stderr).match(/--[a-z][\w-]*/g) ?? []);
-  const required = [...flags[client]];
+  const reviewed = options.evidencePolicy === 'reviewed';
+  const required = flags[client].filter(flag => !reviewed || !recordingFlags[client].includes(flag));
+  if (reviewed && client === 'codex' && options.participation?.access === 'native') required.splice(required.indexOf('--sandbox'), 1);
+  if (reviewed && options.configuration?.effort === null) {
+    const index = required.indexOf('--effort'); if (index !== -1) required.splice(index, 1);
+  }
   if (client === 'claude-code' && result.version !== PINNED_CLIENTS[client]) {
-    required.push('--print','--input-format','--output-format','--verbose','--model','--permission-mode');
+    required.push('--print','--input-format','--model');
+    if (!reviewed) required.push('--output-format','--verbose');
+    if (options.participation?.access !== 'native') required.push('--permission-mode');
   }
   if (client === 'claude-code' && options.participation?.access === 'acceptEdits') required.push('--allowedTools');
   if (client === 'claude-code' && dedicated) required.push('--tools', '--disable-slash-commands', '--strict-mcp-config', '--restricted');
@@ -208,6 +261,8 @@ export async function probeClient(client: ClientId, options: ProbeOptions = {}, 
       'Check the selected executable. Keep your installation and select another compatible CLI only with permission.');
     return result;
   }
+  result.recording = { flags: [...advertised].sort(), limitations: recordingFlags[client].filter(flag => !advertised.has(flag)).map(flag => 'Native recording option ' + flag + ' is unavailable.') };
+  if (reviewed && client === 'codex') result.recording.limitations.push('Recorder hooks are optional and are not installed or trusted automatically.');
   if (client === 'codex' && result.version !== PINNED_CLIENTS.codex && options.participation?.setup !== 'existing') {
     for (const args of [['debug','prompt-input','--help'], ['app-server','--help']]) {
       const probe = await execute(executable, args, environment, options.profileDirectory);
@@ -218,7 +273,7 @@ export async function probeClient(client: ClientId, options: ProbeOptions = {}, 
       }
     }
   }
-  const conflicts = await configurationConflicts(client, options);
+  const conflicts = await configurationConflicts(client, { ...options, clientVersion: result.version });
   if (conflicts.length) block('AUTH_MODE_CONFLICT', 'Provider credentials or unreadable configuration prevent verifying subscription-only execution.', `Review these configuration sources without sharing credentials: ${conflicts.join(', ')}.`);
   if (!result.blockers.length) {
     if (client === 'claude-code' && dedicated) {
@@ -229,7 +284,7 @@ export async function probeClient(client: ClientId, options: ProbeOptions = {}, 
       }
       environment = authenticated;
     }
-    const auth = await execute(executable, client === 'claude-code' ? ['auth', 'status', '--json'] : client === 'codex' ? ['login', 'status'] : ['usage', '--json'], environment, options.profileDirectory);
+    const auth = await execute(executable, client === 'claude-code' ? ['auth', 'status', '--json'] : client === 'codex' ? [...(options.configurationProfile ? ['--profile', options.configurationProfile] : []), 'login', 'status'] : ['usage', '--json'], environment, options.profileDirectory);
     if (client === 'claude-code') {
       let data: JsonObject = {}; try { data = object(parseJsonStrict(Buffer.from(auth.stdout))); } catch { /* no claimed auth observation */ }
       const method = data.authMethod === 'claude.ai' || (data.authMethod === 'oauth_token' && !!environment.CLAUDE_CODE_OAUTH_TOKEN);
@@ -244,7 +299,7 @@ export async function probeClient(client: ClientId, options: ProbeOptions = {}, 
   }
   if (client === 'codex' && options.configuration?.effort === 'persistent' && !result.blockers.length) {
     const requested = options.configuration.model;
-    const catalog = await execute(executable, ['debug', 'models', '-c', 'model_provider="openai"', '-c', 'forced_login_method="chatgpt"'], environment, options.profileDirectory);
+    const catalog = await execute(executable, [...(options.configurationProfile ? ['--profile', options.configurationProfile] : []), 'debug', 'models', '-c', 'model_provider="openai"', '-c', 'forced_login_method="chatgpt"'], environment, options.profileDirectory);
     let levels: unknown;
     if (catalog.complete && catalog.code === 0) {
       try {
@@ -257,11 +312,11 @@ export async function probeClient(client: ClientId, options: ProbeOptions = {}, 
   }
   result.capabilities = [
     { id: 'native-evidence', available: true, assurance: 'evidenced' },
-    { id: 'native-stream', available: !result.blockers.length, assurance: 'evidenced' },
+    { id: 'native-stream', available: !result.blockers.length && advertised.has(client === 'codex' ? '--json' : '--output-format') && (client !== 'claude-code' || advertised.has('--verbose') || !reviewed), assurance: 'evidenced' },
     { id: 'native-transcripts', available: true, assurance: 'evidenced' },
     { id: 'subagents', available: true, assurance: 'evidenced' },
     { id: 'fresh-session', available: true, assurance: 'enforced' },
-    { id: 'exact-session-resume', available: true, assurance: 'enforced' },
+    { id: 'exact-session-resume', available: client === 'codex' || advertised.has(client === 'claude-code' ? '--resume' : '--conversation'), assurance: 'enforced' },
     { id: 'runtime-effort-observation', available: client === 'codex', assurance: 'evidenced' },
   ];
   result.supported = result.blockers.length === 0;

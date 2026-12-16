@@ -2,7 +2,7 @@ import { mkdtemp,writeFile,rename,mkdir,rm,lstat,open } from 'node:fs/promises';
 import { dirname,join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID,createHash } from 'node:crypto';
-import { canonicalJson,parseJsonStrict,assertRecord,type ArtifactV1,type JsonValue,type SubmissionV1 } from '../contracts/index.js';
+import { canonicalJson,parseJsonStrict,assertRecord,type ArtifactV1,type JsonValue,type Submission } from '../contracts/index.js';
 import { assertArtifactBudget,hashFile,verifyParts,type FileDigest } from '../artifacts/index.js';
 import { GitHubClient,parseRepository } from './client.js';
 import { GitHubError,object,reject,route,sameLogin,sha } from './errors.js';
@@ -17,9 +17,15 @@ export async function saveProviderJournal(path:string,value:JsonValue):Promise<v
  try{await handle.writeFile(bytes);await handle.sync();await handle.close();try{const existing=await lstat(path);if(!existing.isFile()||existing.isSymbolicLink())reject('JOURNAL_PATH','Provider journals must be regular files.');}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e;}await rename(temp,path);}
  finally{await handle.close().catch(()=>undefined);await rm(temp,{force:true});}
 }
+/** The owner stages on the canonical repository; everyone else uses their own direct fork. */
+export function validStagingRepository(repository: Repository, canonical: Repository, user: {id:number;login:string}): boolean {
+ return !repository.private && repository.owner.id === user.id && sameLogin(repository.owner.login, user.login) &&
+  (repository.id === canonical.id ? canonical.owner.id === user.id && sameLogin(canonical.owner.login, user.login) : repository.fork && repository.parent_id === canonical.id);
+}
 export async function ensureFork(client:GitHubClient,canonical:Repository,options:{name?:string;expectedUserId?:number;pause?:(ms:number)=>Promise<void>}={}):Promise<Repository>{
  const user=await client.user();
  if(options.expectedUserId!==undefined && user.id!==options.expectedUserId)reject('CONTRIBUTOR_IDENTITY','The signed-in account differs from the reviewed donor.',7);
+ if(canonical.owner.id===user.id && sameLogin(canonical.owner.login,user.login)){const current=await client.repository(canonical.id);if(!validStagingRepository(current,canonical,user))reject('CONTRIBUTOR_IDENTITY','The owner repository changed after review.');return current;}
  const name=options.name??canonical.name;if(!/^[a-z\d_.-]{1,100}$/i.test(name))reject('INVALID_REPOSITORY','The fork repository name is invalid.',2);
  const full=`${user.login}/${name}`;let existing:Repository|null=null;
  try{existing=await client.repository(full);}catch(e){if(!(e instanceof GitHubError&&e.status===404))throw e;}
@@ -32,7 +38,7 @@ export async function ensureFork(client:GitHubClient,canonical:Repository,option
   }
  }
  if(!existing)reject('FORK_PENDING','GitHub has not finished creating the fork; retry this operation.',5);
- if(existing.id===canonical.id||!existing.fork||existing.parent_id!==canonical.id||!sameLogin(existing.owner.login,user.login)||existing.private)reject('FORK_IDENTITY','The staging repository must be your public fork of this project.');return existing;
+ if(!validStagingRepository(existing,canonical,user))reject('FORK_IDENTITY','Use your public fork, or a branch of the project you own.');return existing;
 }
 export function packageIdentity(runId:string,artifacts:LocalArtifactInput[]):string{
  return digest(canonicalJson({schema_version:1,run_id:runId,artifacts:artifacts.map(a=>({id:a.id,role:a.role,name:a.name,media_type:a.media_type,size_bytes:a.size_bytes,sha256:a.sha256,parts:a.parts.map(p=>({index:p.index,size_bytes:p.size_bytes,sha256:p.sha256}))}))}));
@@ -55,7 +61,7 @@ async function verifyRemote(client:GitHubClient,repo:Repository,asset:ReleaseAss
 /** Stage one immutable package revision. A retry verifies remote bytes and resumes missing parts. */
 export async function stageArtifacts(client:GitHubClient,options:{canonical:Repository;fork:Repository;run_id:string;artifacts:LocalArtifactInput[];journal_path?:string;max_total_bytes?:number}):Promise<StageResult>{
  const runId=uuid(options.run_id);const user=await client.user();const fork=await client.repository(options.fork.id);
- if(fork.id!==options.fork.id||fork.parent_id!==options.canonical.id||!fork.fork||fork.private||!sameLogin(fork.owner.login,user.login))reject('FORK_IDENTITY','The staging repository is not the authenticated contributor fork.');
+ if(fork.id!==options.fork.id||!validStagingRepository(fork,options.canonical,user))reject('FORK_IDENTITY','The staging repository does not belong to the authenticated contributor.');
  assertArtifactBudget(options.artifacts,options.max_total_bytes);
  const ids=new Set<string>();for(const artifact of options.artifacts){if(artifact.id.length>128||!/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(artifact.id)||ids.has(artifact.id))reject('ARTIFACT_IDENTITY','Artifact IDs must be unique safe slugs.');ids.add(artifact.id);await verifyParts(artifact.parts,{expectedSha256:artifact.sha256,expectedSizeBytes:artifact.size_bytes,...(options.max_total_bytes?{maxBytes:options.max_total_bytes}:{})});}
  const packageSha=packageIdentity(runId,options.artifacts);const tag=`contribute-${runId}-${packageSha.slice(0,16)}`;const marker=`contribute-stage-v1:${runId}:${packageSha}`;
@@ -77,7 +83,7 @@ export async function stageArtifacts(client:GitHubClient,options:{canonical:Repo
    if(!asset||asset.state!=='starter'||asset.digest!==null||(asset.size!==0&&asset.size!==expected.size_bytes)||!release!.draft||release!.immutable||release!.published_at!==null)return asset;
    if(!options.journal_path)reject('STARTER_JOURNAL_REQUIRED','An interrupted upload requires journal_path before cleanup; retry the same package with a private provider journal.',7);
    const freshUser=await client.user(),freshFork=await client.repository(fork.id);
-   if(freshUser.id!==user.id||!sameLogin(freshUser.login,user.login)||freshFork.id!==fork.id||freshFork.full_name!==fork.full_name||freshFork.owner.id!==fork.owner.id||freshFork.owner.id!==freshUser.id||!sameLogin(freshFork.owner.login,freshUser.login)||freshFork.parent_id!==options.canonical.id||!freshFork.fork||freshFork.private)reject('FORK_IDENTITY','The authenticated staging fork changed before interrupted-upload cleanup.');
+   if(freshUser.id!==user.id||!sameLogin(freshUser.login,user.login)||freshFork.id!==fork.id||freshFork.full_name!==fork.full_name||freshFork.owner.id!==fork.owner.id||freshFork.owner.id!==freshUser.id||!sameLogin(freshFork.owner.login,freshUser.login)||!validStagingRepository(freshFork,options.canonical,freshUser))reject('FORK_IDENTITY','The authenticated staging fork changed before interrupted-upload cleanup.');
    const freshRelease=await client.release(fork.full_name,release!.id);
    if(freshRelease.id!==release!.id||freshRelease.tag_name!==tag||freshRelease.body!==marker||!freshRelease.draft||freshRelease.immutable||freshRelease.published_at!==null)reject('STARTER_CHANGED','The package release changed before interrupted-upload cleanup.',7);
    const freshAssets=await client.listAssets(fork.full_name,release!.id),matches=freshAssets.filter(a=>a.id===asset.id||a.name===name);
@@ -120,14 +126,14 @@ export async function stageArtifacts(client:GitHubClient,options:{canonical:Repo
  }finally{await rm(temp,{recursive:true,force:true});}
 }
 /** Keep preview, submission and verification bound to the same text. */
-export function contributionPullRequest(submission: Pick<SubmissionV1, 'task_id' | 'run_id'>) {
+export function contributionPullRequest(submission: Pick<Submission, 'task_id' | 'run_id'>) {
  return { title: `Contribution: ${submission.task_id} / ${submission.run_id}`,
   body: `One recorded contribution.\n\nRun: ${submission.run_id}\n\nAutomated admission and creator review are required.` };
 }
 /** Small Git records only; editable source and binaries stay in staged release assets. */
-export async function submitRun(client:GitHubClient,options:{canonical:Repository;fork:Repository;submission:SubmissionV1;note?:string;reviewed_note?:boolean;journal_path?:string}):Promise<{pr:PullRequest;head_sha:string;reused:boolean}>{
+export async function submitRun(client:GitHubClient,options:{canonical:Repository;fork:Repository;submission:Submission;note?:string;reviewed_note?:boolean;journal_path?:string}):Promise<{pr:PullRequest;head_sha:string;reused:boolean}>{
  const user=await client.user();const canonical=await client.repository(options.canonical.id);const fork=await client.repository(options.fork.id);const runId=uuid(options.submission.run_id);
- if(fork.parent_id!==canonical.id||!fork.fork||fork.private||!sameLogin(fork.owner.login,user.login)||!sameLogin(options.submission.contributor,user.login))reject('CONTRIBUTOR_IDENTITY','Submission account, fork and contributor do not agree.');
+ if(!validStagingRepository(fork,canonical,user)||!sameLogin(options.submission.contributor,user.login))reject('CONTRIBUTOR_IDENTITY','Submission account, fork and contributor do not agree.');
  const base=await client.branchHead(canonical.full_name,canonical.default_branch);const project=(await import('../contracts/index.js')).parseRecord('project',await client.readFileAt(canonical.full_name,base,'project.json',1024*1024));assertRecord('submission',options.submission,{limits:project.limits});
  if(project.id!==options.submission.project_id||project.repository.toLowerCase()!==canonical.full_name.toLowerCase())reject('PROJECT_IDENTITY','The submission belongs to another project.');
  const bytes=Buffer.from(canonicalJson(options.submission));if(bytes.length>project.limits.submission_bytes)reject('SUBMISSION_LIMIT','The submission JSON exceeds its byte ceiling.');

@@ -50,7 +50,7 @@ test('desktop starter keeps the original seed and evidence rules while declaring
   compared.revision = original.revision; compared.condition.id = original.condition.id; compared.prerequisites.platforms = original.prerequisites.platforms; compared.extensions = original.extensions!;
   assert.equal(canonicalJson(compared), canonicalJson(original), 'Platform/revision metadata cannot alter instructions, access, limits or evidence rules.');
   const project = parseRecord('project', await readFile('examples/starter/project.json'));
-  assert.deepEqual(project.tasks, ['tasks/impossible-sculpture/desktop-v3/task.json', 'tasks/impossible-sculpture/desktop-v2/task.json', 'tasks/impossible-sculpture/v1/task.json']);
+  assert.deepEqual(project.tasks, ['tasks/impossible-sculpture/desktop-v4/task.json', 'tasks/impossible-sculpture/desktop-v3/task.json', 'tasks/impossible-sculpture/desktop-v2/task.json', 'tasks/impossible-sculpture/v1/task.json']);
 });
 
 test('hand exact seed and starter configure with no APK, OpenPop preparation or headset dependency', async () => {
@@ -163,4 +163,18 @@ test('starter with an altered captured seed cannot upload despite valid output f
   const f=await setup(t,true);
   await assert.rejects(submitPackage(f.client,{packageDirectory:f.packageDirectory}),{code:'LOCAL_ADMISSION_FAILED'});
   assert.equal(f.client.uploads,0); assert.equal(f.client.pullCreations,0);
+});
+
+test('new starter and hand defaults allow reviewed evidence without changing historical task bytes',async()=>{
+ for(const [projectName,id,old,revision] of [['starter','impossible-sculpture','desktop-v3','desktop-v4'],['hand','cagematch-hand','video-required-v3','video-required-v4'],['hand','cagematch-hand','original-seed-v3','original-seed-v4']]){
+  const base = `examples/${projectName}/tasks/${id}`, previous = parseRecord('task',await readFile(`${base}/${old}/task.json`)), current = parseRecord('task',await readFile(`${base}/${revision}/task.json`));
+  assert.equal(previous.extensions?.evidence_policy,undefined);
+  assert.equal(current.extensions?.evidence_policy,'reviewed');
+  assert.deepEqual(current.condition.required_capabilities,['fresh-session']);
+  assert(current.condition.allowed_access.includes('native'));
+  assert(current.condition.allowed_tools.includes('network'));
+  assert.equal(current.seed.sha256,previous.seed.sha256);
+  assert.deepEqual(await readFile(`${base}/${revision}/seed.txt`),await readFile(`${base}/${old}/seed.txt`));
+  if(revision==='video-required-v4')assert.equal(current.deliverables.find(role=>role.role==='video')?.required_for_success,true);
+ }
 });

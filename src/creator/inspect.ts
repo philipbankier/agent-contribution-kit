@@ -1,4 +1,4 @@
-import type { AcceptanceReceiptV1, ArtifactV1, GithubLocator, ProjectV1, SubmissionV1, TaskV1, ValidationReportV1 } from '../contracts/types.js';
+import type { AcceptanceReceipt, ArtifactV1, GithubLocator, ProjectV1, Submission, TaskV1, ValidationReport } from '../contracts/types.js';
 import type { Repository } from '../github/types.js';
 /** Created only after the creator receipt, acceptance-time rules and actual merged bytes are verified. */
 export interface InspectedRun {
@@ -6,9 +6,9 @@ export interface InspectedRun {
   repository: Repository;
   project: ProjectV1;
   task: TaskV1;
-  submission: SubmissionV1;
-  receipt: AcceptanceReceiptV1;
-  report: ValidationReportV1;
+  submission: Submission;
+  receipt: AcceptanceReceipt;
+  report: ValidationReport;
   receipt_locator: GithubLocator;
 }
 export interface InspectOptions { repository: string; runId: string; receiptId?: string }
@@ -17,7 +17,7 @@ export interface CanonicalDownloadOptions { accepted: InspectedRun; artifactId: 
 import { mkdir, mkdtemp, rm, rmdir, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { canonicalJson, parseRecord, recordDigest, sha256Bytes } from '../contracts/index.js';
+import { canonicalJson, parseRecord, recordDigest, sha256Bytes, evidencePolicy, assessEvidence } from '../contracts/index.js';
 import type { GitHubClient } from '../github/client.js';
 import type { Release } from '../github/types.js';
 import { ContributeError } from '../shared/errors.js';
@@ -28,7 +28,7 @@ import { loadDefinitions } from '../validation/definitions.js';
 import { downloadArtifact, downloadArtifacts } from '../validation/download.js';
 import { listReceiptReleases, readReleaseRecord, receiptMarker } from '../validation/releases.js';
 
-export function canonicalArtifact(submission: SubmissionV1, receipt: AcceptanceReceiptV1, artifactId: string): ArtifactV1 {
+export function canonicalArtifact(submission: Submission, receipt: AcceptanceReceipt, artifactId: string): ArtifactV1 {
   const original = submission.artifacts.find(artifact => artifact.id === artifactId), mapping = receipt.canonical_artifacts.find(artifact => artifact.artifact_id === artifactId);
   if (!original || !mapping || mapping.sha256 !== original.sha256 || mapping.size_bytes !== original.size_bytes || mapping.parts.length !== original.parts.length) reject('CANONICAL_ARTIFACT_MISSING', 'The accepted artifact does not have a complete canonical mapping.');
   const parts = original.parts.map((source, index) => {
@@ -47,6 +47,8 @@ async function inspectRelease(client: GitHubClient, repository: Repository, rele
   if (!sameLogin(String(object(source?.author)?.login ?? ''), receipt.actor)) reject('RECEIPT_AUTHOR', 'The receipt actor differs from the creator release author.');
   const report = parseRecord('validation-report', (await readReleaseRecord(client, repository, release, 'report.json', marker.report_sha256, marker.report_size)).bytes);
   if (recordDigest(report) !== receipt.report_sha256 || marker.report_sha256 !== receipt.report_sha256 || (receipt.supersedes === null ? report.admission !== 'eligible' : report.admission === 'pending') || report.run_id !== receipt.run_id || report.repository_id !== receipt.repository_id || report.pr_number !== receipt.pr_number || report.head_sha !== receipt.head_sha || report.base_sha !== receipt.validated_base_sha || report.submission_sha256 !== receipt.submission_sha256 || report.rules_sha256 !== receipt.rules_sha256 || report.task_definition_sha256 !== receipt.task_definition_sha256) reject('ACCEPTANCE_REPORT_MISMATCH', 'The receipt does not bind an eligible initial report or an explicit final audit correction.');
+  if (receipt.schema_version === 2 && (report.schema_version !== 2 || receipt.evidence_policy !== report.evidence_policy || receipt.evidence_coverage !== report.evidence_coverage || canonicalJson(receipt.limitations) !== canonicalJson(report.limitations))) reject('ACCEPTANCE_EVIDENCE_MISMATCH', 'Receipt evidence labels differ from the bound validation report.');
+  if (receipt.schema_version === 1 && report.schema_version !== 1) reject('ACCEPTANCE_EVIDENCE_MISMATCH', 'A v2 report requires a v2 receipt.');
   const commit = await client.gitCommit(repository.full_name, receipt.merge_commit);
   if (commit.parents.length !== 2 || commit.parents[0] !== receipt.validated_base_sha || commit.parents[1] !== receipt.head_sha) reject('MERGE_PARENT_MISMATCH', 'The actual merge parents differ from the acceptance-time head and base.');
   const pr = object(await client.raw('GET', `/repos/${repository.full_name}/pulls/${receipt.pr_number}`));
@@ -55,10 +57,15 @@ async function inspectRelease(client: GitHubClient, repository: Repository, rele
   const mergedBytes = await client.readFileAt(repository.full_name, receipt.merge_commit, path, 1024 * 1024), headBytes = await client.readFileAt(repository.full_name, receipt.head_sha, path, 1024 * 1024);
   if (sha256Bytes(mergedBytes) !== receipt.submission_sha256 || !mergedBytes.equals(headBytes)) reject('MERGED_MANIFEST_CHANGED', 'The merged manifest is not the exact accepted submission.');
   const submission = parseRecord('submission', mergedBytes), definitions = await loadDefinitions(client, repository.full_name, receipt.validated_base_sha, submission);
+  if (report.schema_version === 2) {
+    const expected = assessEvidence(definitions.task, report.findings);
+    if (report.evidence_policy !== evidencePolicy(definitions.task) || report.evidence_coverage !== expected.evidence_coverage || report.admission !== expected.admission || canonicalJson(report.limitations) !== canonicalJson(expected.limitations)) reject('ACCEPTANCE_EVIDENCE_MISMATCH', 'The report evidence classification differs from the acceptance-time task policy and findings.');
+  }
   // The receipt and public release marker already bind this exact report.
   // Recreate its historical rules digest from the trusted acceptance-time tree.
   const acceptedRules = report.validator_version === '1.0.0' && !definitions.task.extensions?.participation
     ? recordDigest({ validator_version: '1.0.0', project: definitions.project, task: definitions.task })
+    : report.validator_version === '1.1.0' ? recordDigest({ validator_version: '1.1.0', project: definitions.project, task: definitions.task })
     : report.validator_version === VALIDATOR_VERSION ? definitions.rules_sha256 : null;
   if (acceptedRules !== receipt.rules_sha256 || recordDigest(definitions.task) !== receipt.task_definition_sha256 || submission.run_id !== receipt.run_id || receipt.canonical_artifacts.length !== submission.artifacts.length || receipt.creator_decision !== (definitions.task.kind === 'benchmark' ? 'accepted_record' : 'approved_candidate')) reject('HISTORICAL_RULES_MISMATCH', 'The receipt differs from its acceptance-time creator rules or artifact inventory.');
   for (const artifact of submission.artifacts) canonicalArtifact(submission, receipt, artifact.id);

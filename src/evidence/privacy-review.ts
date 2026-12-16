@@ -16,6 +16,9 @@ import { readNdjson } from './ndjson.js';
 const categories = ['secret', 'account', 'home_path', 'unrelated', 'other'] as const;
 const skillFile = /(?:^|[\\/])SKILL\.md\b/i;
 const ambientText = /<user_instructions>|<environment_context>|<app-context>|<skills_instructions>|# AGENTS\.md instructions|<developer_instructions>/i;
+// Instruction filenames are references, not the instructions themselves. Tool reads still use the
+// broad marker below; prose markers identify instruction blocks and quoted contents rather than bare filenames.
+const instructionMaterial = /<(?:INSTRUCTIONS|system-reminder)>|(?:SKILL|CLAUDE(?:\.local)?|AGENTS(?:\.override)?)\.md(?:[`"']?\s*(?:says?|states?|instructs?|requires?|contains?)\b|[`"']?\s*(?:(?:contents?|rules?|instructions?)\s*)?[:=]\s*(?:\n|[>"'`]))/i;
 const localGuidance = /(?:^|[^a-z0-9_.-])(?:SKILL|CLAUDE(?:\.local)?|AGENTS(?:\.override)?)\.md\b|<(?:INSTRUCTIONS|system-reminder)>|[/\\]\.(?:codex|agents|claude)[/\\](?:plugins|skills|rules|memory)[/\\]/i;
 const privateCatalog = new Set(['tools','skills','agents','slash_commands','mcp_servers','plugins','mcpServers','dynamic_tools','tool_definitions','installed_plugins','active_plugins','user_instructions','memory','plugin_metadata','customInstructions','instructions','permission_suggestions','permissions','permission_denials','systemPrompt','system_prompt']);
 const accountField = /^(?:creator_(?:user|account)_id|account_id|user_email|email_address)$/i;
@@ -96,6 +99,15 @@ export async function readRedactionRules(path?: string): Promise<RedactionRule[]
   return selected;
 }
 
+/** Select deterministic redactions privately before constructing the one publication preview.
+ * This is not publication approval: the caller must still verify and show the exact exported bytes.
+ * Only pointers and categories leave this helper; private instruction values stay in the sealed files. */
+export async function suggestPrivacyRedactions(runDirectory: string): Promise<RedactionRule[]> {
+  const run = await getRun(runDirectory);
+  await verifyRunSeal(run);
+  return (await scanPrivacy(run, null)).rules;
+}
+
 export async function reviewPrivacy(options: { run?: string; package?: string; rulesOut?: string }) {
   if (Boolean(options.run) === Boolean(options.package) || (options.rulesOut && !options.run)) {
     throw new ContributeError('INVALID_ARGUMENT', 'Choose either a sealed run or a reviewed package. A new rules file must refer to original run records.', 2, 'Use --run before redaction. Use --package to inspect the actual export afterward.');
@@ -122,7 +134,7 @@ export async function assertPublicationPrivacy(run: RunState, bundle: ScanPackag
   const { report } = await scanPrivacy(run, bundle);
   if (report.publication_blockers.length) {
     throw new ContributeError('PRIVACY_REVIEW_REQUIRED', 'The proposed public evidence still includes private workstation, account or credential fields.', 3,
-      'Run review-privacy against the original seal. Review its suggested rules and package into a fresh directory using --redactions. Keep the trial private if required evidence would be lost.',
+      'Prepare a fresh local package with the suggested redactions, then review its publication preview. Withheld execution proof must remain disclosed as missing evidence.',
       { publication_blockers: report.publication_blockers });
   }
 }
@@ -229,7 +241,7 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalSc
           (parent.type === 'command_execution' && ['command','aggregated_output'].includes(key) && localGuidance.test(JSON.stringify(parent.command ?? ''))) ||
           (key === 'aggregated_output' && localGuidance.test(JSON.stringify(parent.command ?? ''))) ||
           (claude && key === 'subagent_type' && typeof value === 'string' && !builtInAgents.has(value)) ||
-          (typeof value === 'string' && localGuidance.test(value) && (claude || (key !== 'prompt' && parent.role !== 'user' && record.type !== 'user'))));
+          (typeof value === 'string' && instructionMaterial.test(value) && (claude || (key !== 'prompt' && parent.role !== 'user' && record.type !== 'user'))));
         if (privateInput || privateName || privateOutput || privateMetadata) {
           if (hasContent(value)) add(line.ordinal, pointer, 'unrelated', 'private_instructions');
           return;
@@ -255,7 +267,7 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalSc
         else if (typeof value === 'string') {
           if (privacy && (sensitiveEnv.test(value) || evidenceNeedsPrivacyChange(value))) category = 'secret';
           else if (privacy && emailAddress.test(value)) category = 'account';
-          else if (skillFile.test(value)) category = 'unrelated';
+          else if (skillFile.test(value) && !freeText.has(key)) category = 'unrelated';
           else if (hasHomePath(value) || value.includes(run.workspace) || value.includes(run.run_directory)) category = 'home_path';
           else if (freeText.has(key) && value.search(names) !== -1 && !publicText(value)) category = 'account';
           else if (evidenceNeedsPrivacyChange(value) || /^(?:api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|private[_-]?key)$/i.test(key)) category = 'secret';
@@ -336,6 +348,6 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalSc
     required_evidence_redacted:exported?.redaction_manifest.required_evidence_redacted ?? null,
     redaction_changes:exported?.redaction_manifest.files.reduce((sum,f) => sum + f.changes.length, 0) ?? null,
     publication_blockers:blockers,
-    review_required:'Open every listed file locally. Marker counts are incomplete. Check tool calls and results for personal instructions or skill reads, disclose any use, and review generated files and opaque records. Removing required evidence creates an admission gap.' };
+    review_required:'Review the proposed public files before approving submission. Automated scans cannot identify every private detail: check generated files, opaque records and any quoted private context. Withheld execution proof is disclosed separately from the task outcome.' };
   return { report, rules };
 }

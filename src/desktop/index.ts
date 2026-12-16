@@ -56,7 +56,12 @@ export async function collectDesktop(options: CollectDesktopOptions): Promise<Ru
         prepared.payload.declaration_sha256 !== run.execution_declaration_sha256 || prepared.payload.seed_sha256 !== run.seed_sha256 ||
         prepared.payload.task_sha256 !== run.task_sha256 || prepared.payload.protocol_sha256 !== recordDigest(desktopProtocol(run.task)))
       desktopError('The original desktop preparation record is missing or inconsistent.');
-    const native = await findTranscript(run, options);
+    let native: Awaited<ReturnType<typeof findTranscript>>;
+    try { native = await findTranscript(run, options); }
+    catch (error) {
+      if (run.task.extensions?.evidence_policy === 'reviewed' && !options.transcript && !options.sessionId && error instanceof ContributeError && error.code === 'DESKTOP_TRANSCRIPT_MISSING') return collectWithoutTranscript(run);
+      throw error;
+    }
     const facts = await hashFile(native.path, run.limits.native_export_bytes);
     const stage = await mkdtemp(join(await resolveWithin(directory, 'private'), 'desktop-'));
     const transcript: EvidenceSource = { id: 'transcript', artifact_id: 'transcript', path: native.path, sha256: facts.sha256,
@@ -91,5 +96,26 @@ export async function collectDesktop(options: CollectDesktopOptions): Promise<Ru
         terminal_reason: 'completed', normalized_path: relative(directory, normalizedPath).split('\\').join('/'),
         inventory_path: relative(directory, inventoryPath).split('\\').join('/'), evidence_complete: true });
     });
+  });
+}
+
+/** Collection records the contributor's completed attempt, not an invented native ending. */
+async function collectWithoutTranscript(run: RunState): Promise<RunState> {
+  const directory = run.run_directory, ended = new Date().toISOString();
+  const gap = { code: 'native-transcript-unavailable', description: 'No native app transcript was available. Execution, model and timing remain contributor-declared; timestamps bound preparation and collection only.', session_id: null, source_id: null, required: true };
+  const evidence = { schema_version: 2 as const, run_id: run.run_id, root_session_id: null, sessions: [], sources: [], events: [], gaps: [gap], observations: { model: [], effort: [], seed: null, response: null, terminal: null }, extensions: { execution_timing: 'preparation_to_collection' } };
+  const inventory = { runId: run.run_id, segmentId, rootSessionId: null, sessions: [], sources: [], gaps: [gap] };
+  const stage = await mkdtemp(join(await resolveWithin(directory,'private'),'desktop-unrecorded-'));
+  const inventoryPath = join(stage,'inventory.json'), normalizedPath = join(stage,'normalized.json');
+  await writeAtomic(inventoryPath,canonicalJson(inventory),0o400); await writeAtomic(normalizedPath,canonicalJson(evidence),0o400);
+  const writer = await Recorder.open(directory,run.run_id,segmentId);
+  try { await writer.append('capture_gap',{ source:'desktop',reason:'native-transcript-unavailable',timing_basis:'preparation_to_collection' }); }
+  finally { await writer.close(); }
+  return updateRun(directory,current=>{
+    if(current.revision!==run.revision)desktopError('The run changed during app collection.');
+    current.lifecycle='stopped'; current.first_process_started_at=run.created_at; current.last_observed_at=ended;
+    current.segments.push({ id:segmentId,native_session_id:null,declaration_sha256:run.execution_declaration_sha256,
+      started_at:run.created_at,ended_at:ended,recorder_seq_start:0,recorder_seq_end:1,process:null,terminal_reason:'unknown',
+      normalized_path:relative(directory,normalizedPath).split('\\').join('/'),inventory_path:relative(directory,inventoryPath).split('\\').join('/'),evidence_complete:false });
   });
 }

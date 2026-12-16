@@ -24,7 +24,7 @@ import { assertPublicationPrivacy, readRedactionRules, reviewPrivacy } from './e
 import { exportEvidence } from './evidence/export.js';
 import { createOpenPopHardwareCheck, extractOpenPopBaseline, inventoryFingerprint, type OpenPopEnvironment } from './profiles/openpop/preparation.js';
 import { createOpenPopWorkspacePreparation } from './profiles/openpop/materializer.js';
-import { packageRun, readLocalPackage, validateLocalPackage, submitPackage, type DeliveryMetadata } from './shared/package.js';
+import { packageRun, readLocalPackage, validateLocalPackage, reviewLocalPackage, submitPackage, type DeliveryMetadata } from './shared/package.js';
 import { GitHubClient, GitHubRestApi, githubCliSessionToken } from './github/index.js';
 import { registerCreatorCommands } from './shared/creator-commands.js';
 import { registerWorkerCommand } from './shared/worker-command.js';
@@ -108,7 +108,7 @@ async function preparation(options: TaskOptions): Promise<PrepareRunOptions & Pi
   if (!policy && (options.setup || options.surface || options.profile)) throw new ContributeError('FROZEN_CONDITION', 'This revision uses its original setup.', 3, 'Select a participation-enabled task or omit the new setup flags.');
   const setup = options.setup ?? (policy && !policy.setups.includes('existing') ? 'dedicated' : 'existing');
   if ((setup === 'dedicated') !== !!options.profile) throw new ContributeError('PROFILE_REQUIRED', 'A dedicated setup needs a private profile. Existing setups use no profile flag.', 3, 'Use create-profile and supply --setup dedicated --profile <path>.');
-  const accessMode = options.mode ?? (policy && options.agent === 'claude-code' && setup === 'existing' && selected.task.condition.allowed_access.includes('native') ? 'native' : defaults[options.agent]);
+  const accessMode = options.mode ?? (policy && ['claude-code','codex'].includes(options.agent) && setup === 'existing' && selected.task.condition.allowed_access.includes('native') ? 'native' : defaults[options.agent]);
   if (!selected.task.condition.allowed_access.includes(accessMode)) throw new ContributeError('ACCESS_MODE_UNSUPPORTED', 'The task does not permit this access mode.', 3, `Select --mode from: ${selected.task.condition.allowed_access.join(', ')}.`);
   const seconds = options.limitSeconds === undefined ? null : Number(options.limitSeconds);
   if (seconds !== null && (!Number.isSafeInteger(seconds) || seconds < 1)) throw new ContributeError('INVALID_LIMIT', 'The elapsed limit must be a positive whole number of seconds.', 2, 'Use --limit-seconds 3600, or omit a limit.');
@@ -151,8 +151,8 @@ async function submissionReadiness(repository: string) {
     const user = await client.user();
     const own = repository.split('/')[0]?.toLowerCase() === user.login.toLowerCase();
     const project = await client.repository(repository);
-    return { ready: !own && !project.private, repository, contributor: user.login,
-      reason: own ? 'The owner cannot fork their own project. Use a separate contributor account for submission.' :
+    return { ready: !project.private, repository, contributor: user.login,
+      reason: own ? 'The owner can submit through a contribution branch in this repository.' :
         project.private ? 'A public destination is required.' : 'GitHub identity and public destination verified. Write access remains untested.' };
   } catch {
     return { ready: false, repository, reason: 'GitHub identity or destination could not be verified. Check gh auth status before a public contribution. Local trials remain available.' };
@@ -204,7 +204,7 @@ commonTask(program.command('start').description('Prepare a fresh whole trial and
     }
     const run = await prepareRun(prepared);
     if (options.prepareOnly) {
-      output(runSummary(run), 'Fresh workspace prepared; no model has run.', run.capabilities.client === 'codex'
+      output(runSummary(run), 'Fresh workspace prepared; no model has run.', run.capabilities.client === 'codex' && run.task.extensions?.evidence_policy !== 'reviewed'
         ? `Run contribute check-context --run "${run.run_directory}" before hook review and launch.`
         : `Run contribute launch --run "${run.run_directory}" --confirm-run.`);
       return;
@@ -269,7 +269,7 @@ program.command('review-privacy').description('Privately inventory sealed origin
       blocked ? 'Choose redactions from the original seal and repackage in a new directory.' : null);
   });
 runCommand('export', 'Create reviewed public evidence derivatives').requiredOption('--out <path>', 'New export directory').requiredOption('--reviewed', 'Confirm review of the selected evidence and generated files').option('--redactions <path>', 'Private JSON selection of evidence fields to redact').action(async options => output(await exportEvidence({ runDirectory: await runPath(options.run, options.project), outputDirectory: resolve(options.out), reviewed: options.reviewed === true, rules: await readRedactionRules(options.redactions) }), 'Reviewed export created; required evidence gaps remain visible.'));
-runCommand('package', 'Create resumable chunks from the reviewed sealed trial').requiredOption('--out <path>', 'New package directory').requiredOption('--reviewed', 'Confirm local review of the selected public files').option('--redactions <path>', 'Private JSON selection of evidence fields to redact').option('--share-skills <path>', 'Reviewed list of exact SKILL.md paths and digests to include').option('--metadata <path>', 'Rebuild and improvement metadata JSON').action(async options => {
+runCommand('package', 'Create resumable chunks from the reviewed sealed trial').requiredOption('--out <path>', 'New package directory').option('--reviewed', 'Confirm local file review (required only for historical or strict tasks)').option('--redactions <path>', 'Private JSON selection of evidence fields to redact').option('--share-skills <path>', 'Reviewed list of exact SKILL.md paths and digests to include').option('--metadata <path>', 'Rebuild and improvement metadata JSON').action(async options => {
   const metadata = options.metadata ? parseJsonStrict(await readBounded(resolve(options.metadata), 1024 * 1024)) as unknown as DeliveryMetadata : undefined;
   const bundle = await packageRun({ ...(options.shareSkills ? { shareSkillsPath: resolve(options.shareSkills) } : {}), runDirectory: await runPath(options.run, options.project), outputDirectory: resolve(options.out), reviewed: options.reviewed === true, rules: await readRedactionRules(options.redactions), ...(metadata ? { metadata } : {}) });
   output({ run_id: bundle.run_id, repository: bundle.project.repository, package_directory: resolve(options.out), artifacts: bundle.artifacts.map(({ parts, ...artifact }) => ({ ...artifact, parts: parts.length })), evidence_status: bundle.admission }, 'Local package created; nothing has been uploaded.', 'Review the destination and run check-package before submitting.');
@@ -278,9 +278,10 @@ program.command('check-package').description('Recheck local package bytes and na
   const bundle = await readLocalPackage(options.package);
   await assertPublicationPrivacy(await getRun(bundle.run_directory), bundle);
   const verdict = await validateLocalPackage(bundle, 'local-review');
-  output(verdict, verdict.gaps.length || verdict.ineligible.length ? 'The package needs evidence review.' : 'Local evidence checks passed.');
-  if (verdict.gaps.length || verdict.ineligible.length) process.exitCode = 6;
+  output(verdict, verdict.admission === 'eligible' ? `Local checks passed (${verdict.evidence_coverage} evidence).` : 'The package has blocking findings.');
+  if (verdict.admission !== 'eligible') process.exitCode = 6;
 });
+program.command('review-package').description('Review saved public files and evidence labels locally; GitHub is not required').requiredOption('--package <path>', 'Local package directory').action(async options => output(await reviewLocalPackage(resolve(options.package)), 'Local publication preview; nothing has been uploaded.'));
 program.command('preview-submit').description('Show exact public payloads, donor, destination and disclosure without uploading')
   .requiredOption('--package <path>', 'Reviewed local package directory').option('--note <path>', 'Optional plain-text contributor note')
   .action(async options => {
@@ -289,7 +290,7 @@ program.command('preview-submit').description('Show exact public payloads, donor
     const preview = await previewSubmission(client, { packageDirectory: resolve(options.package), ...(note !== undefined ? { note } : {}) });
     output(preview, 'Review the outbound files, manifest fields, note and public destinations.', 'Submit with --review-sha256 using this review and --publish-reviewed-files.');
   });
-program.command('submit').description('Upload reviewed files to your fork and create or update the run’s one PR').requiredOption('--package <path>', 'Reviewed local package directory').requiredOption('--publish-reviewed-files', 'Confirm public upload of this reviewed package').option('--review-sha256 <sha256>', 'Require the exact preview-submit digest').option('--note <path>', 'Optional plain-text contributor note').action(async options => {
+program.command('submit').description('Upload reviewed files and create or update the run’s one PR').requiredOption('--package <path>', 'Reviewed local package directory').requiredOption('--publish-reviewed-files', 'Confirm public upload of this reviewed package').option('--review-sha256 <sha256>', 'Require the exact preview-submit digest').option('--note <path>', 'Optional plain-text contributor note').action(async options => {
   const note = await readContributorNote(options.note);
   const client = new GitHubClient(new GitHubRestApi({ token: githubCliSessionToken() }));
   output(await submitPackage(client, { packageDirectory: resolve(options.package), ...(options.reviewSha256 !== undefined ? { reviewSha256: options.reviewSha256 } : {}), ...(note !== undefined ? { note } : {}) }), 'Submission PR is ready for trusted validation and creator review.');

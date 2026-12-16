@@ -33,7 +33,7 @@ export function desktopCapabilities(options: PrepareRunOptions): ClientCapabilit
     supported: blockers.length === 0, blockers,
     authentication: { client: 'claude-code', provider: 'anthropic', account_mode: attested ? 'subscription' : 'unknown',
       source: attested ? 'declared' : 'unavailable', included_plan_declared: attested, evidence: null },
-    capabilities: ['native-evidence', 'native-transcripts', 'fresh-session'].map(id => ({ id, available: true, assurance: 'evidenced' })),
+    capabilities: ['native-evidence', 'native-transcripts', 'fresh-session'].map(id => ({ id, available: options.task.extensions?.evidence_policy === 'reviewed' ? id === 'fresh-session' : true, assurance: options.task.extensions?.evidence_policy === 'reviewed' ? 'declared' : 'evidenced' })),
   };
 }
 

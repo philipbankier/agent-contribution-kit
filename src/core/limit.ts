@@ -1,4 +1,4 @@
-import type { NormalizedEvidenceV1 } from '../contracts/types.js';
+import type { NormalizedEvidence } from '../contracts/types.js';
 import { recordDigest } from '../contracts/index.js';
 import type { RecorderEvent, RecorderInspection } from './recorder.js';
 import type { RunState } from './types.js';
@@ -8,12 +8,12 @@ export type RecorderLimitContext = Pick<RunState, 'outcome' | 'execution_declara
   segments: { id: string; native_session_id: string | null; declaration_sha256: string; terminal_reason: RunState['segments'][number]['terminal_reason']; process: Pick<NonNullable<RunState['segments'][number]['process']>, 'pid' | 'capture_complete' | 'started_at' | 'ended_at' | 'termination_reason'> | null }[];
 };
 /** Consistency proof from local recorded facts, never external timing/provider attestation. */
-export function proveRecorderLimit(run: RecorderLimitContext, evidence: NormalizedEvidenceV1, recorder: RecorderInspection): LimitProof {
+export function proveRecorderLimit(run: RecorderLimitContext, evidence: NormalizedEvidence, recorder: RecorderInspection): LimitProof {
   const no = (reason: string): LimitProof => ({ proved: false, reason, terminal_event: null, elapsed_ms: null });
   if (run.outcome?.status !== 'limit_reached' || run.outcome.terminal_reason !== 'wall_time_limit' || run.execution_declaration.limit.kind !== 'elapsed_wall_time' || recordDigest(run.execution_declaration) !== run.execution_declaration_sha256 || !run.task.execution.allowed_terminal_reasons.includes('wall_time_limit')) return no('not-an-allowed-predeclared-limit');
   if (!recorder.complete || recorder.index_truncated || !run.segments.length || run.segments.some(s => !s.process?.capture_complete)) return no('capture-or-recorder-incomplete');
   if (evidence.sources.some(s => !s.complete) || evidence.sessions.some(s => s.id !== evidence.root_session_id && (!s.terminal_observed || s.source_ids.length === 0))) return no('unresolved-descendant-or-source');
-  const nativeTerminalGap = (gap: NormalizedEvidenceV1['gaps'][number]) => gap.session_id === evidence.root_session_id && gap.source_id === null && ['session-not-settled', 'native-terminal-not-observed', 'terminal-not-observed'].includes(gap.code);
+  const nativeTerminalGap = (gap: NormalizedEvidence['gaps'][number]) => gap.session_id === evidence.root_session_id && gap.source_id === null && ['session-not-settled', 'native-terminal-not-observed', 'terminal-not-observed'].includes(gap.code);
   if (evidence.gaps.some(g => g.required && !nativeTerminalGap(g))) return no('other-required-evidence-gap');
   if (!evidence.observations.seed || !evidence.observations.response || !evidence.observations.model.some(o => o.source === 'native' && o.value !== null && o.evidence !== null)) return no('model-inference-not-observed');
   let elapsed = 0, previousEnd: string | null = null; let terminal: RecorderEvent | null = null;
@@ -36,7 +36,7 @@ export function proveRecorderLimit(run: RecorderLimitContext, evidence: Normaliz
   return { proved: true, reason: 'recorded-wall-time-limit', terminal_event: terminal, elapsed_ms: elapsed };
 }
 
-export function addRecorderLimitTerminal(evidence: NormalizedEvidenceV1, proof: LimitProof, recorderSha256: string, recorderCount: number): void {
+export function addRecorderLimitTerminal(evidence: NormalizedEvidence, proof: LimitProof, recorderSha256: string, recorderCount: number): void {
   if (!proof.proved || !proof.terminal_event) return;
   const terminal = proof.terminal_event;
   // Preserve the missing native boundary explicitly; only its role as a required ending proof is replaced.

@@ -14,9 +14,9 @@ const blocked = () => new ContributeError('CODEX_SKILL_DISCOVERY_UNVERIFIED', 'T
 
 /** A bounded, read-only native metadata request. Never create a thread or turn. */
 async function listNative(executable: string, cwd: string, env: NodeJS.ProcessEnv, settings: string[],
-  method: 'skills/list' | 'hooks/list'): Promise<JsonObject> {
+  method: 'skills/list' | 'hooks/list', configurationProfile?: string): Promise<JsonObject> {
   return new Promise((done, reject) => {
-    const args = [...configArgs(settings), 'app-server'];
+    const args = [...(configurationProfile ? ['--profile', configurationProfile] : []), ...configArgs(settings), 'app-server'];
     const child = spawn(executable, args, { cwd, env, shell:false, detached:process.platform !== 'win32', windowsHide:true, stdio:['pipe','pipe','ignore'] });
     let settled = false, initialized = false, total = 0, pending = '';
     const finish = (data?: JsonObject) => {
@@ -64,8 +64,8 @@ async function listNative(executable: string, cwd: string, env: NodeJS.ProcessEn
   });
 }
 
-async function listSkills(executable: string, cwd: string, env: NodeJS.ProcessEnv, settings: string[]): Promise<Catalog> {
-  const entry = await listNative(executable, cwd, env, settings, 'skills/list');
+async function listSkills(executable: string, cwd: string, env: NodeJS.ProcessEnv, settings: string[], configurationProfile?: string): Promise<Catalog> {
+  const entry = await listNative(executable, cwd, env, settings, 'skills/list', configurationProfile);
   if (!Array.isArray(entry.skills) || entry.skills.length > 2048 || !Array.isArray(entry.errors)) throw blocked();
   const skills: Skill[] = [];
   for (const value of entry.skills) {
@@ -80,9 +80,9 @@ async function listSkills(executable: string, cwd: string, env: NodeJS.ProcessEn
 /** Native trust is scoped by the installed client. Never write its trust store,
  * transfer approval across profiles or infer approval from an old kit receipt. */
 export async function nativeRecorderTrusted(executable: string, cwd: string, env: NodeJS.ProcessEnv,
-  path: string, command: string, version: string): Promise<boolean> {
+  path: string, command: string, version: string, configurationProfile?: string): Promise<boolean> {
   try {
-    const entry = await listNative(executable, cwd, env, [], 'hooks/list');
+    const entry = await listNative(executable, cwd, env, [], 'hooks/list', configurationProfile);
     if (!Array.isArray(entry.errors) || entry.errors.length || !Array.isArray(entry.hooks)) return false;
     const required = new Set(['sessionStart','sessionEnd','userPromptSubmit','subagentStart','subagentStop','stop','interrupt']);
     if (!version.startsWith('0.161.')) { required.add('preModelRequest'); required.add('postModelRequest'); }
@@ -108,7 +108,7 @@ const promptBlocked = () => new ContributeError('CODEX_PROMPT_UNVERIFIED',
   'The native Codex prompt could not be verified free of undeclared skill guidance.', 3,
   'Keep the prepared run. Check that the selected CLI supports debug prompt-input. Review plugins and local instruction files privately. Use a clean signed-in Codex profile if needed. No model request was made by this check.');
 
-interface NativeSelection { model: string; effort: string | null; accessMode: string; instructionHashes: string[]; participation?: NativeParticipation }
+interface NativeSelection { model: string; effort: string | null; accessMode: string; instructionHashes: string[]; participation?: NativeParticipation; configurationProfile?: string }
 
 /** Inspect native context before the seed is appended. Never put prompt or skill
  * contents on the command line, in the recorder or in an error message. */
@@ -170,21 +170,22 @@ export function inspectCodexPrompt(input: unknown, cwd: string, declared: Readon
 export async function codexSkillDiscovery(executable: string, cwd: string, taskSkills: string[],
   environment: NodeJS.ProcessEnv, selection: NativeSelection) {
   const env = codexTrialEnvironment(environment);
+  const profileArgs = selection.configurationProfile ? ['--profile', selection.configurationProfile] : [];
   const declared = new Set(taskSkills.map(path => resolve(cwd, path)));
   // debug prompt-input defaults to interactive permissions. Mirror noninteractive
   // exec's approval policy only in this render, leaving actual sandbox flags intact.
   const renderSettings = [
-    `model=${JSON.stringify(selection.model)}`, `sandbox_mode=${JSON.stringify(selection.accessMode)}`,
+    `model=${JSON.stringify(selection.model)}`, ...(selection.accessMode === 'native' ? [] : [`sandbox_mode=${JSON.stringify(selection.accessMode)}`]),
     'model_provider="openai"', 'forced_login_method="chatgpt"', 'approval_policy="never"',
     ...(selection.participation?.setup === 'existing' ? [] : ['memories.use_memories=false', 'memories.generate_memories=false']),
-    ...(selection.participation ? ['sandbox_workspace_write.network_access=' + String(selection.participation.network)] : []),
+    ...(selection.participation && selection.accessMode === 'workspace-write' ? ['sandbox_workspace_write.network_access=' + String(selection.participation.network)] : []),
     ...(selection.effort === null ? [] : [`model_reasoning_effort=${JSON.stringify(selection.effort)}`]),
   ];
   if (selection.participation?.setup === 'existing') {
     // This lane intentionally leaves skills, plugins and local guidance in place.
     // An older CLI missing an introspection API is an observation, not a veto.
-    const catalog = await listSkills(executable, cwd, env, []).catch(() => null);
-    const result = await probeCommand(executable, ['debug','prompt-input',...configArgs(renderSettings)], env, cwd);
+    const catalog = await listSkills(executable, cwd, env, [], selection.configurationProfile).catch(() => null);
+    const result = await probeCommand(executable, [...profileArgs,'debug','prompt-input',...configArgs(renderSettings)], env, cwd);
     let prompt = null;
     if (result.code === 0 && result.complete) {
       try {
@@ -223,7 +224,7 @@ export async function codexSkillDiscovery(executable: string, cwd: string, taskS
   ];
   // Plugin skills are delivered separately from skills/list. Turn that source
   // off first, then apply an exact task allowlist across every native scope.
-  const initial = await listSkills(executable, cwd, env, settings);
+  const initial = await listSkills(executable, cwd, env, settings, selection.configurationProfile);
   const before = initial.skills;
   const ambient = (s: Skill) => !declared.has(s.path);
   const expected = new Map(before.map(s => [s.path, { scope:s.scope, enabled:s.enabled && !ambient(s) }]));
@@ -231,13 +232,13 @@ export async function codexSkillDiscovery(executable: string, cwd: string, taskS
   const disabled = [...expected].filter(([,s]) => !s.enabled).map(([path]) => path).sort();
   if (disabled.length) settings.push('skills.config=[' + disabled.map(p => `{path=${JSON.stringify(p)},enabled=false}`).join(',') + ']');
   if (Buffer.byteLength(settings.join(' ')) > (process.platform === 'win32' ? 16_384 : 65_536)) throw blocked();
-  const verified = await listSkills(executable, cwd, env, settings);
+  const verified = await listSkills(executable, cwd, env, settings, selection.configurationProfile);
   const after = verified.skills, observed = new Map(after.map(s => [s.path,s]));
   if (initial.warnings_digest !== verified.warnings_digest || observed.size !== after.length || observed.size !== expected.size ||
       [...expected].some(([path,s]) => observed.get(path)?.enabled !== s.enabled || observed.get(path)?.scope !== s.scope)) throw blocked();
 
   const argv = configArgs(settings);
-  const result = await probeCommand(executable, ['debug','prompt-input',...argv,...configArgs(renderSettings)], env, cwd);
+  const result = await probeCommand(executable, [...profileArgs,'debug','prompt-input',...argv,...configArgs(renderSettings)], env, cwd);
   if (result.code !== 0 || !result.complete) throw promptBlocked();
   let prompt;
   try { prompt = inspectCodexPrompt(parseJsonStrict(result.stdout, { maxBytes: MAX_BYTES }), cwd, declared, new Set(selection.instructionHashes)); }

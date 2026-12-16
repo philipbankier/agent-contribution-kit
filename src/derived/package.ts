@@ -1,7 +1,8 @@
+import type { SubmissionHeader } from '../shared/package.js';
 import { mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { assertDeliveryComponent, assertRecord, canonicalJson, parseJsonStrict, parseRecord, recordDigest } from '../contracts/index.js';
-import type { ProjectV1, SubmissionV1 } from '../contracts/types.js';
+import type { ProjectV1, Submission } from '../contracts/types.js';
 import { chunkFile, hashFile, verifyParts } from '../artifacts/index.js';
 import { readBounded, resolveWithin, withFileLock, writeAtomic } from '../shared/io.js';
 import type { DeliveryMetadata } from '../shared/package.js';
@@ -21,7 +22,7 @@ function metadata(value: DeliveryMetadata): void {
   if (value.rebuild !== null) assertDeliveryComponent('rebuild', value.rebuild);
   if (value.improvement !== undefined) assertDeliveryComponent('improvementResult', value.improvement);
 }
-export function derivedSubmissionHeader(view: VerifiedDerivedEvidenceView, bundle: Pick<DerivedLocalPackage, 'project' | 'metadata'>, contributor: string): Omit<SubmissionV1, 'artifacts'> {
+export function derivedSubmissionHeader(view: VerifiedDerivedEvidenceView, bundle: Pick<DerivedLocalPackage, 'project' | 'metadata'>, contributor: string): SubmissionHeader {
   return { ...view.header, project_id: bundle.project.id, contributor, rebuild: bundle.metadata.rebuild, ...(bundle.metadata.improvement ? { improvement: bundle.metadata.improvement } : {}) };
 }
 export async function packageDerivedEvidence(options: { analysisDirectory: string; outputDirectory: string; reviewed: boolean; metadata?: DeliveryMetadata; project?: ProjectV1; rules?: RedactionRule[]; secretValues?: string[] }): Promise<DerivedLocalPackage> {
@@ -112,7 +113,7 @@ export async function submitDerivedPackage(client: GitHubClient, options: { pack
     if (project.id !== bundle.project.id || !project.tasks.includes(taskPath) || recordDigest(task) !== recordDigest(view.task)) derivedFailure('published task changed');
     const fork = await ensureFork(client, canonical);
     const staged = await stageArtifacts(client, { canonical, fork, run_id: view.run_id, artifacts: bundle.artifacts, journal_path: join(directory, 'upload-journal.json'), max_total_bytes: Math.min(view.limits.artifact_total_bytes, project.limits.artifact_total_bytes) });
-    const submission: SubmissionV1 = { ...derivedSubmissionHeader(view, bundle, user.login), artifacts: staged.artifacts }; assertRecord('submission', submission, { task, limits: project.limits });
+    const submission: Submission = { ...derivedSubmissionHeader(view, bundle, user.login), artifacts: staged.artifacts }; assertRecord('submission', submission, { task, limits: project.limits });
     await writeAtomic(join(directory, 'submission.json'), canonicalJson(submission));
     const result = await submitRun(client, { canonical, fork, submission, journal_path: join(directory, 'submission-journal.json'), ...(options.note !== undefined ? { note: options.note } : {}) });
     return { run_id: view.run_id, pr_number: result.pr.number, url: `https://github.com/${canonical.full_name}/pull/${result.pr.number}`, head_sha: result.head_sha, reused: result.reused };

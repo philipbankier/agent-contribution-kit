@@ -1,8 +1,8 @@
-import type { NormalizedEvidenceV1, ReportedOutcome, SubmissionV1, TaskV1, Limits } from '../contracts/types.js';
+import type { NormalizedEvidence, ReportedOutcome, Submission, TaskV1, Limits } from '../contracts/types.js';
 import type { CodexWebCompatibility } from '../clients/codex-web.js';
 import type { LocalArtifactInput } from '../github/types.js';
 import type { EvidenceExport } from '../evidence/export.js';
-import type { DeliveryMetadata } from '../shared/package.js';
+import type { DeliveryMetadata, SubmissionHeader } from '../shared/package.js';
 import type { ProjectV1 } from '../contracts/types.js';
 export const DERIVED_KIND = 'codex-web-reanalysis-v1';
 export const DERIVED_NATURAL_KIND = 'codex-web-natural-reanalysis-v2';
@@ -37,12 +37,12 @@ export interface VerifiedDerivedEvidenceView {
   selected_paths: { id: string; role: string; path: string }[];
   historical_outcome: null; reported_outcome: ReportedOutcome;
   project_selection: { source: 'source_project' | 'explicit_reviewed'; definition_sha256: string; project: ProjectV1 };
-  header: Omit<SubmissionV1, 'artifacts'>;
-  proof: DerivedProof; normalized: NormalizedEvidenceV1; files: DerivedFile[];
+  header: SubmissionHeader;
+  proof: DerivedProof; normalized: NormalizedEvidence; files: DerivedFile[];
 }
 export interface DerivedEvidenceExport extends EvidenceExport { kind: 'derived-evidence-export'; analysis_sha256: string }
 export interface DerivedLocalPackage {
   schema_version: 1; kind: 'derived-local-package'; run_id: string; analysis_directory: string; analysis_sha256: string;
   export_directory: string; project: ProjectV1; metadata: DeliveryMetadata; artifacts: LocalArtifactInput[];
-  normalized: NormalizedEvidenceV1; admission: 'pending';
+  normalized: NormalizedEvidence; admission: 'pending';
 }

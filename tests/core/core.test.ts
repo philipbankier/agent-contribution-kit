@@ -11,7 +11,7 @@ import { FakeClient } from '../../fixtures/core/fake-client.js';
 import { ResumingTranscriptClient } from '../../fixtures/core/resuming-transcript-client.js';
 import { task as makeTask, SEED } from '../../fixtures/contracts/builders.js';
 import type { PrepareRunOptions } from '../../src/core/types.js';
-import type { LaunchSpec } from '../../src/core/client.js';
+import type { LaunchSpec, ProbeOptions } from '../../src/core/client.js';
 import type { JsonObject } from '../../src/contracts/types.js';
 import { inheritedPipeFixture } from '../helpers/inherited-pipe.js';
 
@@ -41,6 +41,32 @@ test('doctor checks the Codex adapter effort before preparing a trial', async t 
   const report = await doctor(options);
   assert.equal(report.ready, false);
   assert.equal(report.checks.find(c => c.id === 'adapter-effort')?.status, 'fail');
+  assert.equal(adapter.launches, 0);
+});
+test('doctor separates recording limitations from execution but preserves explicit capability requirements', async t => {
+  const { options, adapter } = await setup(t);
+  const original = adapter.probe.bind(adapter), policies: (ProbeOptions['evidencePolicy'])[] = [];
+  const limited = { ...adapter, id: adapter.id, probe: async (probeOptions: ProbeOptions = {}) => {
+    policies.push(probeOptions.evidencePolicy);
+    const capabilities = await original();
+    return { ...capabilities, recording: { flags: [], limitations: ['Native transcripts are unavailable.'] },
+      capabilities: [], supported: probeOptions.evidencePolicy === 'reviewed',
+      blockers: probeOptions.evidencePolicy === 'reviewed' ? [] : [{ code: 'CLIENT_CAPABILITIES_MISSING', message: 'Strict capture requires native evidence.', next_action: 'Use a recording-capable client.' }] };
+  }, prepare: adapter.prepare.bind(adapter), resume: adapter.resume.bind(adapter), launch: adapter.launch.bind(adapter), collect: adapter.collect.bind(adapter), normalize: adapter.normalize.bind(adapter) };
+  options.adapter = limited;
+  options.task.extensions = { evidence_policy: 'reviewed' };
+  options.task.condition.required_capabilities = [];
+  const reviewed = await doctor(options);
+  assert.equal(reviewed.ready, true);
+  assert(reviewed.checks.some(check => check.status === 'advisory' && check.message.includes('limited evidence')));
+  options.task.condition.required_capabilities = ['native-evidence'];
+  assert.equal((await doctor(options)).ready, false);
+  options.task.condition.required_capabilities = [];
+  options.task.extensions = { evidence_policy: 'strict' };
+  assert.equal((await doctor(options)).ready, false);
+  delete options.task.extensions;
+  assert.equal((await doctor(options)).ready, false);
+  assert.deepEqual(policies, ['reviewed','reviewed','strict','strict']);
   assert.equal(adapter.launches, 0);
 });
 test('fresh workspace contains only pinned inputs, preserving approved skill and excluding prior result canary', async t => {

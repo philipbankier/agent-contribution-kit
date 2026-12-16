@@ -1,7 +1,8 @@
 import { ContributeError } from '../shared/errors.js';
 import { canonicalJson, recordDigest } from './json.js';
 import { assertUniquePaths } from './paths.js';
-import type { ArtifactV1, Configuration, Limits, NormalizedEvidenceV1, Observation, RecordKind, RecordMap, SourceReference, SubmissionV1, TaskV1 } from './types.js';
+import { assessEvidence } from './evidence-policy.js';
+import type { ArtifactV1, Configuration, Limits, NormalizedEvidence, Observation, RecordKind, RecordMap, SourceReference, Submission, TaskV1 } from './types.js';
 
 export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
   submission_bytes: 1024 * 1024, contributor_note_bytes: 64 * 1024, artifact_count: 128,
@@ -53,6 +54,7 @@ export function invariantIssues<K extends RecordKind>(kind: K, record: RecordMap
     if (a.size_bytes > limits.artifact_total_bytes || a.parts.length > limits.part_count) add('ARTIFACT_LIMIT', path, 'The artifact exceeds trusted storage limits.');
   };
   const task = (t: TaskV1) => {
+    if (t.extensions?.evidence_policy !== undefined && t.extensions.evidence_policy !== 'reviewed' && t.extensions.evidence_policy !== 'strict') add('EVIDENCE_POLICY_INVALID', '/extensions/evidence_policy', 'Evidence policy must be reviewed or strict.');
     unique(t.inputs.map(v => v.id), '/inputs'); paths(t.inputs.map(v => v.filename), '/inputs');
     unique(t.checks.map(v => v.id), '/checks'); unique(t.deliverables.map(v => v.role), '/deliverables');
     unique(t.condition.boundaries.map(v => v.id), '/condition/boundaries');
@@ -82,7 +84,7 @@ export function invariantIssues<K extends RecordKind>(kind: K, record: RecordMap
     for (const input of t.inputs) if (input.extraction_root !== null && input.extraction_root === input.filename) add('INPUT_PATH_COLLISION', '/inputs', 'An input archive cannot also be its own extraction directory.');
   };
   const config = (c: Configuration, prefix: string) => { observation(c.observed.model, `${prefix}/observed/model`); observation(c.observed.effort, `${prefix}/observed/effort`); };
-  const submission = (s: SubmissionV1) => {
+  const submission = (s: Submission) => {
     unique(s.inputs.map(i => i.id), '/inputs'); unique(s.artifacts.map(a => a.id), '/artifacts'); unique(s.segments.map(v => v.id), '/segments');
     // Exact-session continuation preserves a distinct raw capture per segment.
     // A transcript artifact has one owner, but a session can have several captures.
@@ -102,7 +104,7 @@ export function invariantIssues<K extends RecordKind>(kind: K, record: RecordMap
     s.evidence.native_streams.forEach(id => use(id, '/evidence/native_streams'));
     s.evidence.transcripts.forEach(v => use(v.artifact_id, '/evidence/transcripts'));
     for (const [key, id] of Object.entries({ recorder: s.evidence.recorder, normalized: s.evidence.normalized, redaction_manifest: s.evidence.redaction_manifest, interventions: s.evidence.interventions })) use(id, `/evidence/${key}`);
-    if (s.evidence.recorder === s.evidence.normalized) add('EVIDENCE_ROLE_COLLISION', '/evidence', 'Recorder source and normalized evidence must be distinct artifacts.');
+    if (s.evidence.recorder !== null && s.evidence.recorder === s.evidence.normalized) add('EVIDENCE_ROLE_COLLISION', '/evidence', 'Recorder source and normalized evidence must be distinct artifacts.');
     const declaration = s.execution_declaration;
     if (recordDigest(declaration) !== s.execution_declaration_sha256) add('DECLARATION_DIGEST_MISMATCH', '/execution_declaration_sha256', 'The sealed declaration digest does not match its contents.');
     if (declaration.task_definition_sha256 !== s.task_definition_sha256) add('TASK_DIGEST_MISMATCH', '/execution_declaration', 'The sealed declaration must bind the same task definition.');
@@ -110,9 +112,11 @@ export function invariantIssues<K extends RecordKind>(kind: K, record: RecordMap
     if (Date.parse(declaration.sealed_at) > Date.parse(s.segments[0]!.started_at)) add('RETROACTIVE_DECLARATION', '/execution_declaration/sealed_at', 'The declaration must be sealed before execution starts.');
     if (Date.parse(s.started_at) > Date.parse(s.segments[0]!.started_at)) add('RUN_TIME_MISMATCH', '/started_at', 'The run start cannot occur after its first execution segment.');
     s.segments.forEach((segment, i) => {
-      if (Date.parse(segment.ended_at) < Date.parse(segment.started_at) || segment.recorder_seq_end < segment.recorder_seq_start) add('SEGMENT_ORDER', `/segments/${i}`, 'Segment timestamps and recorder ranges must be ordered.');
+      if ((segment.recorder_seq_start === null) !== (segment.recorder_seq_end === null)) add('RECORDER_RANGE_INCOMPLETE', `/segments/${i}`, 'Recorder ranges are either both known or both absent.');
+      if (segment.native_session_id === null && segment.parent_session_id !== null) add('SESSION_IDENTITY_CONTRADICTION', `/segments/${i}`, 'An absent native session cannot claim a native parent.');
+      if (Date.parse(segment.ended_at) < Date.parse(segment.started_at) || (segment.recorder_seq_end !== null && segment.recorder_seq_start !== null && segment.recorder_seq_end < segment.recorder_seq_start)) add('SEGMENT_ORDER', `/segments/${i}`, 'Segment timestamps and recorder ranges must be ordered.');
       const previous = s.segments[i - 1];
-      if (previous && (Date.parse(segment.started_at) < Date.parse(previous.ended_at) || segment.recorder_seq_start <= previous.recorder_seq_end)) add('SEGMENT_OVERLAP', `/segments/${i}`, 'Continuation segments must not overlap in time or recorder sequence.');
+      if (previous && (Date.parse(segment.started_at) < Date.parse(previous.ended_at) || (segment.recorder_seq_start !== null && previous.recorder_seq_end !== null && segment.recorder_seq_start <= previous.recorder_seq_end))) add('SEGMENT_OVERLAP', `/segments/${i}`, 'Continuation segments must not overlap in time or recorder sequence.');
       if (segment.launch_configuration_sha256 !== s.execution_declaration_sha256) add('LAUNCH_DECLARATION_MISMATCH', `/segments/${i}`, 'Every segment launch must bind the sealed execution declaration.');
       if (declaration.continuation_policy === 'same_session' && segment.native_session_id !== s.segments[0]!.native_session_id) add('RESUME_SESSION_MISMATCH', `/segments/${i}`, 'A same-session continuation must retain the exact native root ID.');
     });
@@ -124,6 +128,7 @@ export function invariantIssues<K extends RecordKind>(kind: K, record: RecordMap
     }
     if (s.outcome.terminal_reason === 'quota_exhausted' && s.outcome.status !== 'interrupted') add('QUOTA_OUTCOME', '/outcome', 'An unexpected quota stop is an interruption, not a completed limit trial.');
     config(s.configuration, '/configuration');
+    if (s.schema_version === 2) for (const name of ['model', 'effort'] as const) if (!['native', 'unavailable'].includes(s.configuration.observed[name].source)) add('OBSERVATION_NOT_NATIVE', `/configuration/observed/${name}`, 'V2 observed configuration is native evidence or explicitly unavailable; requested values belong in requested configuration.');
     if (s.authentication.client !== s.harness.client) add('AUTH_CLIENT_MISMATCH', '/authentication/client', 'Authentication and harness must identify the same client.');
     if (s.authentication.source === 'unavailable' && (s.authentication.account_mode !== 'unknown' || s.authentication.evidence !== null)) add('AUTH_OBSERVATION_CONTRADICTION', '/authentication', 'Unavailable authentication evidence cannot claim an observed account mode.');
     for (const o of [s.configuration.observed.model, s.configuration.observed.effort]) if (o.evidence && !s.artifacts.some(a => a.sha256 === o.evidence!.artifact_sha256)) add('MISSING_SOURCE_REFERENCE', '/configuration', 'Observed configuration references a source digest absent from the artifacts.');
@@ -159,11 +164,12 @@ export function invariantIssues<K extends RecordKind>(kind: K, record: RecordMap
       // Deliverable and terminal evidence sufficiency are admission checks. A model's task failure stays representable.
     }
   };
-  const normalized = (e: NormalizedEvidenceV1) => {
+  const normalized = (e: NormalizedEvidence) => {
+    if (e.schema_version === 2) for (const name of ['model', 'effort'] as const) for (const observed of e.observations[name]) if (!['native', 'unavailable'].includes(observed.source)) add('OBSERVATION_NOT_NATIVE', `/observations/${name}`, 'V2 normalized observations must be native or unavailable.');
     unique(e.sessions.map(s => s.id), '/sessions'); unique(e.sources.map(s => s.id), '/sources');
     const sessions = new Map(e.sessions.map(s => [s.id, s])); const sources = new Map(e.sources.map(s => [s.id, s]));
-    const root = sessions.get(e.root_session_id);
-    if (!root || root.parent_id !== null || e.sessions.filter(s => s.parent_id === null).length !== 1) add('SESSION_ROOT', '/sessions', 'The session graph needs exactly the declared root.');
+    const root = e.root_session_id === null ? undefined : sessions.get(e.root_session_id);
+    if (e.root_session_id === null ? e.sessions.length !== 0 : !root || root.parent_id !== null || e.sessions.filter(s => s.parent_id === null).length !== 1) add('SESSION_ROOT', '/sessions', 'A known root requires exactly its graph; absent root identity requires no invented sessions.');
     for (const session of e.sessions) {
       const visited = new Set<string>(); let current: typeof session | undefined = session;
       while (current) {
@@ -193,12 +199,29 @@ export function invariantIssues<K extends RecordKind>(kind: K, record: RecordMap
     case 'project': { const r = record as RecordMap['project']; paths(r.tasks, '/tasks'); unique(r.maintainers.map(v => v.toLowerCase()), '/maintainers'); break; }
     case 'task': task(record as TaskV1); break;
     case 'artifact': artifact(record as ArtifactV1, ''); break;
-    case 'submission': submission(record as SubmissionV1); break;
+    case 'submission': submission(record as Submission); break;
     case 'change-manifest': { const r = record as RecordMap['change-manifest']; paths(r.operations.map(v => v.path), '/operations'); paths(r.operations.flatMap(v => v.operation === 'delete' ? [] : [v.candidate_file]), '/operations/candidate_file'); break; }
-    case 'normalized-evidence': normalized(record as NormalizedEvidenceV1); break;
-    case 'validation-report': { const r = record as RecordMap['validation-report']; unique(r.checks.map(v => v.id), '/checks'); if (r.admission === 'eligible' && (r.route !== 'submission' || r.evidence_gaps.length > 0 || r.checks.length === 0)) add('INVALID_ADMISSION', '/admission', 'Eligible submission admission requires its submission route, checks and no required evidence gaps.'); if (r.route !== 'submission' && r.reviewer === null) add('MISSING_CREATOR_REVIEWER', '/reviewer', 'Creator routes must identify the independently authorized reviewer.'); break; }
+    case 'normalized-evidence': normalized(record as NormalizedEvidence); break;
+    case 'validation-report': {
+      const r = record as RecordMap['validation-report']; unique(r.checks.map(v => v.id), '/checks');
+      if (r.admission === 'eligible' && (r.route !== 'submission' || r.schema_version === 1 && r.evidence_gaps.length > 0 || r.checks.length === 0)) add('INVALID_ADMISSION', '/admission', 'Eligible submission admission requires its submission route and checks; historical reports require no gaps.');
+      if (r.schema_version === 2) {
+        const assessed = assessEvidence({ extensions: { evidence_policy: r.evidence_policy } }, r.findings);
+        for (const field of ['admission', 'evidence_coverage', 'limitations', 'findings'] as const) if (canonicalJson(r[field]) !== canonicalJson(assessed[field])) add('EVIDENCE_ASSESSMENT_MISMATCH', `/${field}`, 'The report must match the shared assessment of its typed findings.');
+        if (options.task && r.evidence_policy !== (options.task.extensions?.evidence_policy ?? 'strict')) add('EVIDENCE_POLICY_MISMATCH', '/evidence_policy', 'The report evidence policy differs from its trusted task.');
+        const gaps = [...new Set(r.findings.filter(f => f.kind !== 'task_outcome').map(f => f.message))];
+        if (canonicalJson(r.evidence_gaps) !== canonicalJson(gaps)) add('EVIDENCE_ASSESSMENT_MISMATCH', '/evidence_gaps', 'Compatibility gaps must disclose every coverage and blocking finding.');
+      }
+      if (r.route !== 'submission' && r.reviewer === null) add('MISSING_CREATOR_REVIEWER', '/reviewer', 'Creator routes must identify the independently authorized reviewer.'); break;
+    }
     case 'acceptance-receipt': {
-      const r = record as RecordMap['acceptance-receipt']; unique(r.canonical_artifacts.map(a => a.artifact_id), '/canonical_artifacts');
+      const r = record as RecordMap['acceptance-receipt'];
+      if (r.schema_version === 2) {
+        unique(r.limitations, '/limitations');
+        if ((r.evidence_coverage === 'limited') !== (r.limitations.length > 0) || r.evidence_policy === 'strict' && r.evidence_coverage !== 'complete') add('INVALID_ACCEPTED_EVIDENCE', '/evidence_coverage', 'Accepted strict records require complete evidence; limited coverage requires explicit limitations.');
+        if (options.task && r.evidence_policy !== (options.task.extensions?.evidence_policy ?? 'strict')) add('EVIDENCE_POLICY_MISMATCH', '/evidence_policy', 'The receipt evidence policy differs from its trusted task.');
+      }
+      unique(r.canonical_artifacts.map(a => a.artifact_id), '/canonical_artifacts');
       if (r.supersedes === r.id) add('RECEIPT_SELF_SUPERSESSION', '/supersedes', 'A receipt cannot supersede itself.');
       if (Date.parse(r.artifact_published_at) > Date.parse(r.merge_verified_at) || Date.parse(r.merge_verified_at) > Date.parse(r.accepted_at)) add('CUSTODY_ORDER', '', 'Artifact publication and merge verification must precede final acceptance.');
       const canonicalBytes = r.canonical_artifacts.reduce((n, a) => n + a.size_bytes, 0);

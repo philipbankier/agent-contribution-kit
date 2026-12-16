@@ -1,4 +1,4 @@
-import type { Authentication, ClientId, JsonObject, NormalizedEvidenceV1, SelectedConfiguration, TaskV1, TerminationReason } from '../contracts/types.js';
+import type { Authentication, ClientId, JsonObject, NormalizedEvidence, SelectedConfiguration, TaskV1, TerminationReason } from '../contracts/types.js';
 
 /** Non-secret probe results. `supported` requires a version-specific adapter, not just an installed binary. */
 export interface ClientCapabilities {
@@ -10,6 +10,8 @@ export interface ClientCapabilities {
   authentication: Authentication;
   capabilities: { id: string; available: boolean; assurance: 'enforced' | 'evidenced' | 'declared' }[];
   blockers: { code: string; message: string; next_action: string }[];
+  /** Recording support is independent of the ability to execute an attempt. */
+  recording?: { flags: string[]; limitations: string[] };
 }
 
 export type NativeParticipation = {
@@ -21,6 +23,12 @@ export type NativeParticipation = {
 
 export interface ProbeOptions {
   configuration?: SelectedConfiguration;
+  /** Missing preserves historical strict recording requirements. */
+  evidencePolicy?: 'reviewed' | 'strict';
+  /** Explicit native Codex configuration profile; never the dedicated account directory. */
+  configurationProfile?: string;
+  /** Version already measured by the native probe; selects its configuration semantics. */
+  clientVersion?: string;
   /** Absent for revisions with the original strict recording policy. */
   participation?: NativeParticipation;
   /** Private, kit-created profile root. Never part of a publication. */
@@ -102,9 +110,11 @@ export interface EvidenceInventory {
   clientVersion?: string;
   runId: string;
   segmentId: string;
-  rootSessionId: string;
+  rootSessionId: string | null;
   sources: EvidenceSource[];
-  gaps: NormalizedEvidenceV1['gaps'];
+  gaps: NormalizedEvidence['gaps'];
+  /** Collection of reviewed attempts may have genuinely absent native identities. */
+  evidencePolicy?: 'reviewed' | 'strict';
   /** Every discovered root/descendant, including ones whose transcript could not be collected. */
   sessions: { id: string; parent_id: string | null; source_ids: string[]; terminal_observed: boolean }[];
 }
@@ -132,12 +142,12 @@ export interface ClientAdapter {
   readonly id: ClientId;
   probe(options?: ProbeOptions): Promise<ClientCapabilities>;
   /** Install only the adapter's local recorder/settings before sealing a fresh workspace inventory. No model requests. */
-  initializeWorkspace?(workspace: string): Promise<void>;
+  initializeWorkspace?(workspace: string, task?: TaskV1): Promise<void>;
   prepare(request: PrepareRequest): Promise<LaunchSpec>;
   /** Read-only last prerequisite gate after local settings exist; must not invoke a model. */
   assertLaunchReady?(spec: LaunchSpec): Promise<void>;
   launch(spec: LaunchSpec, options: LaunchOptions): Promise<RunningSession>;
   collect(request: CollectRequest): Promise<EvidenceInventory>;
-  normalize(inventory: EvidenceInventory): Promise<NormalizedEvidenceV1>;
+  normalize(inventory: EvidenceInventory): Promise<NormalizedEvidence>;
   resume(request: ResumeRequest): Promise<LaunchSpec>;
 }

@@ -1,5 +1,5 @@
 import type { Readable } from 'node:stream';
-import type { JsonValue, ProjectV1, SubmissionV1, ValidationReportV1, ArtifactV1, GithubLocator } from '../contracts/index.js';
+import type { JsonValue, ProjectV1, Submission, ValidationReport, ArtifactV1, GithubLocator } from '../contracts/index.js';
 import type { FileDigest, LocalPart } from '../artifacts/index.js';
 export type Method='GET'|'POST'|'PUT'|'PATCH'|'DELETE';
 export interface ApiOptions {anonymous?:boolean;maxBytes?:number;signal?:AbortSignal}
@@ -23,6 +23,7 @@ export interface Workflow {id:number;path:string;state:string}
 export interface WorkflowRun {id:number;run_attempt:number;workflow_id:number;event:string;status:string;conclusion:string|null;head_sha:string;head_branch?:string|null;repository_id:number;head_repository_id:number|null;actor:User;triggering_actor:User;pull_requests:{number:number;head_sha:string;base_repository_id:number;head_repository_id:number}[]}
 export interface RequiredCheck {name:string;app_id:number;workflow_id:number}
 export interface TrustedPolicy {
+ acceptance_mode?:'reviewed'|'protected';
  repository:string;
  advisory_workflow_path:string;
  validator_workflow_path:string;
@@ -39,10 +40,10 @@ export interface TrustedContext {
  repository:Repository;pr:PullRequest;head_sha:string;base_sha:string;changed_files:ChangedFile[];
  project:ProjectV1;route:'submission'|'creator_data'|'maintenance';reviewer:string|null;
  source_workflow_run_id:number|null;source_workflow_id:number|null;
- submission:SubmissionV1|null;submission_bytes:Buffer|null;submission_sha256:string|null;
+ submission:Submission|null;submission_bytes:Buffer|null;submission_sha256:string|null;
  creator_records:{path:string;bytes:Buffer}[];
 }
-export type AdmissionHandler=(context:TrustedContext,client:import('./client.js').GitHubClient)=>Promise<ValidationReportV1>;
+export type AdmissionHandler=(context:TrustedContext,client:import('./client.js').GitHubClient)=>Promise<ValidationReport>;
 export interface LocalArtifactInput {id:string;role:string;name:string;media_type:string;size_bytes:number;sha256:string;parts:LocalPart[]}
 export interface StageResult {repository:Repository;release:Release;package_sha256:string;artifacts:ArtifactV1[];index_asset_id:number}
 export interface AssetLocation extends GithubLocator {size_bytes:number;sha256:string}

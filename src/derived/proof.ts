@@ -4,7 +4,7 @@ import { ContributeError } from '../shared/errors.js';
 /** Fixed native interpretation. No donor-supplied resolved-gap counts or predicates. */
 import { fileURLToPath } from 'node:url';
 import { assertRecord, canonicalJson, parseJsonStrict, parseRecord, recordDigest, sha256Bytes, DEFAULT_LIMITS } from '../contracts/index.js';
-import type { NormalizedEvidenceV1 } from '../contracts/types.js';
+import type { NormalizedEvidence } from '../contracts/types.js';
 import type { EvidenceSource } from '../core/client.js';
 import type { RecorderInspection } from '../core/recorder.js';
 import { hashFile } from '../artifacts/index.js';
@@ -36,7 +36,7 @@ export async function analysisImplementation(kind: DerivedKind = DERIVED_KIND): 
   return { id: kind, sha256: recordDigest(files) };
 }
 /** Reproduce the legacy strict-parser gap multiset, including each exact raw ordinal. */
-export async function proveLegacyWebDelta(old: NormalizedEvidenceV1, sources: EvidenceSource[], kind: DerivedKind = DERIVED_KIND) {
+export async function proveLegacyWebDelta(old: NormalizedEvidence, sources: EvidenceSource[], kind: DerivedKind = DERIVED_KIND) {
   assertRecord('normalized-evidence', old);
   if (sources.length !== old.sources.length || sources.length !== 4 || new Set(sources.map(s => s.format)).size !== 4 || sources.some(s => !['codex:stream', 'codex:stderr', 'codex:transcript', 'codex:hooks'].includes(s.format))) derivedFailure('the fixed profile requires exactly one root stream, stderr, transcript and hooks source');
   const natural = kind === DERIVED_NATURAL_KIND;

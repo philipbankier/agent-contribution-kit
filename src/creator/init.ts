@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertRecord, canonicalJson, assertSafeRelativePath, parseJsonStrict, type ProjectV1, type TaskV1 } from '../contracts/index.js';
 import { readBounded, resolveWithin } from '../shared/io.js';
-import { GitHubClient, parseTrustedPolicy, assertProtectedBranch, type TrustedPolicy } from '../github/index.js';
+import { GitHubClient, parseTrustedPolicy, assertAcceptanceConfiguration, type TrustedPolicy } from '../github/index.js';
 import { extractArchive } from '../artifacts/index.js';
 import { tmpdir } from 'node:os';
 import { mkdtemp } from 'node:fs/promises';
@@ -81,6 +81,7 @@ async function templateFiles(root: string, prefix = ''): Promise<{
 } return result; }
 /** Computes concrete local changes only. The CLI displays this preview before applying it. */
 export async function planProjectInitialization(options: InitOptions): Promise<InitPlan> {
+    options = { ...options, policy: { acceptance_mode: 'reviewed', ...options.policy } };
     assertRecord('project', options.project);
     validateToolchainPin(options.toolchain);
     parseTrustedPolicy(options.policy);
@@ -94,6 +95,7 @@ export async function planProjectInitialization(options: InitOptions): Promise<I
     const generated = new Map<string, string>();
     for (const bundle of options.tasks) {
         assertRecord('task', bundle.definition);
+        // Supplied task revisions are immutable; configureTask creates reviewed defaults for new revisions.
         const task = bundle.definition;
         participationPolicy(task);
         if (bundle.path !== `tasks/${task.id}/${task.revision}/task.json` || !options.project.tasks.includes(bundle.path) || generated.has(bundle.path))
@@ -139,7 +141,7 @@ export async function planProjectInitialization(options: InitOptions): Promise<I
     generated.set('project.json', canonicalJson(options.project));
     generated.set('.github/contribute/toolchain.json', canonicalJson(options.toolchain));
     generated.set('.github/contribute/policy.json', canonicalJson(options.policy));
-    generated.set('creator-setup.json', canonicalJson({ schema_version: 1, ...ready, status: 'configured_not_verified', next_action: 'Verify the released kit, public repository, workflows and protected branch before opening contributions.' }));
+    generated.set('creator-setup.json', canonicalJson({ schema_version: 1, ...ready, status: 'configured_not_verified', next_action: 'Verify the released kit, public repository and workflows before opening contributions. Protected enforcement is optional.' }));
     generated.set('JOIN.md', `# Contribute with your agent\n\nCopy the text below into your agent.\n\n\`\`\`text\n${createJoinPrompt(options.project, options.toolchain, options.tasks.find(b => b.path === options.project.tasks[0] && b.definition.extensions?.participation)?.definition)}\`\`\`\n`);
     const root = resolve(options.directory), exists = await regularRoot(root);
     if (exists && await realpath(root) !== root)
@@ -243,7 +245,7 @@ export async function verifyCreatorSetup(client: GitHubClient, options: {
     const repo = await checkSetupResource(client.repository(options.project.repository), `repository ${options.project.repository}`), user = await client.user();
     if (repo.private || await client.permission(repo.full_name, user.login) !== 'write')
         fail('CREATOR_PERMISSION', 'Creator setup needs your own public repository with write access.', 4);
-    await checkSetupResource(assertProtectedBranch(client, repo, options.policy), `branch protection for ${repo.full_name}/${repo.default_branch}`);
+    await checkSetupResource(assertAcceptanceConfiguration(client, repo, options.policy), `branch protection for ${repo.full_name}/${repo.default_branch}`);
     for (const path of [options.policy.advisory_workflow_path, options.policy.validator_workflow_path]) {
         const workflow = await checkSetupResource(client.workflow(repo.full_name, path), `workflow ${path} in ${repo.full_name}`);
         if (workflow.path !== path || workflow.state !== 'active')

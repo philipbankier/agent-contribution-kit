@@ -1,3 +1,5 @@
+New starter and hand tasks default to reviewed evidence with your existing agent. Missing proof stays visible; strict requirements are creator options. Older task revisions remain unchanged.
+
 # Three ways to try the same contribution flow
 
 | Example | What the agent makes | Extra setup |

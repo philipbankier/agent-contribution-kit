@@ -2,7 +2,7 @@
 import { writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { canonicalJson, parseRecord, recordDigest, sha256Bytes } from '../../../src/contracts/index.js';
-import type { ArtifactV1, JsonValue, SubmissionV1, NormalizedEvidenceV1 } from '../../../src/contracts/types.js';
+import type { ArtifactV1, JsonValue, SubmissionV1, NormalizedEvidence } from '../../../src/contracts/types.js';
 import { task, project, submission, RUN_ID, SEED, TIME, END } from '../../../fixtures/contracts/builders.js';
 import { normalizeEvidence } from '../../../src/clients/evidence.js';
 // This historical transcript predates mandatory Codex cli_version evidence.
@@ -15,7 +15,7 @@ import { FixtureClient, clone } from '../../github/fixture.js';
 import { GitHubError } from '../../../src/github/index.js';
 import type { Method, Release } from '../../../src/github/types.js';
 export const ROOT = '11111111-1111-4111-8111-111111111111';
-export interface TrialFixture { directory:string; task:ReturnType<typeof task>; project:ReturnType<typeof project>; submission:SubmissionV1; normalized:NormalizedEvidenceV1; artifacts:LocalEvidenceArtifact[]; bodies:Map<string,Buffer>; recorder:RecorderEvent[]; rewrite(id:string,bytes:Buffer):Promise<void>; sync():Promise<void> }
+export interface TrialFixture { directory:string; task:ReturnType<typeof task>; project:ReturnType<typeof project>; submission:SubmissionV1; normalized:NormalizedEvidence; artifacts:LocalEvidenceArtifact[]; bodies:Map<string,Buffer>; recorder:RecorderEvent[]; rewrite(id:string,bytes:Buffer):Promise<void>; sync():Promise<void> }
 export async function trialFixture(directory:string, options:{terminal?:boolean;limit?:boolean;seed?:string;model?:string;hiddenGap?:boolean}={}):Promise<TrialFixture> {
  await mkdir(directory,{recursive:true}); const definition=task(), record=submission('failed'); record.harness.adapter_version=ADAPTER_VERSION; record.segments[0]!.native_session_id=ROOT;record.segments[0]!.termination_reason=options.limit?'wall_time_limit':'completed';record.outcome.terminal_reason=record.segments[0]!.termination_reason;
  if(options.limit){record.execution_declaration.limit={kind:'elapsed_wall_time',seconds:60};record.outcome={status:'limit_reached',terminal_reason:'wall_time_limit',missing_deliverables:[{role:'output',reason:'limit_reached'}],observed_violations:[]};}

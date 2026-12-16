@@ -1,16 +1,16 @@
 # Local hand readiness and source observations
 
-For new trials use `cagematch-hand@video-required-v3` or `cagematch-hand@original-seed-v3`. Record whether image generation, upstream access, Blender and media tools work. Continue with available capabilities and count omissions. The video brief adds this instruction directly. The original brief retains its exact seed. No fixed extra disk reserve or default deadline applies. See [participation](participation.md). The controls below are diagnostic for v3.
+For new trials use `cagematch-hand@video-required-v4` or `cagematch-hand@original-seed-v4`. Both use reviewed evidence with your existing setup; missing proof is explicitly labelled and never replaced with invented observations. Record whether image generation, upstream access, Blender and media tools work. Continue with available capabilities and count omissions. The video brief adds this instruction directly. The original brief retains its exact seed. No fixed extra disk reserve or default deadline applies. See [participation](participation.md). The controls below are optional diagnostics for v4. Historical v1/v2/v3 tasks retain their published requirements.
 
 ## Earlier conditions
 
 Use `cagematch-hand@video-required-v2` for the full video brief or `cagematch-hand@original-seed-v2` for the original brief with optional video. Both accept Apple silicon and Intel Macs and Linux x64. The v1 revisions cover Linux x64 only. All four reserve 20 GiB. Allow additional room for Git history, caches and renders.
 
-The donor selects the task and any trial time limit. Omit `--limit-seconds` for a run without a deadline. Offer the separate `impossible-sculpture@desktop-v2` SVG task only if the donor wants a short trial.
+The donor selects the task and any trial time limit. Omit `--limit-seconds` for a run without a deadline. Offer the separate `impossible-sculpture@desktop-v4` SVG task only if the donor wants a short trial.
 
 ## Functional readiness
 
-Check the existing Claude Code or Codex CLI with `doctor`. The task also needs Git, a working Blender 5 and authorized access to clone the upstream source and generate references from the scored session. Confirm these before launch. Use the installation paths on that machine. The kit looks in Applications for Blender.app on Mac. If your shell cannot find the correct Blender, set the path for that shell only. Verify Git access within the selected trial sandbox. A successful clone in the setup shell cannot establish that a workspace-write session has network access. If access is missing, pause and request approval for a scoped change. Never silently broaden the sandbox.
+Check the existing Claude Code or Codex CLI with `doctor`. Record whether Git, Blender 5, upstream access and reference generation are available. These are optional readiness checks for v4; missing capabilities count toward the result. Use only authorized tools and preserve the selected account and permissions. Use the installation paths on that machine. The kit looks in Applications for Blender.app on Mac. If your shell cannot find the correct Blender, set the path for that shell only. Verify Git access within the selected trial sandbox. A successful clone in the setup shell cannot establish that a workspace-write session has network access. If access is missing, pause and request approval for a scoped change. Never silently broaden the sandbox.
 
 ```sh
 export PATH="/Applications/Blender.app/Contents/MacOS:$PATH"
@@ -24,7 +24,7 @@ node dist/src/cli.js check-hand --out "$PWD/hand-control" \
   --blender "$(command -v blender)" --ffmpeg "$(command -v ffmpeg)" --ffprobe "$(command -v ffprobe)"
 ```
 
-Review `readiness.json` and resolve any required tool failure before starting. The control runs locally without a model request. The per-tool timeout applies only to these checks. Verify the scored client’s reference-image access separately. Record the actual tool and authorization used.
+Review `readiness.json` and record unavailable tools. Resolve failures only when they are explicit requirements of the chosen revision. The control runs locally without a model request. The per-tool timeout applies only to these checks. Verify the scored client’s reference-image access separately. Record the actual tool and authorization used.
 
 `runHandReadiness` creates a **new private directory** and runs explicitly selected trusted local tools:
 

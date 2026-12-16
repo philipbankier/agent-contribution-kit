@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { hashFile, snapshotFile } from '../artifacts/index.js';
 import { readNdjson } from '../evidence/ndjson.js';
 import { DEFAULT_LIMITS, assertRecord, parseJsonStrict, recordDigest } from '../contracts/index.js';
-import type { ClientId, NormalizedEvidenceV1, SourceReference } from '../contracts/types.js';
+import type { ClientId, NormalizedEvidence, SourceReference } from '../contracts/types.js';
 import type { CollectRequest, EvidenceInventory, EvidenceSource, ProbeOptions } from '../core/client.js';
 import { readBounded, resolveWithin } from '../shared/io.js';
 import { clientHome, object, string } from './probe.js';
@@ -68,8 +68,9 @@ async function verifyNativeIdentity(client: ClientId, path: string, expected: st
 }
 export async function collectEvidence(client: ClientId, request: CollectRequest, options: ProbeOptions = {}): Promise<EvidenceInventory> {
   const directory = join(request.runDirectory, 'private', 'native', request.segmentId); await mkdir(directory, { recursive: true, mode: 0o700 });
-  const result: EvidenceInventory = { ...(request.clientVersion ? { clientVersion: request.clientVersion } : {}), runId: request.runId, segmentId: request.segmentId, rootSessionId: request.nativeSessionId ?? '', sources: [], sessions: [], gaps: [] };
+  const result: EvidenceInventory = { ...(request.clientVersion ? { clientVersion: request.clientVersion } : {}), ...(options.evidencePolicy ? { evidencePolicy: options.evidencePolicy } : {}), runId: request.runId, segmentId: request.segmentId, rootSessionId: request.nativeSessionId, sources: [], sessions: [], gaps: [] };
   const sessions = new Map<string, EvidenceInventory['sessions'][number]>(), candidates = new Map<string, Set<string>>(), copied = new Set<string>();
+  const observedIdentities = new Set<string>();
   const pendingSpawns = new Map<string, string>(), aliases = new Map<string, string>(); let total = 0;
   const gap = (code: string, description: string, session: string | null = null, source: string | null = null) => {
     code = code.toLowerCase().replaceAll('_', '-');
@@ -91,6 +92,8 @@ export async function collectEvidence(client: ClientId, request: CollectRequest,
     for await (const line of readNdjson(source.path, { maxLineBytes: request.maxLineBytes, maxTotalBytes: request.maxExportBytes })) {
       if (line.kind === 'gap') { source.complete = false; gap('NATIVE_PARSE_GAP', `Native records include ${line.reason}.`, activeSession, source.id); continue; }
       const fact = nativeFact(client, line.value, source.format);
+      if (fact.session) observedIdentities.add(fact.session);
+      if (fact.parent) observedIdentities.add(fact.parent);
       const codexHook = client === 'codex' && source.format.endsWith(':hooks');
       if (codexHook && string(object(object(line.value).payload).session_id) !== result.rootSessionId) { gap('HOOK_ROOT_MISMATCH', 'A Codex hook belongs to another native root.', fact.child ?? fact.session, source.id); continue; }
       if (fact.beginsOwnContext && expectedSession && fact.session === expectedSession) { activeSession = expectedSession; inherited = false; }
@@ -270,7 +273,6 @@ export async function collectEvidence(client: ClientId, request: CollectRequest,
     }
     await add(combinedPath, `${client}:hooks`, result.rootSessionId || null, false);
   } else gap('HOOKS_NOT_OBSERVED', 'No recorder hooks were observed; hook trust or native lifecycle coverage is missing.', result.rootSessionId || null);
-  if (!result.rootSessionId) { result.rootSessionId = `unresolved-${request.runId}`; session(result.rootSessionId, null); gap('ROOT_SESSION_UNAVAILABLE', 'The native root session ID was not observed.'); }
   const storage = clientHome(client, options);
   // Enumerate names only. Read a file only after exact current-root/observed-child matching.
   for (let pass = 0; pass < 32; pass++) {
@@ -296,6 +298,13 @@ export async function collectEvidence(client: ClientId, request: CollectRequest,
     if (target && (!duplicate.parent_id || duplicate.parent_id === target.parent_id)) sessions.delete(alias);
     else gap('SESSION_ALIAS_CONFLICT', 'A native agent path has contradictory parent linkage.', alias);
   }
+  // A requested --session-id is a locator, not a native observation. If the
+  // process supplied no such identity, do not publish the requested ID as fact.
+  if (options.evidencePolicy === 'reviewed' && result.rootSessionId && !observedIdentities.has(result.rootSessionId)) {
+    sessions.delete(result.rootSessionId);
+    result.rootSessionId = null;
+  }
+  if (!result.rootSessionId) gap('ROOT_SESSION_UNAVAILABLE', 'The native root session ID was not observed.');
   // Hook sequence is the only cross-source lifecycle sequence. A later reawakening wins over an older transcript's final answer.
   const lastChildHook = new Map<string, boolean>();
   for (const source of result.sources.filter(s => s.format.endsWith(':hooks'))) for await (const line of readNdjson(source.path, { maxLineBytes: request.maxLineBytes, maxTotalBytes: request.maxExportBytes })) {
@@ -327,7 +336,8 @@ export async function collectEvidence(client: ClientId, request: CollectRequest,
  * Only a wholly reparsed stream can resolve its original invalid_json finding.
  */
 export async function interpretCapturedCodexInventory(inventory: EvidenceInventory, limits: { maxLineBytes?: number; maxTotalBytes?: number } = {}, interpretation: CodexWebInterpretation = CODEX_WEB_INTERPRETATION): Promise<EvidenceInventory> {
-  const result = structuredClone(inventory), report = await corroborateCodexWeb(result.sources, result.rootSessionId, result.clientVersion, limits, interpretation);
+  if (inventory.rootSessionId === null) return structuredClone(inventory);
+  const result = structuredClone(inventory), report = await corroborateCodexWeb(result.sources, inventory.rootSessionId, result.clientVersion, limits, interpretation);
   for (const source of result.sources) {
     if (!report.pairs.some(pair => pair.started.source_id === source.id)) continue;
     let complete = true;
@@ -338,11 +348,14 @@ export async function interpretCapturedCodexInventory(inventory: EvidenceInvento
   }
   return result;
 }
-export async function normalizeEvidence(client: ClientId, inventory: EvidenceInventory, interpretation: CodexWebInterpretation = CODEX_WEB_INTERPRETATION): Promise<NormalizedEvidenceV1> {
-  const output: NormalizedEvidenceV1 = { schema_version: 1, run_id: inventory.runId, root_session_id: inventory.rootSessionId, sessions: structuredClone(inventory.sessions), sources: [], events: [], gaps: [...inventory.gaps], observations: { model: [], effort: [], seed: null, response: null, terminal: null } };
+export async function normalizeEvidence(client: ClientId, inventory: EvidenceInventory, interpretation: CodexWebInterpretation = CODEX_WEB_INTERPRETATION): Promise<NormalizedEvidence> {
+  const body = { run_id: inventory.runId, sessions: structuredClone(inventory.sessions), sources: [], events: [], gaps: [...inventory.gaps], observations: { model: [], effort: [], seed: null, response: null, terminal: null } };
+  const output: NormalizedEvidence = inventory.evidencePolicy === 'reviewed' || inventory.rootSessionId === null
+    ? { ...body, schema_version: 2, root_session_id: inventory.rootSessionId }
+    : { ...body, schema_version: 1, root_session_id: inventory.rootSessionId };
   const normalizedAt = new Date().toISOString(), aliases = new Map<string, string>();
   let rootPrompt: string | null = null, nativeSeedObserved = false;
-  const compatibility = client === 'codex' ? await corroborateCodexWeb(inventory.sources, inventory.rootSessionId, inventory.clientVersion, {}, interpretation) : null;
+  const compatibility = client === 'codex' && inventory.rootSessionId !== null ? await corroborateCodexWeb(inventory.sources, inventory.rootSessionId, inventory.clientVersion, {}, interpretation) : null;
   // The full lossless report can exceed the metadata ceiling. Keep it as a
   // separately reproducible diagnostic; this fixed-size index is never proof.
   if (compatibility?.pairs.length) output.extensions = { codex_web_compatibility: { interpretation: compatibility.interpretation, report_sha256: recordDigest(compatibility), pair_count: compatibility.pairs.length } };
@@ -357,7 +370,7 @@ export async function normalizeEvidence(client: ClientId, inventory: EvidenceInv
       if (output.events.length >= 100_000) { complete = false; output.gaps.push({ code: 'normalization-limit', description: 'The event index exceeds its bounded record ceiling.', session_id: actor, source_id: source.id, required: true }); break; }
       const fact = nativeFact(client, line.value, source.format);
       if (source.format.endsWith(':transcript') && line.ordinal === 0 && fact.session === owner) forkedFrom = fact.forkedFrom;
-      if (fact.alias && fact.session === owner) aliases.set(fact.alias, fact.session);
+      if (fact.alias && fact.session && fact.session === owner) aliases.set(fact.alias, fact.session);
       if (fact.session) {
         actor = client === 'codex' && source.format.endsWith(':hooks') && fact.child ? inventory.sessions.find(s => s.id === fact.child)?.parent_id ?? fact.session : fact.session;
         if (source.format.endsWith(':transcript') && fact.kind === 'session_start' && actor === forkedFrom) inherited = true;
@@ -368,7 +381,7 @@ export async function normalizeEvidence(client: ClientId, inventory: EvidenceInv
       if (inherited) continue;
       if (fact.model && fact.modelPointer) output.observations.model.push({ value: fact.model, source: 'native', evidence: reference(fact.modelPointer) });
       if (fact.effort && fact.effortPointer) output.observations.effort.push({ value: fact.effort, source: 'native', evidence: reference(fact.effortPointer) });
-      if (actor === inventory.rootSessionId) {
+      if (inventory.rootSessionId !== null && actor === inventory.rootSessionId) {
         if (fact.seedPointer) {
           let value: unknown = line.value;
           for (const key of fact.seedPointer.slice(1).split('/')) value = object(value)[key];

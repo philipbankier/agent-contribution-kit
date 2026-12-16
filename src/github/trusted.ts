@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto';
 import { parseRecord, assertSafeRelativePath } from '../contracts/index.js';
 import { GitHubClient } from './client.js';
+import { GitHubError } from './errors.js';
 import { array,bool,login,num,object,reject,route,sameLogin,sha,str } from './errors.js';
 import type { ChangedFile,MergeResult,PullRequest,Repository,TrustedContext,TrustedPolicy,ValidationTrigger,WorkflowRun } from './types.js';
 
 export function parseTrustedPolicy(value:unknown):TrustedPolicy{
  const p=object(value);const required=['repository','advisory_workflow_path','validator_workflow_path','required_status_context','required_status_app_id','maintenance_checks'];
- if(required.some(key=>!Object.hasOwn(p,key))||Object.keys(p).some(key=>![...required,'max_changed_files'].includes(key)))reject('TRUSTED_POLICY','The trusted policy has unexpected or missing fields.');
+ if(required.some(key=>!Object.hasOwn(p,key))||Object.keys(p).some(key=>![...required,'max_changed_files','acceptance_mode'].includes(key)))reject('TRUSTED_POLICY','The trusted policy has unexpected or missing fields.');
+ if(p.acceptance_mode!==undefined&&!['reviewed','protected'].includes(String(p.acceptance_mode)))reject('TRUSTED_POLICY','Acceptance mode must be reviewed or protected.');
  route(str(p.repository,250));
  for(const key of ['advisory_workflow_path','validator_workflow_path'])if(!/^\.github\/workflows\/[a-zA-Z0-9_.-]+\.ya?ml$/.test(str(p[key],255)))reject('TRUSTED_POLICY','Workflow identities must name a trusted workflow file.');
  if(p.advisory_workflow_path===p.validator_workflow_path)reject('TRUSTED_POLICY','Advisory and privileged validator workflows must differ.');
@@ -121,9 +123,24 @@ export async function assertProtectedBranch(client:GitHubClient,repository:Repos
   if(reviews.bypass_pull_request_allowances){const bypass=object(reviews.bypass_pull_request_allowances);for(const key of ['users','teams','apps'])if(array(bypass[key]??[],100).length)reject('BRANCH_PROTECTION','Pull-request review bypass allowances are not supported.');}
  }
 }
+/** Reviewed acceptance needs no new branch rules, but never uses administrator bypass. */
+export async function assertAcceptanceConfiguration(client:GitHubClient,repository:Repository,policy:TrustedPolicy,prNumber?:number):Promise<void>{
+ if(policy.acceptance_mode!=='reviewed')return assertProtectedBranch(client,repository,policy);
+ if(!repository.allow_merge_commit)reject('MERGE_CONFIGURATION','Enable merge commits to retain exact contribution parents.');
+ let protectedBranch=false;
+ try{await client.raw('GET',`${route(repository.full_name)}/branches/${encodeURIComponent(repository.default_branch)}/protection`);protectedBranch=true;}
+ catch(error){if(!(error instanceof GitHubError&&error.status===404))throw error;}
+ const rules=await client.raw('GET',`${route(repository.full_name)}/rules/branches/${encodeURIComponent(repository.default_branch)}`);
+ if(!Array.isArray(rules))reject('BRANCH_RULES','GitHub did not return the applied branch rules.');
+ protectedBranch ||= rules.length>0;
+ if(protectedBranch&&prNumber!==undefined){
+  const pr=object(await client.raw('GET',`${route(repository.full_name)}/pulls/${prNumber}`));
+  if(pr.merged!==true&&(pr.mergeable!==true||pr.mergeable_state!=='clean'))reject('EXISTING_PROTECTION','Existing repository protections are not satisfied. Wait for the required checks and reviews; acceptance will not bypass them.',7);
+ }
+}
 /** Caller has already obtained the explicit creator decision and canonical artifact custody. */
 export async function mergeExactHead(client:GitHubClient,context:TrustedContext,policy:TrustedPolicy):Promise<MergeResult>{
- const user=await client.user();await authorized(client,context.repository,user.login);await assertProtectedBranch(client,context.repository,policy);await assertFreshContext(client,context);
+ const user=await client.user();await authorized(client,context.repository,user.login);await assertAcceptanceConfiguration(client,context.repository,policy,context.pr.number);await assertFreshContext(client,context);
  const reply=object(await client.raw('PUT',`${route(context.repository.full_name)}/pulls/${context.pr.number}/merge`,{sha:context.head_sha,merge_method:'merge',commit_title:`Accept contribution PR #${context.pr.number}`}));
  if(reply.merged!==true)reject('MERGE_REFUSED','GitHub refused the protected exact-head merge.',7);const commit=sha(reply.sha);
  const [merged,pr]=await Promise.all([client.gitCommit(context.repository.full_name,commit),client.pull(context.repository.full_name,context.pr.number)]);

@@ -4,7 +4,7 @@ import { mkdir, open, chmod } from 'node:fs/promises';
 import { homedir, userInfo } from 'node:os';
 import { basename, join } from 'node:path';
 import { assertRecord, canonicalJson, DEFAULT_LIMITS, parseJsonStrict, parseRecord, recordDigest, sha256Bytes } from '../contracts/index.js';
-import type { JsonValue, NormalizedEvidenceV1, SourceReference } from '../contracts/types.js';
+import type { JsonValue, NormalizedEvidence, SourceReference } from '../contracts/types.js';
 import { ContributeError } from '../shared/errors.js';
 import { readBounded, resolveWithin, writeAtomic } from '../shared/io.js';
 import { getRun } from '../core/state.js';
@@ -18,7 +18,9 @@ export interface RedactionRule { artifact_id: string; record_ordinal: number; js
   mask?: boolean }
 export interface RedactionChange { record_ordinal: number; json_pointer: string; category: RedactionRule['category']; affects_required_evidence: boolean }
 export interface EvidenceExport {
-  schema_version: 1; run_id: string; reviewed: true; admission: 'pending' | 'needs_evidence';
+  schema_version: 1; run_id: string;
+  /** A private derivative has been prepared for privacy review; never a grant to publish it. */
+  reviewed: true; admission: 'pending' | 'needs_evidence';
   files: { id: string; role: string; name: string; path: string; sha256: string; size_bytes: number }[];
   redaction_manifest: { schema_version: 1; run_id: string; files: { artifact_id: string; sha256: string; size_bytes: number; changes: RedactionChange[] }[]; required_evidence_redacted: boolean };
 }
@@ -51,7 +53,7 @@ const secretKey = /^(?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?tok
 const tokenPatterns = [ /\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_-]{20,})\b/g, /\bBearer\s+[A-Za-z0-9._~+\/=\-]{12,}/gi, /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g ];
 const escaped = (key: string) => key.replaceAll('~', '~0').replaceAll('/', '~1');
 const overlaps = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
-function criticalReferences(evidence: NormalizedEvidenceV1): SourceReference[] { return [...evidence.observations.model.flatMap(o => o.evidence ? [o.evidence] : []), ...evidence.observations.effort.flatMap(o => o.evidence ? [o.evidence] : []), ...[evidence.observations.seed, evidence.observations.response, evidence.observations.terminal].filter((r): r is SourceReference => r !== null)]; }
+function criticalReferences(evidence: NormalizedEvidence): SourceReference[] { return [...evidence.observations.model.flatMap(o => o.evidence ? [o.evidence] : []), ...evidence.observations.effort.flatMap(o => o.evidence ? [o.evidence] : []), ...[evidence.observations.seed, evidence.observations.response, evidence.observations.terminal].filter((r): r is SourceReference => r !== null)]; }
 function cleanString(value: string, secrets: string[]): { value: string; changed: boolean } {
   let next = value;
   for (const pattern of tokenPatterns) next = next.replace(pattern, '[REDACTED:secret]');
@@ -128,9 +130,10 @@ export function evidenceNeedsPrivacyChange(value: JsonValue, secretValues: strin
   redact(value, '', 0, [], secretValues, () => true, changes, new Set());
   return changes.length > 0;
 }
-/** Export only sealed selected-run files after an explicit review. It never scans a client history directory. */
+/** Prepare a private derivative of only the sealed selected-run files after selecting redactions.
+ * The caller must still show and approve the exact publication preview. This never scans client history. */
 export async function exportEvidence(options: ExportOptions): Promise<EvidenceExport> {
-  if (!options.reviewed) throw new ContributeError('EXPORT_REVIEW_REQUIRED', 'Review the selected files and redaction summary before export.', 3, 'Inspect the sealed bundle and confirm the export selection.');
+  if (!options.reviewed) throw new ContributeError('EXPORT_REVIEW_REQUIRED', 'Select privacy redactions before preparing the local export.', 3, 'Use the suggested privacy redactions, then review the resulting publication preview.');
   const run = await getRun(options.runDirectory); await verifyRunSeal(run);
   const normalizedFile = run.sealed_files.find(f => f.id === 'normalized'); if (!normalizedFile) throw new ContributeError('MISSING_EVIDENCE', 'The sealed bundle has no normalized index.', 6, 'Preserve the incomplete run.');
   const evidence = parseRecord('normalized-evidence', await readBounded(await resolveWithin(run.run_directory, normalizedFile.path), 16 * 1024 * 1024));
@@ -141,7 +144,7 @@ export async function exportEvidence(options: ExportOptions): Promise<EvidenceEx
     if (file) nativeSources.push({ ...source, path: await resolveWithin(run.run_directory, file.path) });
   }
   const webReports = new Map<string, Awaited<ReturnType<typeof corroborateCodexWeb>>>();
-  if (run.capabilities.client === 'codex') for (const segment of run.segments) {
+  if (run.capabilities.client === 'codex' && evidence.root_session_id !== null) for (const segment of run.segments) {
     const sources = nativeSources.filter(source => source.id.startsWith(`${segment.id}-`) && source.artifact_id.startsWith(`${segment.id}-`));
     webReports.set(segment.id, await corroborateCodexWeb(sources, evidence.root_session_id, run.capabilities.version));
   }

@@ -91,8 +91,8 @@ else { fs.writeFileSync(process.env.ACK_FIXTURE_FORBIDDEN, JSON.stringify(args))
   const configuration = JSON.parse(await readFile(configPath, 'utf8')) as InitOptions;
   assert.equal(configuration.readiness.redistribution_confirmed, false, 'The recipe must not manufacture a rights acknowledgement.');
   configuration.readiness.redistribution_confirmed = true; // Explicit fixture creator decision.
-  // The documentation preserves its published Linux condition. Only this synthetic
-  // probe-only fixture is configured for the host executing the portable tests.
+  // The generated reviewed task accepts any platform that passes required checks.
+  // Keep the fixture's declared platform explicit as well.
   assert(['linux', 'darwin', 'win32'].includes(process.platform)); assert(['x64', 'arm64'].includes(process.arch));
   configuration.tasks[0]!.definition.prerequisites.platforms = [{ os: process.platform as 'linux'|'darwin'|'win32', arch: process.arch as 'x64'|'arm64' }];
   await writeFile(configPath, JSON.stringify(configuration));
@@ -125,6 +125,9 @@ test('documented configuration initializes, prepares and renders an unrelated ta
   assert.equal(project.id, 'museum-label-lab'); assert.equal(project.repository, 'another-maker/museum-label-lab');
   const definition = parseRecord('task', await readFile(join(f.projectDirectory, project.tasks[0]!)));
   assert.equal(definition.condition.id, 'museum-writing-local-v1');
+  assert.equal(definition.extensions?.evidence_policy,'reviewed');
+  assert.deepEqual(definition.condition.required_capabilities,['fresh-session']);
+  assert.equal(f.configuration.policy.acceptance_mode,'reviewed');
   assert.equal(definition.deliverables[0]!.role, 'labels'); assert.deepEqual(definition.condition.hardware, []);
   const doctor = f.cli<DoctorReport>(['doctor', ...f.argumentsForTask]);
   assert.equal(doctor.status, 0, JSON.stringify(doctor.body)); assert.equal(doctor.body.data.ready, true);
@@ -154,6 +157,7 @@ test('documented configuration initializes, prepares and renders an unrelated ta
 
 test('documented readiness blocks a missing prerequisite before creating a run or invoking inference', async t => {
   const f = await setup(t);
+  (f.configuration.tasks[0]!.definition.extensions!.participation as {optional_commands:string[]}).optional_commands=[];
   f.configuration.tasks[0]!.definition.prerequisites.commands = [{ id: 'missing-writer', executable: join(f.root, 'not installed writer'), version_range: '>=1.0.0' }];
   await writeFile(f.configPath, JSON.stringify(f.configuration)); await f.initialize();
   const doctor = f.cli<DoctorReport>(['doctor', ...f.argumentsForTask]);
@@ -175,4 +179,17 @@ test('unsupported client version blocks the same documented flow before auth or 
   assert.equal(start.status, 3); assert.equal(start.body.code, 'READINESS_FAILED'); assert.match(start.body.next_action ?? '', /exact version/i);
   await assert.rejects(access(f.runRoot), { code: 'ENOENT' });
   const calls = await f.assertNoInference(); assert(calls.every(args => JSON.stringify(args) === '["--version"]'));
+});
+
+test('documented reviewed defaults keep optional missing tools advisory and preserve local preparation',async t=>{
+ const f=await setup(t),definition=f.configuration.tasks[0]!.definition;
+ definition.prerequisites.commands=[{id:'optional-writer',executable:join(f.root,'not installed optional writer'),version_range:'>=1.0.0'}];
+ (definition.extensions!.participation as {optional_commands:string[]}).optional_commands=['optional-writer'];
+ await writeFile(f.configPath,JSON.stringify(f.configuration));await f.initialize();
+ const doctor=f.cli<DoctorReport>(['doctor',...f.argumentsForTask]);
+ assert.equal(doctor.status,0,JSON.stringify(doctor.body));assert.equal(doctor.body.data.ready,true);
+ assert.equal(doctor.body.data.checks.find(check=>check.id==='command-optional-writer')?.status,'advisory');
+ const prepared=f.cli<{lifecycle:string}>(['start',...f.argumentsForTask,'--prepare-only']);
+ assert.equal(prepared.status,0,JSON.stringify(prepared.body));assert.equal(prepared.body.data.lifecycle,'ready');
+ await f.assertNoInference();
 });

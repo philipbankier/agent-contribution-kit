@@ -25,3 +25,22 @@ test('browser never executes hostile metadata or sends a tracking request',{time
 });
 
 test('clipboard denial reveals a selectable task prompt instead of stranding the donor',{timeout:60_000},async t=>{const {hosted,browser}=await browserFixture(t,renderSite(siteInput()).files);const page=await browser.newPage();await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw new Error('denied');}}}));await page.goto(hosted.url);await page.getByRole('button',{name:'Copy this task’s joining prompt'}).click();await expect(page.locator('#task-0')).toBeVisible();await expect(page.locator('#copy-status')).toHaveText('Select and copy the prompt, then paste it into your agent.');});
+
+test('limited-evidence acceptance and absent observations remain visible on mobile and desktop',{timeout:60_000},async t=>{
+ const {limitedRun}=await import('./fixtures.js'),input=siteInput(),run=limitedRun();
+ input.runs=[run];input.tasks=[{definition:run.task,seed:input.tasks[0]!.seed}];
+ const {hosted,browser}=await browserFixture(t,renderSite(input).files);
+ for(const width of [390,1440]){
+  const page=await browser.newPage({viewport:{width,height:900}});
+  await page.goto(hosted.url);
+  await expect(page.getByText('Accepted · limited evidence',{exact:true})).toBeVisible();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.locator('[data-trial] h3 a').click();
+  await expect(page.getByText('Accepted · limited evidence',{exact:true})).toBeVisible();
+  await expect(page.getByText('Native transcript is unavailable; the requested model was not observed.',{exact:true}).first()).toBeVisible();
+  const model=page.locator('.facts div').filter({has:page.getByText('Observed model',{exact:true})});
+  await expect(model).toContainText('Unavailable');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.close();
+ }
+});

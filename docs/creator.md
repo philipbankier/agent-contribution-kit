@@ -7,7 +7,7 @@ Start with one concrete task and a tiny end-to-end trial. The same kit supports 
 1. Define your task: exact seed/revision, input hashes, approved skills, hardware condition, tested environment, tool access, permitted ending/continuation policy and deliverables. For skins, select the actual original character and reference, allowed source paths and baseline/capture policy.
 2. Resolve your public repository, maintainers, evaluation owner, redistribution rights, storage budget and durable source-delivery policy. A retained baseline plus delta must remain reconstructible if the original download disappears.
 3. Pin an actual reviewed kit ZIP and its SHA-256. Creator setup produces a file preview before writing. Resolve conflicts explicitly; existing files are preserved. The generated state is `configured_not_verified`.
-4. Verify GitHub setup: your own write permission, public release retrieval, installed active workflows and strict protected branch with the required app-bound status. Configure real ordinary code checks before maintenance review. A ruleset-only or bypass-only merge configuration is not silently treated as supported.
+4. Verify GitHub setup: your own write permission, public release retrieval, installed active workflows and existing repository protections. New projects use creator-reviewed acceptance without requiring new branch-protection setup. Choose `acceptance_mode: "protected"` explicitly to require the kit’s app-bound status and strict branch settings. Neither mode bypasses existing checks or reviews.
 5. Complete a tiny real donor submission, acceptance and public download before inviting long runs. A local fixture or generated page is not proof of live compatibility or nontechnical usability.
 
 `planProjectInitialization` and `applyProjectInitialization` back the CLI's local preview/apply flow. The typed input includes `ProjectV1`, complete task bundles, the exact toolchain pin, `TrustedPolicy` and creator readiness declarations. Seeds and approved instruction files must match their hashes. Task definitions live under `tasks/<id>/<revision>/`; changed conditions get a new immutable revision. Public tasks cannot depend on a creator-local input path.
@@ -18,9 +18,9 @@ The trusted validator reads bounded data from the PR. It never executes submitte
 
 ## Accept, evaluate, adopt
 
-Acceptance independently validates the current head, copies and anonymously verifies canonical files, performs a protected exact-head merge, verifies the actual merge and finally publishes its receipt. A final-window mismatch remains pending revalidation. Retry uses existing verified copies rather than generating another run or credit entry.
+Acceptance independently validates the current head, copies and anonymously verifies canonical files, performs an exact-head merge respecting the repository’s existing protections, verifies the actual merge and finally publishes its receipt. A final-window mismatch remains pending revalidation. Retry uses existing verified copies rather than generating another run or credit entry.
 
-Evidence eligibility is separate from outcome. Preserve eligible failed trials, refusals and permitted limit endings. A build report does not establish headset comfort, Quest performance or a complete two-player match.
+Evidence eligibility is separate from outcome. New tasks use `extensions.evidence_policy: "reviewed"`: missing execution proof can be accepted with a visible **Accepted · limited evidence** label. Choose `"strict"` to require complete proof. Published tasks without this setting retain their original strict behavior. Wrong hashes, contradictory identities and explicit condition violations remain blockers in either mode. Preserve eligible failed trials, refusals and permitted limit endings. A build report does not establish headset comfort, Quest performance or a complete two-player match.
 
 Record evaluations against the exact artifact hash, including reviewer, rubric and blindness. A skin candidate can be approved without adoption. Apply prepares the reviewed source change after baseline checks; only actual integration at a source commit is adopted.
 
@@ -30,7 +30,7 @@ Record evaluations against the exact artifact hash, including reviewer, rubric a
 
 Publication rechecks each evaluation, including the actual source merge and exact candidate bytes for adoption. If GitHub cannot currently supply that proof, the site keeps the record as explicitly unverified history and shows no adoption or device-success badge from it. Contradictory merge identities, hashes or scope stop publication for review.
 
-Only explicitly selected accepted media can be copied into the site. PNG, JPEG, WebP, MP4 and WebM are supported; SVG/HTML/script media are refused. Untrusted titles and descriptions are escaped. There are no external fonts, tracking requests or automatically fetched contributor URLs. A `results.json` export accompanies the pages.
+Only explicitly selected accepted media can be copied into the site. PNG, JPEG, WebP, MP4 and WebM are supported; SVG/HTML/script media are refused. Untrusted titles and descriptions are escaped. There are no external fonts, tracking requests or automatically fetched contributor URLs. A v2 `results.json` export accompanies the pages, including coverage and limitation fields plus separate limited, complete and historical eligible counts. Historical v1 receipts and reports keep their original meanings.
 
 `importReference` writes a creator-authorized legacy record with explicit evidence limits. Older videos/results do not gain new-admission badges, count as evidence-checked trials or enter fresh scored sessions.
 
@@ -56,7 +56,7 @@ This example creates a museum-label writing benchmark from configuration. It nee
 First prepare two JSON files using your reviewed values:
 
 - `release-pin.json`: `repository`, `tag`, `asset` and the archive's 64-character `sha256`. These identify the eventual public kit release. A syntactically valid URL or local archive hash does not establish that the release is publicly available.
-- `workflow-policy.json`: your `repository`, `advisory_workflow_path`, `validator_workflow_path`, `required_status_context`, numeric `required_status_app_id` and `maintenance_checks` (each with `name`, numeric `app_id` and numeric `workflow_id`). Use the installed trusted workflow paths and actual check identities; do not guess numbers. Public `verify-setup` remains required later.
+- `workflow-policy.json`: your `repository`, `advisory_workflow_path`, `validator_workflow_path`, `required_status_context`, numeric `required_status_app_id`, optional `acceptance_mode` (`reviewed` by default for initialization, or explicit `protected`) and `maintenance_checks` (each with `name`, numeric `app_id` and numeric `workflow_id`). Use the installed trusted workflow paths and actual check identities; do not guess numbers. Public `verify-setup` remains required later.
 
 Save the following as `configure-project.mjs`. It builds complete records from the supplied starter, replaces the creative task, and hashes the exact new seed and instruction bytes. The destination's parent must already exist; choose a new destination outside the kit.
 
@@ -70,25 +70,26 @@ if (!output) throw new Error('Expected kit, destination, repository, maintainer,
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
 const hash = value => createHash('sha256').update(value).digest('hex');
 const project = await json(join(kit, 'examples/starter/project.json'));
-const definition = await json(join(kit, 'examples/starter/tasks/impossible-sculpture/v1/task.json'));
+const definition = await json(join(kit, 'examples/starter/tasks/impossible-sculpture/desktop-v4/task.json'));
 const seed = 'Read style.md. Write three museum labels for an imaginary everyday object, each for a different audience. Save labels.md and SCORECARD.md. State any missed requirements honestly.\n';
 const style = 'Use concrete language. Label the three audiences. Do not invent claims about a real collection.\n';
 Object.assign(definition, {
   id: 'museum-labels', revision: 'v1', title: 'One object, three audiences',
   seed: { path: 'seed.txt', sha256: hash(seed) },
-  deliverables: ['labels', 'scorecard'].map(role => ({ role, path: role === 'labels' ? 'labels.md' : 'SCORECARD.md', media_type: 'text/markdown', size_ceiling_bytes: 65536, required_for_success: true, allowed_absence_reasons: ['failed', 'refused', 'limit_reached'] })),
+  deliverables: ['labels', 'scorecard'].map(role => ({ role, path: role === 'labels' ? 'labels.md' : 'SCORECARD.md', media_type: 'text/markdown', size_ceiling_bytes: 65536, required_for_success: true, allowed_absence_reasons: ['failed', 'refused', 'limit_reached', 'unavailable'] })),
   checks: [
     { id: 'native-trial', implementation_id: 'native-evidence-v1', stage: 'admission', severity: 'error', parameters: {}, timeout_seconds: 30 },
     { id: 'writing-review', implementation_id: 'creator-writing-review-v1', stage: 'human', severity: 'info', parameters: { criteria: ['three-audiences', 'clarity', 'honest-scorecard'] }, timeout_seconds: 600 }
   ],
-  extensions: { example_status: 'configured_not_live_verified' }
+  extensions: { ...definition.extensions, evidence_policy: 'reviewed', example_status: 'configured_not_live_verified' }
 });
 definition.condition.id = 'museum-writing-local-v1';
 definition.instructions.scoped_files = [{ path: 'style.md', sha256: hash(style) }];
 definition.prerequisites.commands = [{ id: 'node', executable: 'node', version_range: '>=22.19.0' }];
+definition.extensions.participation.optional_commands = ['node'];
 const path = `tasks/${definition.id}/${definition.revision}/task.json`;
 Object.assign(project, { id: 'museum-label-lab', title: 'Museum label lab', description: 'Compare complete writing attempts; preserve poor results.', repository, maintainers: [maintainer], tasks: [path], publication: { site_title: 'Museum label lab', blinding_policy: 'unblinded' } });
-const policy = await json(policyPath);
+const policy = { acceptance_mode: 'reviewed', ...await json(policyPath) };
 if (policy.repository !== repository) throw new Error('Workflow policy must name this same repository.');
 await writeFile(output, JSON.stringify({
   directory: resolve(destination), project,
@@ -112,7 +113,7 @@ node "/absolute/kit/dist/src/cli.js" doctor --project "/absolute/my museum proje
 node "/absolute/kit/dist/src/cli.js" start --project "/absolute/my museum project" --task museum-labels@v1 --agent codex --model MODEL_ID --included-plan --acknowledge-setup --prepare-only
 ```
 
-`--included-plan` is your explicit account declaration, not proof of billing entitlement. `--acknowledge-setup` confirms the displayed human prerequisites. A missing command or unsupported native-client version must fail readiness before a model starts. Inspect the failed check and its next action, fix that prerequisite, then retry. A successful prepare creates only the fresh workspace and sealed initial condition. Stop there for this rehearsal: the separate `contribute launch --run "RUN_DIRECTORY" --confirm-run` command starts inference.
+`--included-plan` is your explicit account declaration, not proof of billing entitlement. `--acknowledge-setup` confirms the displayed human prerequisites. An optional tool or recorder feature is disclosed and does not block a reviewed attempt. An unusable client, an active billing override or an explicit creator requirement still blocks readiness. Inspect the specific check and its next action. A successful prepare creates only the fresh workspace and sealed initial condition. Stop there for this rehearsal: the separate `contribute launch --run "RUN_DIRECTORY" --confirm-run` command starts inference.
 
 To inspect the generated task page offline, save this as `preview-task.mjs`. This uses the public renderer API with **zero runs and zero receipts**; it cannot create an accepted result or certify your release pin. The destination's parent must exist and its output directory must be new.
 

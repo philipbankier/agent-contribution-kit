@@ -82,3 +82,27 @@ export const recordSchemas: Record<RecordKind, Schema> = { ...records };
 for (const id of Object.keys(records) as RecordKind[]) recordSchemas[id] = {
   $schema: 'https://json-schema.org/draft/2020-12/schema', $id: `urn:agent-contribution-kit:v1:${id}`, ...records[id], $defs: defs,
 };
+
+/** V1 exports are immutable. V2 changes only the four records with new semantics. */
+export const V2_RECORD_KINDS = ['submission', 'normalized-evidence', 'validation-report', 'acceptance-receipt'] as const;
+export type V2RecordKind = typeof V2_RECORD_KINDS[number];
+const v2Defs = structuredClone(defs);
+v2Defs.segment = obj({ ...((defs.segment!.properties) as Record<string, Schema>), native_session_id: nullable(str(256)), recorder_seq_start: nullable(num()), recorder_seq_end: nullable(num()) });
+v2Defs.evidenceReferences = obj({ ...((defs.evidenceReferences!.properties) as Record<string, Schema>), transcripts: arr(obj({ session_id: nullable(str(256)), artifact_id: slug }), 1000), recorder: nullable(slug), normalized: nullable(slug) });
+v2Defs.evidenceFinding = obj({ code: slug, kind: en('missing_evidence', 'integrity_violation', 'condition_violation', 'task_outcome'), message: str() });
+const assessment = { evidence_policy: en('reviewed', 'strict'), evidence_coverage: en('complete', 'limited'), limitations: arr(str(), 1000), findings: arr(ref('evidenceFinding'), 1000) };
+const v2 = (kind: V2RecordKind, changes: Record<string, Schema>) => {
+  const original = records[kind], properties = original.properties as Record<string, Schema>;
+  const optional = Object.keys(properties).filter(key => !(original.required as string[]).includes(key));
+  return obj({ ...properties, schema_version: { const: 2, type: 'integer' }, ...changes }, optional);
+};
+const v2Records: Record<V2RecordKind, Schema> = {
+  submission: v2('submission', {}),
+  'normalized-evidence': v2('normalized-evidence', { root_session_id: nullable(str(256)), sessions: arr(obj({ id: str(256), parent_id: nullable(str(256)), source_ids: arr(slug, 1000), terminal_observed: bool }), 10000) }),
+  'validation-report': v2('validation-report', assessment),
+  'acceptance-receipt': v2('acceptance-receipt', { evidence_policy: assessment.evidence_policy, evidence_coverage: assessment.evidence_coverage, limitations: assessment.limitations }),
+};
+for (const [id, record] of Object.entries(v2Records)) v2Defs[id] = record;
+export const recordSchemasV2 = Object.fromEntries(V2_RECORD_KINDS.map(id => [id, {
+  $schema: 'https://json-schema.org/draft/2020-12/schema', $id: `urn:agent-contribution-kit:v2:${id}`, ...v2Records[id], $defs: v2Defs,
+}])) as unknown as Record<V2RecordKind, Schema>;
