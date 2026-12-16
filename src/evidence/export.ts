@@ -19,6 +19,8 @@ export interface RedactionRule { artifact_id: string; record_ordinal: number; js
 export interface RedactionChange { record_ordinal: number; json_pointer: string; category: RedactionRule['category']; affects_required_evidence: boolean }
 export interface EvidenceExport {
   schema_version: 1; run_id: string;
+  /** Private selection bound to the seal and export journal; contains IDs, never host paths. */
+  excluded_output_ids?: string[];
   /** A private derivative has been prepared for privacy review; never a grant to publish it. */
   reviewed: true; admission: 'pending' | 'needs_evidence';
   files: { id: string; role: string; name: string; path: string; sha256: string; size_bytes: number }[];
@@ -26,8 +28,23 @@ export interface EvidenceExport {
 }
 export interface ExportOptions {
   runDirectory: string; outputDirectory: string; reviewed: boolean; rules?: RedactionRule[];
+  excludeOutputIds?: string[];
   /** Exact secret values stay only in memory and the private original. They are never written into a manifest or hashed separately. */
   secretValues?: string[];
+}
+/** Only sealed generated outputs may be withheld. Required roles and execution evidence stay intact. */
+export function selectExportFiles(run: RunState, exclusions: unknown = []): { excludedOutputIds: string[]; files: SealedFile[] } {
+  if (!Array.isArray(exclusions) || exclusions.some(id => typeof id !== 'string' || !/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(id)) || new Set(exclusions).size !== exclusions.length)
+    throw new ContributeError('INVALID_OUTPUT_EXCLUSION', 'Withheld output IDs must be distinct artifact identifiers.', 2, 'Select exact optional generated artifact IDs from the sealed run.');
+  const excludedOutputIds = [...exclusions].sort() as string[];
+  for (const id of excludedOutputIds) {
+    const file = run.sealed_files.find(entry => entry.id === id);
+    if (!file) throw new ContributeError('UNKNOWN_OUTPUT_EXCLUSION', 'A withheld output ID is not in the sealed run.', 2, 'Select exact optional generated artifact IDs from the sealed run.');
+    if (['native-evidence', 'recorder', 'normalized-evidence', 'shared-skill', 'redaction-manifest'].includes(file.role) ||
+      !file.path.startsWith(`sealed/artifacts/${file.id}/`) || run.task.deliverables.some(deliverable => deliverable.role === file.role && deliverable.required_for_success))
+      throw new ContributeError('OUTPUT_EXCLUSION_FORBIDDEN', 'Execution evidence and required deliverables cannot be withheld from a package.', 3, 'Only optional generated outputs can be excluded; keep required files and all evidence selected.');
+  }
+  return { excludedOutputIds, files: run.sealed_files.filter(file => !excludedOutputIds.includes(file.id)) };
 }
 /** Places that belong to one person: home folders, however they are written, and mounted drives. */
 const homePath = /(?:\/(?:Users|home)\/[^/\s"']+\/|\/Volumes\/[^/\s"']|[a-z]:[\\/]+Users[\\/][^\\/\s"']+[\\/]|[\\/](?:[a-z]-)?-(?:Users|home)-[^\\/\s"']|(?:(?<![=\w])~|\$\{?HOME\}?|%USERPROFILE%|\$env:USERPROFILE)[\\/][\w.])/i;
@@ -135,6 +152,7 @@ export function evidenceNeedsPrivacyChange(value: JsonValue, secretValues: strin
 export async function exportEvidence(options: ExportOptions): Promise<EvidenceExport> {
   if (!options.reviewed) throw new ContributeError('EXPORT_REVIEW_REQUIRED', 'Select privacy redactions before preparing the local export.', 3, 'Use the suggested privacy redactions, then review the resulting publication preview.');
   const run = await getRun(options.runDirectory); await verifyRunSeal(run);
+  const selection = selectExportFiles(run, options.excludeOutputIds);
   const normalizedFile = run.sealed_files.find(f => f.id === 'normalized'); if (!normalizedFile) throw new ContributeError('MISSING_EVIDENCE', 'The sealed bundle has no normalized index.', 6, 'Preserve the incomplete run.');
   const evidence = parseRecord('normalized-evidence', await readBounded(await resolveWithin(run.run_directory, normalizedFile.path), 16 * 1024 * 1024));
   const desktop = evidence.extensions?.desktop ? run : undefined;
@@ -160,9 +178,9 @@ export async function exportEvidence(options: ExportOptions): Promise<EvidenceEx
   if (Array.isArray(prefixProofs)) for (const proof of prefixProofs) if (proof && typeof proof === 'object' && !Array.isArray(proof) && Array.isArray(proof.coverage)) for (const pair of proof.coverage) if (pair && typeof pair === 'object' && !Array.isArray(pair)) for (const hash of [pair.earlier_sha256, pair.later_sha256]) if (typeof hash === 'string') prefixHashes.add(hash);
   if (secrets.some(s => typeof s !== 'string' || !s || s.length > 1024 * 1024) || rules.some(r => !run.sealed_files.some(f => f.id === r.artifact_id) || !Number.isSafeInteger(r.record_ordinal) || r.record_ordinal < 0 || !/^(?:\/(?:[^~]|~[01])*)*$/.test(r.json_pointer))) throw new ContributeError('INVALID_REDACTION', 'A redaction rule does not identify a selected field.', 2, 'Use a selected artifact ID, source ordinal and JSON pointer.');
   await mkdir(options.outputDirectory, { mode: 0o700 });
-  const result: EvidenceExport = { schema_version: 1, run_id: run.run_id, reviewed: true, admission: 'pending', files: [], redaction_manifest: { schema_version: 1, run_id: run.run_id, files: [], required_evidence_redacted: false } };
+  const result: EvidenceExport = { schema_version: 1, run_id: run.run_id, ...(selection.excludedOutputIds.length ? { excluded_output_ids: selection.excludedOutputIds } : {}), reviewed: true, admission: 'pending', files: [], redaction_manifest: { schema_version: 1, run_id: run.run_id, files: [], required_evidence_redacted: false } };
   const digestMap = new Map<string, string>(), privateJournal: { artifact_id: string; original_sha256: string; exported_sha256: string }[] = [];
-  for (const file of run.sealed_files.filter(f => f.id !== 'normalized')) {
+  for (const file of selection.files.filter(f => f.id !== 'normalized')) {
     const source = await resolveWithin(run.run_directory, file.path), relativeOut = `${file.id}/${file.name}`;
     await mkdir(join(options.outputDirectory, file.id), { mode: 0o700 }); const destination = await resolveWithin(options.outputDirectory, relativeOut, true);
     const changes: RedactionChange[] = [], fileRules = rules.filter(r => r.artifact_id === file.id);
@@ -241,7 +259,7 @@ export async function exportEvidence(options: ExportOptions): Promise<EvidenceEx
   // Private source digests do not appear in the public redaction manifest.
   // Regenerating an identical export must leave its existing journal intact.
   const journal = join(run.run_directory, 'private', `export-${recordDigest(result)}.json`);
-  const bytes = Buffer.from(canonicalJson({ run_id: run.run_id, files: privateJournal }));
+  const bytes = Buffer.from(canonicalJson({ run_id: run.run_id, ...(selection.excludedOutputIds.length ? { excluded_output_ids: selection.excludedOutputIds } : {}), files: privateJournal }));
   try {
     const prior = await readBounded(journal, bytes.length);
     if (!prior.equals(bytes)) throw new ContributeError('EXPORT_JOURNAL_CHANGED', 'The export journal differs from the sealed source mapping.', 7, 'Preserve both records for review.');

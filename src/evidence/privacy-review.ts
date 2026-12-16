@@ -14,6 +14,9 @@ import { accountNames, emailAddress, evidenceNeedsPrivacyChange, hasHomePath, se
 import { readNdjson } from './ndjson.js';
 
 const categories = ['secret', 'account', 'home_path', 'unrelated', 'other'] as const;
+// Mounted workspaces and local tools can live outside a user's home. Match local
+// path boundaries, not a path component inside an upstream HTTPS URL.
+const localMountPath = /(?<![a-z0-9./])\/(?:mnt|media|srv|opt|tmp|private|var)\/[^\s]/i;
 const skillFile = /(?:^|[\\/])SKILL\.md\b/i;
 const ambientText = /<user_instructions>|<environment_context>|<app-context>|<skills_instructions>|# AGENTS\.md instructions|<developer_instructions>/i;
 // Instruction filenames are references, not the instructions themselves. Tool reads still use the
@@ -287,7 +290,7 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalSc
           if (privacy && (sensitiveEnv.test(value) || evidenceNeedsPrivacyChange(value))) category = 'secret';
           else if (privacy && emailAddress.test(value)) category = 'account';
           else if (skillFile.test(value) && !freeText.has(key)) category = 'unrelated';
-          else if (hasHomePath(value) || value.includes(run.workspace) || value.includes(run.run_directory)) category = 'home_path';
+          else if (hasHomePath(value) || localMountPath.test(value) || value.includes(run.workspace) || value.includes(run.run_directory)) category = 'home_path';
           else if (freeText.has(key) && value.search(names) !== -1 && !publicText(value)) category = 'account';
           else if (evidenceNeedsPrivacyChange(value) || /^(?:api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|private[_-]?key)$/i.test(key)) category = 'secret';
         }

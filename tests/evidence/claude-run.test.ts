@@ -259,6 +259,41 @@ test('private Codex FileChange keys are withheld without leaking into the manife
   assert.deepEqual((events.at(-1)!.item as Row).changes, { 'output.txt': { kind: 'add', content: 'Generated output.' } });
   assert.deepEqual(await Promise.all(sealed.sealed_files.map(file => readFile(join(sealed.run_directory, file.path)))), originals);
 });
+test('native subagent messages hide mounted helper paths while retaining public upstream URLs', async t => {
+  const { directory, options } = await setup(t, null);
+  options.task.extensions = { ...options.task.extensions, evidence_policy: 'reviewed' };
+  await writeFile(join(options.taskDirectory, 'task.json'), canonicalJson(options.task));
+  const urls = 'Sources: https://github.com/apekshik/anymachine and https://example.org/mnt/data/reference.txt';
+  const privatePaths = ['/mnt/data/Canary Shared Helper/run-job', '/srv/Canary Tools/dispatch', '/opt/Canary Renderer/bin/render', '/var/Canary Work/cache'];
+  const messages = [...privatePaths.map(path => 'Shared jobs use `' + path + '`.'), urls];
+  class PathClient extends NativeFixtureClient {
+    override async prepare(request: Parameters<FakeClient['prepare']>[0]) {
+      const spec = await super.prepare(request), transcript = join(request.runDirectory, 'private', 'synthetic', request.segmentId, 'transcript.jsonl');
+      const rows = messages.map((text,i) => ({ type: 'response_item', payload: { type: 'agent_message', id: 'note-' + i,
+        author: '/root/helper', recipient: '/root', content: [{ type: 'input_text', text }] } }));
+      const script = await readFile(spec.argv[0]!, 'utf8');
+      await writeFile(spec.argv[0]!, script + `
+        const transcriptRows=fs.readFileSync(${JSON.stringify(transcript)},'utf8').trim().split('\\n').map(x=>JSON.parse(x));
+        transcriptRows.splice(transcriptRows.length-1,0,...${JSON.stringify(rows)});
+        fs.writeFileSync(${JSON.stringify(transcript)},lines(transcriptRows));`);
+      return spec;
+    }
+  }
+  const adapter = new PathClient(), prepared = await prepareRun({ ...options, accessMode: 'workspace', adapter } as PrepareRunOptions);
+  const ended = await startRun({ runDirectory: prepared.run_directory, adapter });
+  await setRunOutcome(ended.run_directory, { status: 'failed', terminal_reason: 'completed', missing_deliverables: [{ role: 'output', reason: 'failed' }], observed_violations: [] });
+  const sealed = await sealRun({ runDirectory: ended.run_directory, artifactPaths: [] });
+  const out = join(directory, 'mounted-path-package'); await packageRun({ runDirectory: sealed.run_directory, outputDirectory: out, reviewed: false });
+  const bundle = await readLocalPackage(out); await assertPublicationPrivacy(sealed, bundle);
+  const verdict = await validateLocalPackage(bundle, 'contributor'); assert.equal(verdict.admission, 'eligible', JSON.stringify(verdict));
+  const files = await Promise.all(bundle.artifacts.map(async file => Buffer.concat(await Promise.all(file.parts.map(part => readFile(part.path)))).toString('utf8')));
+  for (const file of files) assert.doesNotMatch(file, /Canary/i);
+  const native = files.flatMap(text => text.split('\n').filter(line => line.startsWith('{')).flatMap(line => { try { return [JSON.parse(line) as Row]; } catch { return []; } }));
+  const notes = native.filter(row => row.type === 'response_item' && (row.payload as Row)?.type === 'agent_message').map(row => row.payload as Row);
+  assert.deepEqual(notes.map(note => note.id), messages.map((_,i) => 'note-' + i));
+  assert.ok(notes.every(note => note.author === '/root/helper' && note.recipient === '/root'));
+  assert.deepEqual((notes.at(-1)!.content as Row[])[0]!.text, urls);
+});
 test('closing text loses its paths and the account name and keeps its words', () => {
   const mask = (value: string, secrets: string[] = []) => maskClosingText(value, ['/work/trial', '/work/runs/trial'], secrets), hidden = '[REDACTED:home_path]';
   for (const [value, expected] of [

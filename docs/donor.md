@@ -43,3 +43,7 @@ If GitHub or an upload fails, keep the package and retry submission. No model wo
 OpenPop's verified baseline, Unity/Android tools and hardware belong to the task's own requirements; see [OpenPop](openpop.md). For the hand benchmark, see [hand readiness](hand.md). A missing optional tool is an honest limitation. Explicit task requirements stay binding.
 
 Use a separate profile only by choice or an explicit creator condition; never remove your normal client configuration. Dedicated profile disposal requires your approval and does not remove the normal account or Keychain entry.
+
+## Withhold an optional private output
+
+If review finds private details in a sealed optional generated file, create a new package with `package --run RUN --out NEW_DIRECTORY --exclude-output ARTIFACT_ID`. The original seal stays unchanged and the preview discloses the omitted optional ID. This cannot remove required deliverables or execution evidence. Use evidence redaction for private native fields; never edit model output during packaging.
