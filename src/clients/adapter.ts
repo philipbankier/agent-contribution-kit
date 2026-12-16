@@ -14,16 +14,15 @@ import { hookDefinition, hookDefinitionDigest, installWorkspaceHooks, recorderHo
 import { claudeSubscriptionEnvironment, dedicatedEnvironment, verifyDedicatedProfile } from './dedicated.js';
 import { codexSkillDiscovery, codexTrialEnvironment, nativeRecorderTrusted } from './codex-skills.js';
 import { withoutSubmissionCredentials } from './discovery.js';
-import { compatibleClient } from './compatibility.js';
+import { CLIENT_EFFORTS, compatibleClient } from './compatibility.js';
 import { codexProviderFailure } from './provider-failure.js';
 import { nativeFact } from './native.js';
 import { claudeTrialEnvironment, configurationConflicts, probeClient, probeCommand, object } from './probe.js';
 
 const modes: Record<ClientId, string[]> = { 'claude-code': ['native', 'default', 'acceptEdits', 'auto', 'plan'], codex: ['read-only', 'workspace-write', 'danger-full-access'], 'antigravity-cli': ['accept-edits', 'auto', 'plan'] };
-const efforts: Record<ClientId, string[]> = { 'claude-code': ['low', 'medium', 'high', 'xhigh', 'max'], codex: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'ultra'], 'antigravity-cli': ['low', 'medium', 'high', 'xhigh', 'max'] };
 function assertSelection(client: ClientId, request: PrepareRequest): void {
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,199}$/.test(request.configuration.model)) throw new ContributeError('MODEL_REQUIRED', 'Choose an explicit native model identifier.', 3, 'Use the model identifier available in your signed-in client.');
-  if (request.configuration.effort !== null && !efforts[client].includes(request.configuration.effort)) throw new ContributeError('EFFORT_UNSUPPORTED', 'The selected reasoning effort is not supported by this client adapter.', 3, `Choose one of: ${efforts[client].join(', ')}.`);
+  if (request.configuration.effort !== null && !CLIENT_EFFORTS[client].includes(request.configuration.effort)) throw new ContributeError('EFFORT_UNSUPPORTED', 'The selected reasoning effort is not supported by this client adapter.', 3, `Choose one of: ${CLIENT_EFFORTS[client].join(', ')}.`);
   if (!modes[client].includes(request.accessMode) || !request.task.condition.allowed_access.includes(request.accessMode)) throw new ContributeError('ACCESS_MODE_UNSUPPORTED', 'This task does not permit the selected native execution mode.', 3, 'Choose a native mode listed in the task condition.');
   if (!request.capabilities.supported || request.capabilities.client !== client || !compatibleClient(client, request.capabilities.version, request.capabilities.adapter_version)) throw new ContributeError('CLIENT_NOT_READY', 'The native client has not passed readiness checks.', 3, 'Run doctor and resolve the listed blockers.');
 }
@@ -187,7 +186,7 @@ export class NativeClientAdapter implements ClientAdapter {
         sha256Bytes(await readBounded(spec.argv[spec.argv.indexOf('--settings') + 1]!, 1024 * 1024)) !== spec.metadata.settings_sha256) {
       throw new ContributeError('HOOK_CONFIG_CHANGED', 'The prepared Claude settings changed.', 3, 'Prepare the original settings again.');
     }
-    const current = await this.probe({ executable: spec.executable });
+    const current = await this.probe({ executable: spec.executable, configuration: spec.selected_configuration });
     if (!current.supported || current.version !== spec.metadata.version) throw new ContributeError('CLIENT_READINESS_CHANGED', 'The native client changed or lost subscription readiness before launch.', 3, 'Run doctor again before using any model capacity.');
     if (this.id === 'codex') {
       const path = typeof spec.metadata.hook_review_path === 'string' ? spec.metadata.hook_review_path : '';

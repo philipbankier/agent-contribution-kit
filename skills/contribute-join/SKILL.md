@@ -13,7 +13,9 @@ Read project.json, the selected task and its seed. Use the current agent. For Cl
 
 For a task with `extensions.participation`, retain local skills, instructions, plugins and connectors by default. Explain any missing capabilities, creator restrictions and remaining uncertainty in one sentence. Advisory findings count toward the attempt. Do not require an image generator, a particular client version, a 20 GiB reserve or a separate profile unless the task explicitly requires it. For historical tasks follow their frozen prerequisites, access and isolation rules in docs/donor.md.
 
-Ask one question covering setup, model and authorization to run with included access. Suggest the current model and existing setup if permitted. Use the chosen model identifier and optional effort. Never enable API billing, paid overflow, permission bypass or a default deadline. Explain any actual sign-in or trust blocker separately. No tokens in chat.
+Use the current signed-in client, model and effort unless the contributor specifies otherwise. A fresh session uses the same account. If the request already authorizes one included-plan run and the choices are clear, proceed without a setup question. If a choice or permission is missing, ask once for just what is missing. A request to prepare stops before inference. Never enable API billing, paid overflow, permission bypass or a default deadline.
+
+Check the exact selection with doctor. Pass the same model and effort to start. For Codex Persistent, use `--effort persistent` with the selected model. Never substitute another effort or change global settings. Use a dedicated profile only by explicit choice or when the task requires it. Explain a strict requirement before creating a profile. A provider conflict is not evidence of an expired login. Ask for sign-in only when the selected client actually needs it. A GitHub submission problem does not block a local trial. No tokens in chat.
 
 ## Run once
 

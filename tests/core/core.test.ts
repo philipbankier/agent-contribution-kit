@@ -33,6 +33,16 @@ test('doctor checks readiness without inference; unsupported clients or API bill
   adapter.supported = false; assert.equal((await doctor(options)).ready, false); await assert.rejects(prepareRun(options)); assert.equal(adapter.launches, 0);
   adapter.supported = true; adapter.account = 'api'; await assert.rejects(prepareRun(options)); assert.equal(adapter.launches, 0);
 });
+test('doctor checks the Codex adapter effort before preparing a trial', async t => {
+  const { options, adapter } = await setup(t);
+  options.configuration = { model: 'gpt-6.3-astra', effort: 'persistent' };
+  assert.equal((await doctor(options)).ready, true);
+  options.configuration.effort = 'unsupported';
+  const report = await doctor(options);
+  assert.equal(report.ready, false);
+  assert.equal(report.checks.find(c => c.id === 'adapter-effort')?.status, 'fail');
+  assert.equal(adapter.launches, 0);
+});
 test('fresh workspace contains only pinned inputs, preserving approved skill and excluding prior result canary', async t => {
   const { options } = await setup(t); await writeFile(join(options.projectDirectory, 'old-result-canary.txt'), 'PREVIOUS WINNING SOLUTION');
   await writeFile(join(options.taskDirectory, 'skill.md'), 'Approved useful skill.'); options.task.instructions.skills.push({ path: 'skill.md', sha256: sha256Bytes('Approved useful skill.') }); await writeFile(join(options.taskDirectory, 'task.json'), canonicalJson(options.task));
