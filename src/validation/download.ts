@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { ArtifactV1, Limits } from '../contracts/types.js';
 import type { GitHubClient } from '../github/client.js';
-import { downloadArtifactPart } from '../github/download.js';
+import { downloadPublicArtifactPart } from '../github/download.js';
 import { hashFile, reassembleParts } from '../artifacts/index.js';
 import type { LocalPart } from '../artifacts/types.js';
 import { assertRecord } from '../contracts/index.js';
@@ -19,7 +19,7 @@ export async function downloadArtifact(client: GitHubClient, artifact: ArtifactV
     // Every invocation verifies the current remote membership and bytes. A local cache is not custody proof.
     const temporary = await mkdtemp(join(destination, 'readback-'));
     try {
-      const downloaded = join(temporary, 'part.bin'); await downloadArtifactPart(client, part, downloaded, { anonymous: true });
+      const downloaded = join(temporary, 'part.bin'); await downloadPublicArtifactPart(client, part, downloaded);
       try { await hashFile(path, { expectedSha256: part.sha256, expectedSizeBytes: part.size_bytes, maxBytes: limits.part_size_bytes }); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; await rename(downloaded, path); }
     } finally { await rm(temporary, { recursive: true, force: true }); }

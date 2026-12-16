@@ -54,9 +54,9 @@ function cleanupHistory(value:unknown):StarterCleanup[]{
  }
  return value as StarterCleanup[];
 }
-async function verifyRemote(client:GitHubClient,repo:Repository,asset:ReleaseAsset,file:Pick<FileDigest,'size_bytes'|'sha256'>,temporary:string,anonymous=false):Promise<void>{
+async function verifyRemote(client:GitHubClient,repo:Repository,asset:ReleaseAsset,file:Pick<FileDigest,'size_bytes'|'sha256'>,temporary:string,publicReleaseId?:number):Promise<void>{
  if(asset.size!==file.size_bytes||asset.state!=='uploaded'||(asset.digest!==null&&asset.digest!==`sha256:${file.sha256}`))reject('ASSET_INTEGRITY','A GitHub asset differs from its expected size or digest.');
- const path=join(temporary,`${asset.id}-${randomUUID()}`);try{await client.downloadAsset(repo.full_name,asset.id,path,file,{anonymous});}finally{await rm(path,{force:true});}
+ const path=join(temporary,`${asset.id}-${randomUUID()}`);try{if(publicReleaseId!==undefined)await client.downloadPublicAsset(repo.full_name,publicReleaseId,asset.id,path,file);else await client.downloadAsset(repo.full_name,asset.id,path,file);}finally{await rm(path,{force:true});}
 }
 /** Stage one immutable package revision. A retry verifies remote bytes and resumes missing parts. */
 export async function stageArtifacts(client:GitHubClient,options:{canonical:Repository;fork:Repository;run_id:string;artifacts:LocalArtifactInput[];journal_path?:string;max_total_bytes?:number}):Promise<StageResult>{
@@ -117,10 +117,10 @@ export async function stageArtifacts(client:GitHubClient,options:{canonical:Repo
   await verifyRemote(client,fork,indexAsset,indexDigest,temp);
   if(release.draft)release=await client.publishRelease(fork.full_name,release.id,tag);
   const publishedId=release.id;
-  release=await client.release(fork.full_name,publishedId,true);if(release.id!==publishedId||release.draft||!release.published_at||release.tag_name!==tag||release.body!==marker)reject('PACKAGE_PUBLICATION','The staged package is not publicly readable.',5);
-  const published=await client.listAssets(fork.full_name,release.id,true);if(published.length!==expectedNames.size||new Set(published.map(a=>a.name)).size!==published.length||published.some(a=>!expectedNames.has(a.name)))reject('ASSET_COLLISION','Published asset inventory differs from the package.');
-  for(const artifact of result)for(const part of artifact.parts){const asset=published.find(a=>a.id===part.asset_id);if(!asset)reject('ASSET_IDENTITY','A staged asset disappeared during publication.');await verifyRemote(client,fork,asset,part,temp,true);}
-  const publishedIndex=published.find(a=>a.id===indexAsset.id);if(!publishedIndex)reject('ASSET_IDENTITY','The published artifact index changed.');await verifyRemote(client,fork,publishedIndex,indexDigest,temp,true);
+  release=await client.publicRelease(fork.full_name,publishedId);if(release.id!==publishedId||release.draft||!release.published_at||release.tag_name!==tag||release.body!==marker)reject('PACKAGE_PUBLICATION','The staged package is not publicly readable.',5);
+  const published=await client.publicAssets(fork.full_name,release.id);if(published.length!==expectedNames.size||new Set(published.map(a=>a.name)).size!==published.length||published.some(a=>!expectedNames.has(a.name)))reject('ASSET_COLLISION','Published asset inventory differs from the package.');
+  for(const artifact of result)for(const part of artifact.parts){const asset=published.find(a=>a.id===part.asset_id);if(!asset)reject('ASSET_IDENTITY','A staged asset disappeared during publication.');await verifyRemote(client,fork,asset,part,temp,release.id);}
+  const publishedIndex=published.find(a=>a.id===indexAsset.id);if(!publishedIndex)reject('ASSET_IDENTITY','The published artifact index changed.');await verifyRemote(client,fork,publishedIndex,indexDigest,temp,release.id);
   await journal({published:true,artifacts:result as unknown as JsonValue,index_asset_id:indexAsset.id});
   return{repository:fork,release,package_sha256:packageSha,artifacts:result,index_asset_id:indexAsset.id};
  }finally{await rm(temp,{recursive:true,force:true});}

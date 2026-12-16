@@ -4,7 +4,7 @@ import { resolve, join } from 'node:path';
 import { parseJsonStrict, parseRecord } from '../contracts/index.js';
 import { ContributeError } from './errors.js';
 import { readBounded, resolveWithin } from './io.js';
-import { GitHubClient, GitHubRestApi, githubCliSessionToken, parseTrustedPolicy, prepareTrustedContext } from '../github/index.js';
+import { GitHubClient, GitHubRestApi, githubCliSessionToken, optionalGithubCliSessionToken, parseTrustedPolicy, prepareTrustedContext } from '../github/index.js';
 import { planProjectInitialization, applyProjectInitialization, verifyCreatorSetup, type InitOptions } from '../creator/init.js';
 import { importReference } from '../creator/reference.js';
 import { inspectRun, downloadAcceptedRun } from '../creator/inspect.js';
@@ -16,7 +16,7 @@ import { publishSite, blindPacket, type PlayerCard, type ToolchainPin } from '..
 
 type Output = (data: unknown, message: string, next?: string | null) => void;
 const client = () => new GitHubClient(new GitHubRestApi({ token: githubCliSessionToken() }));
-const publicClient = () => new GitHubClient(new GitHubRestApi());
+const publicClient = () => new GitHubClient(new GitHubRestApi({ token: optionalGithubCliSessionToken() }));
 const json = async (path: string, bytes = 16 * 1024 * 1024) => parseJsonStrict(await readBounded(resolve(path), bytes), { maxBytes: bytes });
 async function setup(path: string) {
   const root = resolve(path);

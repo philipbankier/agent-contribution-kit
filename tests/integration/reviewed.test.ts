@@ -35,7 +35,7 @@ test('missing native collection preserves local work and reaches reviewed PR acc
   const reviewed=await reviewLocalPackage(packageDirectory);assert.equal(reviewed.admission,'eligible');assert.equal(reviewed.evidence_coverage,'limited');
   const verdict=await validateLocalPackage(await readLocalPackage(packageDirectory),'donor');
   assert.equal(assessEvidence({...definition,extensions:{evidence_policy:'strict'}},verdict.findings).admission,'needs_evidence');
-  const c=new IntegratedProvider();c.pr.head.ref=`contributions/${run.run_id}`;c.files=[{filename:`submissions/${run.run_id}/submission.json`,status:'added',previous_filename:null,sha:c.pr.head.sha}];
+  const c=new IntegratedProvider();c.anonymousMetadataDenied=true;c.pr.head.ref=`contributions/${run.run_id}`;c.files=[{filename:`submissions/${run.run_id}/submission.json`,status:'added',previous_filename:null,sha:c.pr.head.sha}];
   await c.loadProject(local,['project.json','tasks/small-trial/v1/task.json','tasks/small-trial/v1/seed.txt','.github/contribute/toolchain.json']);
   await assert.rejects(submitPackage(c,{packageDirectory}),{code:'PUBLIC_REVIEW_REQUIRED'});
   assert.equal(c.uploads,0);
@@ -44,6 +44,9 @@ test('missing native collection preserves local work and reaches reviewed PR acc
   const sentAgain=await submitPackage(c,{packageDirectory,reviewSha256:preview.review_sha256});assert.equal(sentAgain.head_sha,sent.head_sha);assert.equal(adapter.launches,1);
   c.userLogin='creator';
   const receipt=await acceptRun(c,{policy,prNumber:sent.pr_number,headSha:sent.head_sha,decision:'accepted_record',journalDirectory:join(root,'custody')});
+  const receiptCount=[...c.releases.values()].filter(release=>release.tag_name.startsWith('contribute-receipt-')).length;
+  const retried=await acceptRun(c,{policy,prNumber:sent.pr_number,headSha:sent.head_sha,decision:'accepted_record',journalDirectory:join(root,'custody')});
+  assert.equal(retried.id,receipt.id);assert.equal([...c.releases.values()].filter(release=>release.tag_name.startsWith('contribute-receipt-')).length,receiptCount);
   assert.equal(receipt.schema_version,2);if(receipt.schema_version!==2)assert.fail('v2 receipt required');assert.equal(receipt.evidence_coverage,'limited');
   const accepted=await inspectRun(c,{repository:policy.repository,runId:run.run_id});assert.equal(accepted.submission.configuration.observed.model.source,'unavailable');
   const site=await publishSite(c,{repository:policy.repository,out_directory:join(root,'site')});

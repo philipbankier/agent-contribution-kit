@@ -15,3 +15,8 @@ export async function downloadArtifactPart(client:GitHubClient,part:ArtifactPart
  if(asset.state!=='uploaded'||asset.size!==part.size_bytes||(asset.digest!==null&&asset.digest!==`sha256:${part.sha256}`))reject('ASSET_INTEGRITY','The declared artifact part differs from GitHub asset metadata.');
  return client.downloadAsset(repository.full_name,part.asset_id,destination,part,{anonymous,...(options.signal?{signal:options.signal}:{})});
 }
+/** Authenticate only public metadata when an account exists; every artifact byte remains anonymous. */
+export async function downloadPublicArtifactPart(client:GitHubClient,part:ArtifactPart,destination:string,options:{signal?:AbortSignal}={}):Promise<FileDigest>{
+ const repository=await client.publicRepository(part.repository_id);
+ return client.downloadPublicAsset(repository.full_name,part.release_id,part.asset_id,destination,part,options);
+}

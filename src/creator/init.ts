@@ -254,12 +254,12 @@ export async function verifyCreatorSetup(client: GitHubClient, options: {
     const release = await client.releaseByTag(options.toolchain.repository, options.toolchain.tag);
     if (!release || release.draft)
         fail('SETUP_TOOL_RELEASE', 'The reviewed kit release is not publicly published.');
-    const assets = await client.listAssets(options.toolchain.repository, release.id, true), matches = assets.filter(a => a.name === options.toolchain.asset);
+    const assets = await client.publicAssets(options.toolchain.repository, release.id), matches = assets.filter(a => a.name === options.toolchain.asset);
     if (matches.length !== 1 || matches[0]!.size > 128 * 1024 * 1024)
         fail('SETUP_TOOL_RELEASE', 'The pinned kit archive is absent, ambiguous or too large.');
     const temp = await mkdtemp(join(tmpdir(), 'contribute-setup-'));
     try {
-        await client.downloadAsset(options.toolchain.repository, matches[0]!.id, join(temp, 'kit.zip'), { size_bytes: matches[0]!.size, sha256: options.toolchain.sha256 }, { anonymous: true });
+        await client.downloadPublicAsset(options.toolchain.repository, release.id, matches[0]!.id, join(temp, 'kit.zip'), { size_bytes: matches[0]!.size, sha256: options.toolchain.sha256 });
         const extracted = await extractArchive(join(temp, 'kit.zip'), join(temp, 'kit'), { maxArchiveBytes: 128 * 1024 * 1024, maxExpandedBytes: 512 * 1024 * 1024, maxEntries: 100000 });
         const required = ['package.json', 'dist/src/cli.js', 'dist/src/github/index.js', 'dist/src/contracts/index.js', 'dist/src/validation/workflow.js', 'skills/contribute-join/SKILL.md'];
         if (required.some(path => !extracted.files.some(file => file.path === path)))
