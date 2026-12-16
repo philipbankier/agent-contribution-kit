@@ -103,9 +103,21 @@ export async function probeCodexGit(executable: string, options: ProbeOptions, u
   } finally { await rmdir(isolated).catch(() => {}); }
 }
 
-function inspectConfiguration(client: ClientId, value: unknown): boolean {
+function inspectConfiguration(client: ClientId, value: unknown, existingCodexHome = false): boolean {
   const config = object(value);
   for (const [key, item] of Object.entries(config)) {
+    // The Codex launch explicitly selects OpenAI with ChatGPT login. A saved
+    // alternative's endpoint and key *name* do not select it or supply a key.
+    if (existingCodexHome && key === 'model_providers') {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return true;
+      for (const [id, provider] of Object.entries(item)) {
+        if (!provider || typeof provider !== 'object' || Array.isArray(provider)) return true;
+        const { base_url, env_key, ...other } = object(provider);
+        if ([base_url, env_key].some(v => v !== undefined && typeof v !== 'string')) return true;
+        if (inspectConfiguration(client, id === 'openai' ? provider : other)) return true;
+      }
+      continue;
+    }
     if (dangerousKeys[client].has(key) && active(item) && !isOfficialEndpoint(client, key, item)) return true;
     if (client === 'codex' && key === 'model_provider' && active(item) && item !== 'openai') return true;
     if (client === 'codex' && key === 'forced_login_method' && active(item) && item !== 'chatgpt') return true;
@@ -130,7 +142,8 @@ export async function configurationConflicts(client: ClientId, options: ProbeOpt
     try {
       const bytes = await readBounded(path, 4 * 1024 * 1024);
       const data = path.endsWith('.toml') ? parseToml(bytes.toString('utf8')) : parseJsonStrict(bytes);
-      if (inspectConfiguration(client, data)) conflicts.push('configuration:provider_override');
+      const existingCodexHome = client === 'codex' && options.participation?.setup === 'existing' && path === join(root, 'config.toml');
+      if (inspectConfiguration(client, data, existingCodexHome)) conflicts.push('configuration:provider_override');
     } catch (error) {
       if (object(error).code !== 'ENOENT') conflicts.push('configuration:unreadable');
     }
@@ -228,6 +241,19 @@ export async function probeClient(client: ClientId, options: ProbeOptions = {}, 
       try { parseJsonStrict(Buffer.from(auth.stdout)); result.authentication = { ...result.authentication, provider: 'google', account_mode: 'subscription', source: 'declared' }; } catch { /* unknown native output stays unknown */ }
     }
     if (result.authentication.account_mode !== 'subscription') block('SUBSCRIPTION_SIGN_IN_REQUIRED', 'Subscription authentication is missing, expired or cannot be verified.', dedicated ? 'Run login-profile for the selected profile to renew your subscription sign-in.' : client === 'antigravity-cli' ? 'Sign in through interactive agy using your Google account and declare eligible included-plan use.' : `Sign in through ${client === 'codex' ? 'codex login' : 'claude auth login'} with your subscription.`);
+  }
+  if (client === 'codex' && options.configuration?.effort === 'persistent' && !result.blockers.length) {
+    const requested = options.configuration.model;
+    const catalog = await execute(executable, ['debug', 'models', '-c', 'model_provider="openai"', '-c', 'forced_login_method="chatgpt"'], environment, options.profileDirectory);
+    let levels: unknown;
+    if (catalog.complete && catalog.code === 0) {
+      try {
+        const models = object(parseJsonStrict(catalog.stdout, { maxBytes: 2 * 1024 * 1024 })).models;
+        if (Array.isArray(models)) levels = object(models.find(model => object(model).slug === requested)).supported_reasoning_levels;
+      } catch { /* Unreadable catalogs cannot establish support. */ }
+    }
+    if (!Array.isArray(levels)) block('EFFORT_UNVERIFIED', 'The selected Codex client could not confirm Persistent for this model.', 'Check the model and effort in the selected client. No other effort was substituted.');
+    else if (!levels.some(level => object(level).effort === 'persistent')) block('EFFORT_UNSUPPORTED', 'The selected Codex model does not list Persistent.', 'Select a model and effort offered together by the signed-in client.');
   }
   result.capabilities = [
     { id: 'native-evidence', available: true, assurance: 'evidenced' },

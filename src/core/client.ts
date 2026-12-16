@@ -20,6 +20,7 @@ export type NativeParticipation = {
 };
 
 export interface ProbeOptions {
+  configuration?: SelectedConfiguration;
   /** Absent for revisions with the original strict recording policy. */
   participation?: NativeParticipation;
   /** Private, kit-created profile root. Never part of a publication. */

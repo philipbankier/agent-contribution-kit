@@ -5,6 +5,18 @@ import {createJoinPrompt} from '../../src/site/join.js';
 import {siteInput,pin,bindRun} from './fixtures.js';
 import {recordDigest} from '../../src/contracts/index.js';
 import {evaluation,submission,task} from '../../fixtures/contracts/builders.js';
+test('participation prompt authorizes one private attempt in the current client and reserves upload approval',()=>{
+ const input=siteInput(),definition=task();
+ definition.extensions={participation:{setups:['existing','dedicated'],platforms:'any'}};
+ const prompt=createJoinPrompt(input.project,pin,definition);
+ assert.match(prompt,/Run one private trial/);
+ assert.match(prompt,/using only my included subscription/);
+ assert.match(prompt,/current signed-in Codex or Claude Code/);
+ assert.match(prompt,/selected model and effort in a fresh session/);
+ assert.match(prompt,/Wait for approval before upload/);
+ assert.ok(prompt.includes(pin.sha256));
+ assert.doesNotMatch(prompt,/Ask me once which setup/);
+});
 test('failed eligible trials and repeats stay separate from reference entries and quality evaluation',()=>{
  const input=siteInput(),site=renderSite(input),html=site.files.get('index.html')!,json=JSON.parse(site.files.get('results.json')!);assert.equal(site.accepted_runs,2);assert.equal(site.reference_entries,1);assert.equal(json.recorded_trial_count,2);assert.equal(json.runs.length,2);assert.match(html,/Legacy reference · uncertified/);assert.match(html,/Evidence admission/);assert.match(html,/Task outcome/);assert.match(html,/Evaluation not yet recorded/);assert.equal((html.match(/data-outcome="failed"/g)??[]).length,2);assert.match(html,/Observed effort/);assert.match(html,/Unavailable/);
 });

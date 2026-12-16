@@ -31,7 +31,7 @@ import { registerWorkerCommand } from './shared/worker-command.js';
 import { registerDerivedCommands } from './shared/derived-commands.js';
 import { registerHandCommands } from './shared/hand-commands.js';
 
-import { macToolPath } from './clients/discovery.js';
+import { activeCodexExecutable, macToolPath } from './clients/discovery.js';
 
 if (process.platform === 'darwin') {
   const path = await macToolPath(process.env);
@@ -75,7 +75,7 @@ function commonTask(command: Command): Command {
     .addOption(new Option('--setup <setup>', 'Your existing setup or an isolated profile').choices(['existing','dedicated']))
     .addOption(new Option('--surface <surface>', 'Use desktop for a fresh Claude app session').choices(['cli','desktop']))
     .option('--profile <path>', 'Private directory from create-profile')
-    .option('--model <identifier>', 'Explicit native model identifier').option('--effort <level>', 'Native reasoning effort')
+    .option('--model <identifier>', 'Explicit native model identifier').option('--effort <level>', 'Native reasoning effort, including persistent on supported Codex models')
     .option('--mode <mode>', 'Task-permitted native access mode').option('--client-executable <path>', 'Path to your existing CLI (otherwise detected automatically)')
     .option('--included-plan', 'Declare use of your own included subscription allowance')
     .option('--acknowledge-setup', 'Confirm the displayed account and license setup steps are complete')
@@ -106,15 +106,17 @@ async function preparation(options: TaskOptions): Promise<PrepareRunOptions & Pi
   const defaults: Record<ClientId, string> = { 'claude-code': 'acceptEdits', codex: 'workspace-write', 'antigravity-cli': 'accept-edits' };
   const policy = participationPolicy(selected.task);
   if (!policy && (options.setup || options.surface || options.profile)) throw new ContributeError('FROZEN_CONDITION', 'This revision uses its original setup.', 3, 'Select a participation-enabled task or omit the new setup flags.');
-  const setup = options.setup ?? policy?.setups[0] ?? 'existing';
+  const setup = options.setup ?? (policy && !policy.setups.includes('existing') ? 'dedicated' : 'existing');
   if ((setup === 'dedicated') !== !!options.profile) throw new ContributeError('PROFILE_REQUIRED', 'A dedicated setup needs a private profile. Existing setups use no profile flag.', 3, 'Use create-profile and supply --setup dedicated --profile <path>.');
   const accessMode = options.mode ?? (policy && options.agent === 'claude-code' && setup === 'existing' && selected.task.condition.allowed_access.includes('native') ? 'native' : defaults[options.agent]);
   if (!selected.task.condition.allowed_access.includes(accessMode)) throw new ContributeError('ACCESS_MODE_UNSUPPORTED', 'The task does not permit this access mode.', 3, `Select --mode from: ${selected.task.condition.allowed_access.join(', ')}.`);
   const seconds = options.limitSeconds === undefined ? null : Number(options.limitSeconds);
   if (seconds !== null && (!Number.isSafeInteger(seconds) || seconds < 1)) throw new ContributeError('INVALID_LIMIT', 'The elapsed limit must be a positive whole number of seconds.', 2, 'Use --limit-seconds 3600, or omit a limit.');
+  const executable = options.clientExecutable ?? (policy && setup === 'existing' && options.agent === 'codex'
+    ? await activeCodexExecutable(process.env) : undefined);
   const probeOptions: ProbeOptions = {
     ...(policy ? { participation: { setup, surface: options.surface ?? 'cli', access: accessMode, network: selected.task.condition.allowed_tools.includes('network') } } : {}),
-    ...(options.profile ? { profileDirectory: resolve(options.profile) } : {}), includedPlanDeclared: options.includedPlan === true, ...(options.clientExecutable ? { executable: options.clientExecutable } : {}) };
+    ...(options.profile ? { profileDirectory: resolve(options.profile) } : {}), includedPlanDeclared: options.includedPlan === true, ...(executable ? { executable } : {}) };
   const checks = await hardwareChecks(options.environment);
   const workspacePreparation = createOpenPopWorkspacePreparation(selected.task, options.openpopBaseline ? resolve(options.openpopBaseline) : '');
   if (workspacePreparation && !options.openpopBaseline) throw new ContributeError('OPENPOP_BASELINE_REQUIRED', 'OpenPop needs its verified extracted baseline before a fresh trial can be prepared.', 3, 'Run contribute prepare-openpop --cache <pinned-inputs-directory> --out <new-baseline-directory>, then add --openpop-baseline with that directory.');
@@ -170,9 +172,11 @@ program.command('remove-profile').description('Delete only a kit-created disposa
 commonTask(program.command('doctor').description('Check setup and pinned inputs without running a model')).action(async (options: TaskOptions) => {
   const prepared = await preparation(options), report = await doctor(prepared);
   const submission = prepared.probeOptions?.participation ? await submissionReadiness(prepared.project.repository) : undefined;
+  const next = report.checks.find(check => check.status === 'fail')?.next_action ??
+    (report.ready && prepared.configuration.model !== 'select-before-start' ? null : 'Choose the model and access mode before starting.');
   output({ ...report, ...(prepared.probeOptions?.participation ? {
     participation: prepared.probeOptions.participation, submission
-  } : {}), repository: prepared.project.repository, destination_kind: prepared.project.repository.startsWith('example/') ? 'local-example-placeholder' : 'configured', task: `${prepared.task.id}@${prepared.task.revision}`, human_steps: prepared.task.prerequisites.human_steps, input_requirements: prepared.task.inputs }, report.ready ? (submission && !submission.ready ? 'Local checks passed. GitHub submission needs attention.' : 'Setup checks passed.') : 'Setup needs attention.', report.checks.find(check => check.status === 'fail')?.next_action ?? 'Choose the model and access mode before starting.');
+  } : {}), repository: prepared.project.repository, destination_kind: prepared.project.repository.startsWith('example/') ? 'local-example-placeholder' : 'configured', task: `${prepared.task.id}@${prepared.task.revision}`, human_steps: prepared.task.prerequisites.human_steps, input_requirements: prepared.task.inputs }, report.ready ? (submission && !submission.ready ? 'Local checks passed. GitHub submission needs attention.' : 'Setup checks passed.') : 'Setup needs attention.', next);
   if (!report.ready) process.exitCode = 3;
 });
 program.command('prepare-openpop').description('Verify the complete pinned OpenPop archives and extract a reusable baseline')
@@ -221,7 +225,7 @@ runCommand('check-context', 'Inspect the selected Codex skill catalog and render
         'Use start --prepare-only first. Inspect completed trials with status or review-privacy.');
     }
     await verifyPreparedWorkspace(run);
-    const caps = await adapterFor(run).probe();
+    const caps = await adapterFor(run).probe({ configuration: run.configuration });
     // A clean account directory can be inspected before sign-in. This command
     // cannot launch, and the execution path still requires subscription readiness.
     if (caps.blockers.some(b => b.code !== 'SUBSCRIPTION_SIGN_IN_REQUIRED') ||

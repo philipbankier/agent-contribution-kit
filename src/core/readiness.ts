@@ -8,7 +8,7 @@ import { resolveWithin } from '../shared/io.js';
 import { desktopCapabilities } from '../desktop/capabilities.js';
 import { probeCodexGit } from '../clients/probe.js';
 import { participationPolicy, participationProblems } from './participation.js';
-import { PINNED_CLIENTS } from '../clients/compatibility.js';
+import { CLIENT_EFFORTS, PINNED_CLIENTS } from '../clients/compatibility.js';
 import { ContributeError } from '../shared/errors.js';
 import { hashFile } from './files.js';
 import type { ClientCapabilities } from './client.js';
@@ -89,7 +89,7 @@ export async function doctor(options: PrepareRunOptions): Promise<DoctorReport> 
   check('platform', policy?.platforms === 'any' || task.prerequisites.platforms.some(p => p.os === process.platform && p.arch === process.arch), 'Operating system and architecture checked.', 'Use one of the task’s published supported environments.');
   const skipped = (id: string) => report.checks.push({ id, status: 'not_run', message: 'Skipped because the client check did not pass.', next_action: null });
   try {
-    const caps = safeCapabilities(desktop ? desktopCapabilities(options) : await options.adapter.probe(options.probeOptions)); report.capabilities = caps;
+    const caps = safeCapabilities(desktop ? desktopCapabilities(options) : await options.adapter.probe({ ...options.probeOptions, configuration: options.configuration })); report.capabilities = caps;
     const authCodes = new Set(['AUTH_MODE_CONFLICT', 'SUBSCRIPTION_SIGN_IN_REQUIRED']);
     const blocker = caps.blockers.find(b => !authCodes.has(b.code));
     const usable = caps.client === options.adapter.id && !blocker && (caps.supported || caps.blockers.some(b => authCodes.has(b.code)));
@@ -132,6 +132,10 @@ export async function doctor(options: PrepareRunOptions): Promise<DoctorReport> 
     }
   }
   check('configuration', task.condition.settings !== 'fixed' || canonicalJson(task.condition.fixed_configuration) === canonicalJson(options.configuration), 'Selected model and effort match the task policy.', 'Use the task’s published model and effort.');
+  if (!desktop && options.configuration.effort !== null) {
+    const efforts = CLIENT_EFFORTS[options.adapter.id];
+    check('adapter-effort', efforts.includes(options.configuration.effort), 'Checked the native adapter’s reasoning effort options.', 'Choose a supported effort from ' + efforts.join(', ') + '.');
+  }
   const limit = options.limit ?? { kind: 'none' as const };
   check('limit', limit.kind === 'none' || (task.execution.limit.donor_selectable && Number.isSafeInteger(limit.seconds) && limit.seconds > 0 && (task.execution.limit.min_seconds === null || limit.seconds >= task.execution.limit.min_seconds) && (task.execution.limit.max_seconds === null || limit.seconds <= task.execution.limit.max_seconds)), 'Run limit checked before execution.', 'Choose a wall-time limit allowed by the task, or select no limit.');
   check('human-steps', !task.prerequisites.human_steps.length || options.acknowledgedHumanSteps === true, 'Account and license setup acknowledgement checked.', 'Complete the displayed account/license steps and acknowledge them before starting.');
