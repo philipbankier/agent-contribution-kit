@@ -172,6 +172,18 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalSc
       rules.push({ ...target, category, ...(mask ? { mask } : {}) });
       if (reason) blockers.push({ ...target, reason });
     };
+    // A native map can use a filename, account or connector as a JSON key. Never
+    // name that key in a rule: the public redaction manifest would disclose it.
+    // Select its containing object before descending, keeping surrounding event IDs.
+    const privateKey = (key: string): { category: RedactionRule['category']; reason: BlockerReason } | null => {
+      if (evidenceNeedsPrivacyChange(key) || sensitiveEnv.test(key)) return { category: 'secret', reason: 'secret' };
+      if (emailAddress.test(key)) return { category: 'account', reason: 'account_identifier' };
+      if (hasHomePath(key) || key.includes(run.workspace) || key.includes(run.run_directory) ||
+          /^(?:[\\/]|[a-z]:[\\/]|~[\\/]|(?:file|smb|afp|nfs|cifs|sftp|ssh):\/\/)/i.test(key))
+        return { category: 'home_path', reason: 'workstation_state' };
+      if (/^(?:mcp__|plugin:\/\/|app:\/\/)/i.test(key)) return { category: 'unrelated', reason: 'private_instructions' };
+      return null;
+    };
     const path = await resolveWithin(root, file.path);
     if (structured) for await (const line of readNdjson(path, { includeRaw:true, maxLineBytes:run.limits.ndjson_line_bytes, maxTotalBytes:run.limits.native_export_bytes })) {
       if (line.kind === 'gap') {
@@ -203,7 +215,14 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalSc
       });
       const hook = format?.endsWith(':hooks') ? payload : record;
       const privateHook = privacy && typeof hook.tool_name === 'string' && privateCall(hook.tool_name, hook.tool_input);
+      function hidePrivateKeys(fields: Record<string,JsonValue>, pointer: string): boolean {
+        const found = Object.keys(fields).map(privateKey).find(value => value !== null);
+        if (!found) return false;
+        add(line.ordinal, pointer, found.category, found.reason);
+        return true;
+      }
       function visit(value: JsonValue, pointer: string, key: string, parent: Record<string,JsonValue>) {
+        if (value !== null && typeof value === 'object' && !Array.isArray(value) && hidePrivateKeys(value, pointer)) return;
         if (value === null || value === '' || typeof value === 'string' && redacted.test(value)) return;
         if (['text','message','content','prompt','background'].includes(key) && publicText(value)) return;
         if (claude && pointer === '/toolUseResult' && typeof value === 'object' && !Array.isArray(value)) {
@@ -295,6 +314,7 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalSc
       }
       /** Check the listed fields and hide every other one. */
       function visitListed(fields: Record<string,JsonValue>, pointer: string, listed: Set<string>) {
+        if (hidePrivateKeys(fields, pointer)) return;
         const event = fields.hook_event ?? fields.hookEvent;
         for (const [k,v] of Object.entries(fields)) {
           const at = pointer + '/' + escapePointer(k), nested = obj(v) === v ? obj(v) : null;

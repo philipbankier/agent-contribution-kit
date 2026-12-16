@@ -15,6 +15,7 @@ import { readJson } from '../../src/shared/io.js';
 import { packageRun, readLocalPackage, validateLocalPackage } from '../../src/shared/package.js';
 import { project as makeProject, SEED, task as makeTask } from '../../fixtures/contracts/builders.js';
 import { FakeClient } from '../../fixtures/core/fake-client.js';
+import { NativeFixtureClient } from '../integration/fixture.js';
 
 type Row = Record<string, unknown>;
 type Records = { stream: Row[]; hooks: Row[]; transcript: Row[] };
@@ -205,6 +206,58 @@ test('Codex closing messages keep their words, lose the account name in every co
   const native = (await Promise.all(exported.files.filter(file => file.role === 'native-evidence').map(file => readFile(join(out, file.path), 'utf8')))).join('');
   assert.equal(exported.admission, 'pending'); assert.ok(native.includes(seed)); assert.ok(native.includes('Done. The files belong to [REDACTED:account]. Copy output.txt to [REDACTED:home_path]'));
   assert.doesNotMatch(native, /canary/i); assert.ok(!native.includes(`belong to ${me}`));
+});
+test('private Codex FileChange keys are withheld without leaking into the manifest or losing event order', async t => {
+  const { directory, options } = await setup(t, null);
+  options.task.extensions = { ...options.task.extensions, evidence_policy: 'reviewed' };
+  await writeFile(join(options.taskDirectory, 'task.json'), canonicalJson(options.task));
+  const privateKeys = ['/srv/Canary Private Project/output.txt', '/Users/canary/Private Project/output.txt',
+    'C:\\Users\\canary\\Private Project\\output.txt', 'canary@example.com', 'mcp__canary_crm__export'];
+  const changes = privateKeys.map((key, index) => ({ type: 'event_msg', payload: { type: 'item_completed', thread_id: 'public-thread', turn_id: 'public-turn',
+    item: { type: 'FileChange', id: 'change-' + index, changes: { [key]: { kind: 'add', content: 'Generated output.' } }, status: 'completed' } } }));
+  // Positive control: a map whose keys are ordinary project-relative filenames stays intact.
+  changes.push({ type: 'event_msg', payload: { type: 'item_completed', thread_id: 'public-thread', turn_id: 'public-turn',
+    item: { type: 'FileChange', id: 'public-change', changes: { 'output.txt': { kind: 'add', content: 'Generated output.' } }, status: 'completed' } } });
+  class Codex extends NativeFixtureClient {
+    override outputFiles = { 'output.txt': 'Generated output.' };
+    override async prepare(request: Parameters<FakeClient['prepare']>[0]) {
+      const spec = await super.prepare(request), transcript = join(request.runDirectory, 'private', 'synthetic', request.segmentId, 'transcript.jsonl');
+      const rows = changes.map(row => ({ ...row, payload: { ...row.payload, thread_id: request.runId } }));
+      // The genuine native-shaped fixture exposes an output but no final response.
+      // Its response gap must be limited evidence, not a fabricated observation.
+      const script = await readFile(spec.argv[0]!, 'utf8');
+      await writeFile(spec.argv[0]!, script + `
+        const transcriptRows=fs.readFileSync(${JSON.stringify(transcript)},'utf8').trim().split('\\n').map(x=>JSON.parse(x)).filter(row=>row.payload?.type!=='agent_message');
+        transcriptRows.splice(transcriptRows.length-1,0,...${JSON.stringify(rows)});
+        fs.writeFileSync(${JSON.stringify(transcript)},lines(transcriptRows));`);
+      return spec;
+    }
+  }
+  const adapter = new Codex(), prepared = await prepareRun({ ...options, accessMode: 'workspace', adapter } as PrepareRunOptions);
+  const ended = await startRun({ runDirectory: prepared.run_directory, adapter });
+  await setRunOutcome(ended.run_directory, { status: 'produced', terminal_reason: 'completed', missing_deliverables: [], observed_violations: [] });
+  const sealed = await sealRun({ runDirectory: ended.run_directory, artifactPaths: [{ id: 'output', role: 'output', path: 'output.txt' }] });
+  const originals = await Promise.all(sealed.sealed_files.map(file => readFile(join(sealed.run_directory, file.path))));
+  const rules = await suggestPrivacyRedactions(sealed.run_directory);
+  const keyRules = rules.filter(rule => rule.json_pointer === '/payload/item/changes');
+  assert.equal(keyRules.length, privateKeys.length);
+  assert.doesNotMatch(JSON.stringify(rules), /canary/i, 'rules must name only the safe enclosing object');
+  const out = join(directory, 'private-key-package'); await packageRun({ runDirectory: sealed.run_directory, outputDirectory: out, reviewed: false });
+  const bundle = await readLocalPackage(out); await assertPublicationPrivacy(sealed, bundle);
+  const verdict = await validateLocalPackage(bundle, 'contributor');
+  assert.equal(verdict.admission, 'eligible', JSON.stringify(verdict)); assert.equal(verdict.evidence_coverage, 'limited');
+  const files = await Promise.all(bundle.artifacts.map(async file => ({ role: file.role, text: Buffer.concat(await Promise.all(file.parts.map(part => readFile(part.path)))).toString('utf8') })));
+  for (const file of files) {
+    assert.doesNotMatch(file.text, /canary/i, file.role);
+    for (const key of privateKeys) assert.ok(!file.text.includes(key), file.role + ' must not disclose a private key');
+  }
+  const native = files.filter(file => file.role === 'native-evidence').flatMap(file => file.text.split('\n').filter(Boolean).map(line => JSON.parse(line) as Row));
+  const events = native.filter(row => row.type === 'event_msg' && (row.payload as Row)?.type === 'item_completed').map(row => row.payload as Row);
+  assert.deepEqual(events.map(event => (event.item as Row).id), [...privateKeys.map((_,i) => 'change-' + i), 'public-change']);
+  assert.ok(events.every(event => event.type === 'item_completed' && event.thread_id === sealed.run_id && event.turn_id === 'public-turn'));
+  assert.ok(events.slice(0, -1).every(event => typeof (event.item as Row).changes === 'string' && String((event.item as Row).changes).startsWith('[REDACTED:')));
+  assert.deepEqual((events.at(-1)!.item as Row).changes, { 'output.txt': { kind: 'add', content: 'Generated output.' } });
+  assert.deepEqual(await Promise.all(sealed.sealed_files.map(file => readFile(join(sealed.run_directory, file.path)))), originals);
 });
 test('closing text loses its paths and the account name and keeps its words', () => {
   const mask = (value: string, secrets: string[] = []) => maskClosingText(value, ['/work/trial', '/work/runs/trial'], secrets), hidden = '[REDACTED:home_path]';
