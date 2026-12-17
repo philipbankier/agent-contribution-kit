@@ -112,58 +112,87 @@ function plainGuidanceReference(sentence: string): boolean {
   const named = sentence.trim().replace(guidanceFile, 'FILE');
   return harmlessGuidance.some(pattern => pattern.test(named));
 }
-const guidanceContinuation = /^(?:(?:it|they|these|those|the file|the rules|the instructions|the guidance)\b|(?:always|never|must|do not|don't|use|keep|prefer|avoid|follow|include|exclude|lead)\b)/i;
 const guidanceIntroduction = /(?:rules|instructions|guidelines|checklist|following)\s*:\s*$/i;
-/** Mask named disclosures and their attached blocks without dropping unrelated closing prose.
- * Fence state crosses blank lines, so the second paragraph of a private code block stays private. */
+const guidanceDirective = /\b(?:always|never|must|should|do not|don't|avoid|prefer)\b|\b(?:that|those|these) (?:file|rules?|instructions?|guidance|convention)\b|^(?:use|keep|follow|include|exclude|lead|it|its|they|these|those|the (?:local )?(?:file|rules|instructions|guidance))\b/i;
+const previousGuidance = /^(?:(?:that|this|those|these|both)(?: (?:instruction|rule|convention|detail|policy|requirement)s?)? (?:(?:came|comes|is|are|was|were) )?(?:from|in)\b|I (?:learned|took|got) that\b|(?:per|following|according to)\b[^\n]*\.md[`"']?[.!?;]?$)/i;
+// Keep only explicit completion/output reports beside a guidance mention. A word-count or
+// filename-presence heuristic would also keep private instructions such as "X uses output.txt".
+const outputFile = /`?(?:\[REDACTED:home_path\](?:\/[\w./-]+)?|(?:[\w-]+\/)*[\w-]+\.[a-z][a-z0-9]{1,7})`?/gi;
+const outputReports = [
+  /^(?:(?:I|we) )?(?:created|wrote|saved|generated|rendered|exported|verified|checked|updated|built) FILE(?: and (?:checked|verified) it)?[.!?;]?$/i,
+  /^(?:the )?(?:output|result|render|file) (?:is|was) (?:(?:saved|written|stored|exported) )?(?:as|in|to) FILE[.!?;]?$/i,
+  /^(?:(?:the )?(?:output|result|work) is )?(?:ready|done|complete|completed|finished)[.!?;]?$/i,
+];
+function reportsWork(sentence: string): boolean {
+  const report = maskOtherPaths(sentence.trim()).replace(outputFile, 'FILE');
+  return outputReports.some(pattern => pattern.test(report));
+}
+/** Mask the rest of a named paragraph and attached blocks, keeping explicit output reports.
+ * Unless a mention explicitly introduces following instructions, also hide earlier prose in
+ * that paragraph: it may be a backward attribution. Unattributed, separate prose is not guessed
+ * to be guidance. Fence state crosses blank lines so the whole private code block stays private. */
 export function maskGuidance(text: string): string {
-  const marker = '[REDACTED:unrelated]';
+  const marker = '[REDACTED:unrelated]', listed = /^\s*(?:[-*+>\u2022]|\d+[.)]|["\u201c'|])/;
+  const parts = text.split(/(\r?\n[ \t]*\r?\n[ \t]*)/);
+  // Explicit backward attribution can also point across one paragraph break. Do not infer
+  // that relationship for an ordinary mention, or suppress every preceding task result.
+  const backwardParagraphs = new Set(parts.flatMap((part, index) => index >= 2 && index % 2 === 0 && localGuidance.test(part) && previousGuidance.test(part.trim()) ? [index - 2] : []));
   let after = false, pendingBody = false, fence: { character: string; length: number } | null = null;
-  return text.split(/(\r?\n[ \t]*\r?\n[ \t]*)/).map((part, index) => {
+  return parts.map((part, index) => {
     if (index % 2) return part;
-    const named = localGuidance.test(part);
-    const attached = after && /^\s*(?:[-*+>\u2022]|\d+[.)]|["\u201c'|])/.test(part);
-    const hideBlock = pendingBody || attached;
+    const named = localGuidance.test(part), hideBlock = pendingBody || (after && listed.test(part));
     pendingBody = false;
-    let consumedBody = false;
-    const masked = part.split('\n').map(line => {
+    let consumedBody = false, seen = false, backward = false;
+    const preceding: { line: number; at: number; text: string }[] = [];
+    const lines = part.split('\n').map((line, row) => {
       const delimiter = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
       if (fence) {
         if (delimiter && delimiter[1]![0] === fence.character && delimiter[1]!.length >= fence.length && !delimiter[2]!.trim()) fence = null;
-        return line.trim() ? marker : line;
+        return [line.trim() ? marker : line];
       }
-      if (delimiter && (after || named || hideBlock)) {
+      if (delimiter && (after || named || hideBlock || backwardParagraphs.has(index))) {
         fence = { character: delimiter[1]![0]!, length: delimiter[1]!.length }; after = true;
-        return marker;
+        return [marker];
       }
-      if (hideBlock || pendingBody) {
+      if (hideBlock || pendingBody || ((seen || backwardParagraphs.has(index)) && listed.test(line))) {
         consumedBody ||= Boolean(line.trim()); after = true;
-        return line.trim() ? marker : line;
+        return [line.trim() ? marker : line];
       }
-      return line.split(/(?<=[.!?;])([ \t]+)/).map((sentence, at) => {
-        if (at % 2 || !sentence.trim() || sentence.trim() === marker) return sentence;
-        const reference = localGuidance.test(sentence), continuation = after && guidanceContinuation.test(sentence.trim());
-        if (reference || continuation) {
-          after = true;
-          if (reference && plainGuidanceReference(sentence)) return sentence;
+      // A redacted sentence no longer has its original punctuation. Treat its marker as a
+      // boundary too, so re-scanning does not absorb a following harmless acknowledgment.
+      return line.split(/(?<=[.!?;]|\[REDACTED:unrelated\])([ \t]+)/).map((sentence, at) => {
+        if (at % 2 || !sentence.replaceAll(marker, '').trim()) return sentence;
+        if (backwardParagraphs.has(index) && !localGuidance.test(sentence)) return reportsWork(sentence) ? sentence : marker;
+        if (localGuidance.test(sentence)) {
+          seen = after = true;
+          backward ||= !/^(?:per|following|according to)\b.+\.md[`"']?\s*[:,—-]\s*\S/i.test(sentence.trim());
+          if (plainGuidanceReference(sentence)) return sentence;
           pendingBody ||= guidanceIntroduction.test(sentence);
           return marker;
         }
-        after = false;
+        if (seen || (after && guidanceDirective.test(sentence.trim()))) {
+          seen = true;
+          pendingBody ||= guidanceIntroduction.test(sentence);
+          return reportsWork(sentence) ? sentence : marker;
+        }
+        if (!named) after = false;
+        else preceding.push({ line: row, at, text: sentence });
         return sentence;
-      }).join('');
-    }).join('\n');
+      });
+    });
+    if (backward) for (const { line, at, text: sentence } of preceding) if (!reportsWork(sentence)) lines[line]![at] = marker;
     if (consumedBody) pendingBody = false;
-    return masked;
+    return lines.map(line => line.join('')).join('\n');
   }).join('');
 }
 /** A closing message usually names its files by full path. Hide private paths, names and guidance while keeping the response.
  * Returns null when nothing changed, or when an email address or a credential is left, so the caller removes the whole field. */
 export function maskClosingText(value: string, folders: string[], secrets: string[] = []): string | null {
-  let next = value;
+  // Preserve attribution while classifying guidance: path masking could otherwise erase the
+  // only mention of /some/private/CLAUDE.md and leave its neighboring disclosure public.
+  let next = maskGuidance(value);
   for (const folder of [...folders].sort((a, b) => b.length - a.length)) next = next.replace(new RegExp(`${literal(folder)}(?![\\w-]|\\.\\w)`, 'g'), '[REDACTED:home_path]');
   next = next.split('\n').map(maskOtherPaths).join('\n').replace(accountNames(), '[REDACTED:account]');
-  next = maskGuidance(next);
   if (!next.replace(/\[REDACTED:[a-z_]+\]/g, '').match(/[\p{L}\p{N}]/u)) return null;
   return next === value || hasHomePath(next) || emailAddress.test(next) || sensitiveEnv.test(next) || evidenceNeedsPrivacyChange(next, secrets) ? null : next;
 }

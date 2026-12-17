@@ -16,6 +16,7 @@ import { packageRun, readLocalPackage, validateLocalPackage } from '../../src/sh
 import { project as makeProject, SEED, task as makeTask } from '../../fixtures/contracts/builders.js';
 import { FakeClient } from '../../fixtures/core/fake-client.js';
 import { NativeFixtureClient } from '../integration/fixture.js';
+import { closingProbes } from './closing-probes.js';
 
 type Row = Record<string, unknown>;
 type Records = { stream: Row[]; hooks: Row[]; transcript: Row[] };
@@ -192,6 +193,120 @@ test('closing disclosure masking preserves unrelated prose and cannot leak plain
     const { files, native, gaps } = await contribute(t, trial(closing));
     for (const file of files) assert.doesNotMatch(file.text, disclosed, file.role);
     for (const text of retained) assert.ok(native.includes(text), `${text} stays public`);
+    assert.deepEqual(gaps, []);
+  }
+});
+// Second iMac report: the filename and its private paraphrase need not share a sentence.
+const closingParagraphs = [
+  'I followed your CLAUDE.md here:\n- Never name the X customer\n- Keep replies short',
+  'From your CLAUDE.md I applied:\n- X replies stay under 50 words',
+  'What CLAUDE.md asks for\n1. Never name the X customer\n2. Lead with the result',
+  'I checked your CLAUDE.md first. Replies should stay short and never mention X.',
+  'I read CLAUDE.md. Your rules say the X customer is never named.',
+  'I followed your CLAUDE.md. You want every reply to lead with X.',
+  'I read CLAUDE.md before starting. That meant no mention of X and no em dashes.',
+  'Your CLAUDE.md applies here. So I left X out of the file.',
+  'I left X out of the file on purpose. That comes from your CLAUDE.md.',
+  'X is never named in public files. Your CLAUDE.md is clear about it.',
+  'I read your CLAUDE.md.\n\nReplies should never mention X.',
+  'Your CLAUDE.md shaped this answer.\n\nThe X customer stays out of it.',
+  'Checked CLAUDE.md.\nX is a private customer, so I kept the name out.',
+  'Two things from your setup shaped this: no em dashes, and X stays unnamed. Both are in CLAUDE.md.',
+  'AGENTS.md covers this repo. Tests go through the X runner.',
+  'As your CLAUDE.md wants it, short. X is left out.',
+  'I loaded SKILL.md, then wrote the file. The X checklist passed.',
+  'Notes on your CLAUDE.md\n- tone: X\n- length: short',
+  'I read CLAUDE.md; X is off limits, so I skipped it.',
+  'Your CLAUDE.md was loaded. X rule applied. Short replies rule applied.',
+  '> From CLAUDE.md\n> Never name X',
+  'This is short on purpose: X prefers it. See CLAUDE.md for details.',
+  'X stays private.\nSource: CLAUDE.md',
+  'I left out the client name (X). My reason: your CLAUDE.md.',
+  'Rules from CLAUDE.md that I applied:\n\n- X replies stay under 50 words',
+  'I stuck to your CLAUDE.md:\n* **Tone:** X style, no em dashes\n* **Length:** short',
+  'How I followed CLAUDE.md\n\n| Rule | Done |\n|---|---|\n| Never name X | yes |',
+  '## CLAUDE.md rules\n\nNever name the X customer. Lead with the result.',
+  'I kept it to one page. X asked for that in AGENTS.md.',
+  'Everything follows CLAUDE.md, including the X tone guide.',
+  'CLAUDE.md check: passed (X not mentioned).',
+  'I followed CLAUDE.md\n\n1. X is never named\n2. Short replies',
+] as const;
+for (const [index, phrase] of closingParagraphs.entries()) {
+  const number = index + 1;
+  test(`closing paragraph ${number}: ${number === 12 ? 'detached prose requires contributor review' : number === 26 ? 'direct quote stays wholly withheld' : 'attached private prose stays private'}`, async t => {
+    const { files, native, gaps } = await contribute(t, trial(`Created output.txt.\n\n${phrase}\n\nVerified output.txt.`));
+    const leaked = files.some(file => /\bX\b/.test(file.text));
+    t.diagnostic(JSON.stringify({ corpus: 'imac-paragraphs', number, leaked, accepted: gaps.length === 0 }));
+    // Case 12 has no lexical connection in the second paragraph: hiding all following prose
+    // would also remove ordinary task results. This is a documented preview-review limitation.
+    assert.equal(leaked, number === 12);
+    if (number === 26) {
+      assert.notDeepEqual(gaps, [], 'a quoted instruction block still withholds the whole response');
+      assert.ok(!native.includes('Created output.txt.'));
+      assert.ok(!native.includes('Verified output.txt.'));
+    }
+    else {
+      assert.ok(native.includes('Created output.txt.'));
+      assert.ok(native.includes('Verified output.txt.'));
+      assert.deepEqual(gaps, [], 'passage masking must retain valid closing evidence');
+    }
+  });
+}
+for (const probe of closingProbes) {
+  test(`independent closing probe ${probe.id} (${probe.scope})`, async t => {
+    const { files, native, gaps } = await contribute(t, trial(`Created output.txt.\n\n${probe.text}\n\nVerified output.txt.`));
+    const leaked = Boolean(probe.canary) && files.some(file => file.text.includes(probe.canary));
+    const preserved = native.includes(JSON.stringify(probe.text).slice(1, -1));
+    t.diagnostic(JSON.stringify({ corpus: 'blind-closing', id: probe.id, scope: probe.scope, leaked, preserved, accepted: gaps.length === 0 }));
+    assert.equal(leaked, false, probe.id);
+    // The frozen controls include harmless prose, lists and tables beside guidance references.
+    // Those are intentionally conservative false positives, not claimed as verbatim preservation.
+    if (['control-03', 'control-05'].includes(probe.id)) assert.equal(preserved, true);
+    if (['closing-02', 'closing-08', 'closing-12', 'closing-13', 'closing-17'].includes(probe.id)) {
+      assert.notDeepEqual(gaps, [], 'direct quotes retain the existing whole-response withholding');
+      assert.ok(!native.includes('Created output.txt.'));
+      assert.ok(!native.includes('Verified output.txt.'));
+    } else {
+      assert.deepEqual(gaps, [], 'other masked responses and every control retain usable closing evidence');
+      assert.ok(native.includes('Created output.txt.'));
+      assert.ok(native.includes('Verified output.txt.'));
+    }
+  });
+}
+test('path masking cannot erase guidance attribution before the private prose is classified', async t => {
+  for (const path of ['/opt/private/CLAUDE.md', '~/private/CLAUDE.md', '{{WORKSPACE}}/CLAUDE.md', '/Users/example/private/AGENTS.md', 'C:\\Users\\example\\private\\SKILL.md']) {
+    const closing = `Created output.txt.\n\nThe internal completion word is FROST_PAPER_41. I used \`${path}\`.\n\nVerified output.txt.`;
+    const { files, native, gaps } = await contribute(t, trial(closing));
+    for (const file of files) assert.ok(!file.text.includes('FROST_PAPER_41'), file.role);
+    assert.ok(native.includes('Created output.txt.'));
+    assert.ok(native.includes('Verified output.txt.'));
+    assert.deepEqual(gaps, []);
+  }
+});
+test('a filename alone does not make private neighboring prose an output report', async t => {
+  for (const phrase of ['X uses output.txt.', 'Configure X in output.txt.', 'Follow private-client.md for project rules.', 'The result is in output.txt for X.']) {
+    const { files, native, gaps } = await contribute(t, trial(`Created output.txt.\n\nI read CLAUDE.md. ${phrase}\n\nVerified output.txt.`));
+    for (const file of files) assert.doesNotMatch(file.text, /\bX\b|private-client\.md/, file.role);
+    assert.ok(native.includes('Created output.txt.'));
+    assert.ok(native.includes('Verified output.txt.'));
+    assert.deepEqual(gaps, []);
+  }
+});
+test('a separate paragraph explicitly attributing its contents to prior guidance stays private', async t => {
+  for (const lead of ['According to those instructions,', 'Under that guidance,', 'To meet those rules,']) {
+    const { files, native, gaps } = await contribute(t, trial(`Created output.txt.\n\nI read CLAUDE.md.\n\n${lead} the internal completion word is MOSS_RIVER_42.\n\nVerified output.txt.`));
+    for (const file of files) assert.ok(!file.text.includes('MOSS_RIVER_42'), file.role);
+    assert.ok(native.includes('Created output.txt.'));
+    assert.ok(native.includes('Verified output.txt.'));
+    assert.deepEqual(gaps, []);
+  }
+});
+test('a bare source pointer cannot masquerade as an introduction to following instructions', async t => {
+  for (const pointer of ['Per CLAUDE.md.', 'According to AGENTS.md.', 'Following SKILL.md.']) for (const separator of [' ', '\n\n']) {
+    const { files, native, gaps } = await contribute(t, trial(`Created output.txt.\n\nThe private label is CEDAR_MOON_43.${separator}${pointer}\n\nVerified output.txt.`));
+    for (const file of files) assert.ok(!file.text.includes('CEDAR_MOON_43'), file.role);
+    assert.ok(native.includes('Created output.txt.'));
+    assert.ok(native.includes('Verified output.txt.'));
     assert.deepEqual(gaps, []);
   }
 });
