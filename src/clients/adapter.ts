@@ -138,7 +138,7 @@ export class NativeClientAdapter implements ClientAdapter {
     if (this.id === 'claude-code') {
       if (supports('--session-id')) sessionId ??= randomUUID();
       const settingsPath = join(privateDirectory, 'settings.json');
-      await writeAtomic(settingsPath, `${JSON.stringify({ ...(reviewed ? {} : hookDefinition(this.id)),
+      await writeAtomic(settingsPath, `${JSON.stringify({ ...hookDefinition(this.id),
         ...(mode?.setup === 'existing' ? {} : { autoMemoryEnabled: false }),
         ...(mode?.setup === 'dedicated' ? { claudeMdExcludes: ['**/CLAUDE.md', '**/CLAUDE.local.md', '**/.claude/rules/**'] } : {}),
         switchModelsOnFlag: false, fallbackModel: [] })}\n`);
