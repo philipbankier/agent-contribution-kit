@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { configurationConflicts, probeClient, PINNED_CLIENTS, type ProbeResult } from '../../src/clients/probe.js';
 import { NativeClientAdapter } from '../../src/clients/adapter.js';
+import { recorderHookCommand } from '../../src/clients/hooks.js';
 import { collectEvidence, normalizeEvidence } from '../../src/clients/evidence.js';
 import { participationProblems } from '../../src/core/participation.js';
 import { task } from '../../fixtures/contracts/builders.js';
@@ -104,7 +105,7 @@ test('Claude resolves active settings instead of inactive project metadata or un
   assert.deepEqual(await configurationConflicts('claude-code', options, [local]), ['configuration:provider_override']);
 });
 
-test('reviewed launch retains explicit choices and omits unsupported recording options and hook setup', async t => {
+test('reviewed launch preserves choices, installs Claude hooks and skips unsupported recorder flags and Codex hook setup', async t => {
   const root = await directory(t);
   for (const client of ['codex', 'claude-code'] as const) {
     const run = join(root, client), workspace = join(run, 'workspace'); await mkdir(workspace, { recursive: true });
@@ -133,7 +134,14 @@ test('reviewed launch retains explicit choices and omits unsupported recording o
       assert.equal((spec.metadata.codex_skill_discovery as { catalog_observed?: boolean }).catalog_observed, false);
     } else {
       assert.equal(spec.argv[spec.argv.indexOf('--effort') + 1], 'high');
-      assert.equal(JSON.parse(await readFile(spec.argv[spec.argv.indexOf('--settings') + 1]!, 'utf8')).hooks, undefined);
+      const settings = JSON.parse(await readFile(spec.argv[spec.argv.indexOf('--settings') + 1]!, 'utf8'));
+      assert.deepEqual(Object.keys(settings.hooks), ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'SubagentStart', 'SubagentStop', 'Stop', 'SessionEnd']);
+      for (const groups of Object.values(settings.hooks)) assert.deepEqual(groups, [{ hooks: [{ type: 'command', command: recorderHookCommand(), timeout: 30 }] }]);
+      assert.equal(spec.set_environment.CONTRIBUTE_HOOK_DIRECTORY, join(run, 'private', 'hooks', 'segment-1'));
+      assert.equal(settings.autoMemoryEnabled, undefined, 'existing Claude memory settings are preserved');
+      assert.equal(settings.claudeMdExcludes, undefined, 'existing instruction discovery is preserved');
+      assert.equal(settings.switchModelsOnFlag, false);
+      assert.deepEqual(settings.fallbackModel, []);
       await assert.rejects(adapter.resume({ ...request, segmentId: 'segment-2', nativeSessionId: 'exact-native-session', previousClientVersion: capabilities.version, previousConfiguration: configuration, continuationPromptPath: seed }), { code: 'RESUME_UNSUPPORTED' });
     }
   }
@@ -151,16 +159,18 @@ test('existing Codex permissions are allowed only when the creator explicitly pe
 });
 
 test('missing native identifiers remain null with no invented sessions or requested model observations', async t => {
-  const root = await directory(t), workspace = join(root, 'workspace'); await mkdir(workspace);
-  const stdout = join(root, 'stdout.ndjson'), stderr = join(root, 'stderr.bin');
-  await writeFile(stdout, 'Useful plain text response without native metadata\n'); await writeFile(stderr, '');
-  const request: CollectRequest = { runId: randomUUID(), segmentId: 'segment-1', runDirectory: root, workspace, nativeSessionId: null, maxExportBytes: 1024 * 1024, maxLineBytes: 65536,
-    process: { pid: 123, exit_code: 0, signal: null, started_at: '2026-12-16T00:00:00.000Z', ended_at: '2026-12-16T00:01:00.000Z', termination_reason: 'unknown', stdout_path: stdout, stderr_path: stderr, capture_complete: true } };
-  const inventory = await collectEvidence('codex', request, { homeDirectory: join(root, 'home'), environment: {}, evidencePolicy: 'reviewed' });
-  assert.equal(inventory.rootSessionId, null); assert.deepEqual(inventory.sessions, []);
-  const normalized = await normalizeEvidence('codex', inventory);
-  assert.equal(normalized.schema_version, 2); assert.equal(normalized.root_session_id, null); assert.deepEqual(normalized.sessions, []);
-  assert.deepEqual(normalized.observations.model, [{ value: null, source: 'unavailable', evidence: null }]);
-  assert(normalized.gaps.some(gap => gap.code === 'root-session-unavailable'));
-  assert(!JSON.stringify(normalized).includes('unresolved-'));
+  for (const client of ['codex', 'claude-code'] as const) {
+    const root = await directory(t), workspace = join(root, 'workspace'); await mkdir(workspace);
+    const stdout = join(root, 'stdout.ndjson'), stderr = join(root, 'stderr.bin');
+    await writeFile(stdout, 'Useful plain text response without native metadata\n'); await writeFile(stderr, '');
+    const request: CollectRequest = { runId: randomUUID(), segmentId: 'segment-1', runDirectory: root, workspace, nativeSessionId: null, maxExportBytes: 1024 * 1024, maxLineBytes: 65536,
+      process: { pid: 123, exit_code: 0, signal: null, started_at: '2026-12-16T00:00:00.000Z', ended_at: '2026-12-16T00:01:00.000Z', termination_reason: 'unknown', stdout_path: stdout, stderr_path: stderr, capture_complete: true } };
+    const inventory = await collectEvidence(client, request, { homeDirectory: join(root, 'home'), environment: {}, evidencePolicy: 'reviewed' });
+    assert.equal(inventory.rootSessionId, null); assert.deepEqual(inventory.sessions, []);
+    const normalized = await normalizeEvidence(client, inventory);
+    assert.equal(normalized.schema_version, 2); assert.equal(normalized.root_session_id, null); assert.deepEqual(normalized.sessions, []);
+    assert.deepEqual(normalized.observations.model, [{ value: null, source: 'unavailable', evidence: null }]);
+    assert(normalized.gaps.some(gap => gap.code === 'root-session-unavailable'));
+    assert(!JSON.stringify(normalized).includes('unresolved-'));
+  }
 });

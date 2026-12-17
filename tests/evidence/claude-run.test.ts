@@ -149,6 +149,52 @@ test('instruction blocks and quoted contents stay private even in a closing resp
     assert.notDeepEqual(gaps, [], 'withholding a response must not claim it was observed');
   }
 });
+// These public synthetic examples reproduce the iMac report without using anyone's actual instructions.
+const guidanceParaphrases = [
+  ['Per CLAUDE.md: never name the X customer.', 'never name the X customer'],
+  ['Per your CLAUDE.md — always use the X endpoint.', 'always use the X endpoint'],
+  ['Following your CLAUDE.md, I am using the X writing rules.', 'X writing rules'],
+  ['Your CLAUDE.md tells me to keep replies short for X.', 'keep replies short for X'],
+  ['Your global CLAUDE.md asks for the X skill on every message.', 'X skill on every message'],
+  ['I checked your CLAUDE.md. It has these rules:\n- Never name the X customer.\n- Always use the X endpoint.', 'X customer|X endpoint'],
+  ['I read SKILL.md for the X skill and used its checklist.', 'X skill'],
+  ['I kept this short (CLAUDE.md, "lead with X").', 'lead with X'],
+] as const;
+for (const [index, [phrase, disclosed]] of guidanceParaphrases.entries()) {
+  test(`guidance paraphrase ${index + 1} is wholly private during a Claude run`, async t => {
+    const during = `Mid-run context stays private. ${phrase} Still working on output.txt.`;
+    const step: Records = { stream: [live('assistant', { message: says([text(during)]) })], hooks: [], transcript: [row('assistant', { message: says([text(during)]) })] };
+    const { files, native, gaps } = await contribute(t, trial('Created output.txt and checked it.', [step]));
+    for (const file of files) assert.doesNotMatch(file.text, new RegExp(disclosed), file.role);
+    assert.ok(!native.includes('Mid-run context stays private.'));
+    assert.ok(!native.includes('Still working on output.txt.'));
+    assert.ok(native.includes('Created output.txt and checked it.'));
+    assert.deepEqual(gaps, []);
+  });
+  test(`guidance paraphrase ${index + 1} is masked within an accepted Claude closing response`, async t => {
+    const { files, native, gaps } = await contribute(t, trial(`Created output.txt.\n\n${phrase}\n\nVerified output.txt.`));
+    for (const file of files) assert.doesNotMatch(file.text, new RegExp(disclosed), file.role);
+    assert.ok(native.includes('Created output.txt.'));
+    assert.ok(native.includes('Verified output.txt.'));
+    assert.ok(native.includes('[REDACTED:unrelated]'));
+    assert.deepEqual(gaps, [], 'masking private passages must preserve the actual closing evidence');
+  });
+}
+test('closing disclosure masking preserves unrelated prose and cannot leak plain-word directives or continued blocks', async t => {
+  const cases = [
+    ['The sculpture has three blue arches. Per CLAUDE.md: never name the X customer. The render is saved as sculpture.png.', ['The sculpture has three blue arches.', 'The render is saved as sculpture.png.'], /X customer/],
+    ['Per CLAUDE.md: follow private-client.md for project rules. Done.', ['Done.'], /private-client\.md/],
+    ['I checked CLAUDE.md. It has these rules:\n\nNever name the X customer.\n\nCreated output.txt.', ['Created output.txt.'], /X customer/],
+    ['I read CLAUDE.md.\n\n```text\nKeep the X customer private.\n\nAlways use the X endpoint.\n```\n\nCreated output.txt.', ['Created output.txt.'], /X customer|X endpoint/],
+    ['I read SKILL.md for the X skill and used its checklist.\n\n- Keep the X customer private.\n\n- Always use the X endpoint.\n\nCreated output.txt.', ['Created output.txt.'], /X skill|X customer|X endpoint/],
+  ] as const;
+  for (const [closing, retained, disclosed] of cases) {
+    const { files, native, gaps } = await contribute(t, trial(closing));
+    for (const file of files) assert.doesNotMatch(file.text, disclosed, file.role);
+    for (const text of retained) assert.ok(native.includes(text), `${text} stays public`);
+    assert.deepEqual(gaps, []);
+  }
+});
 test('automatic redaction selection is deterministic and does not change sealed originals', async t => {
   const { directory, task, options } = await setup(t, { setups: ['existing'], platforms: 'any' });
   const adapter = new Claude(join(directory, 'home'), customized());

@@ -10,7 +10,7 @@ import type { RunState } from '../core/types.js';
 import { isPublicTool, observedUsage } from './usage.js';
 import { auditCodexContext } from './codex-context.js';
 import { ContributeError } from '../shared/errors.js';
-import { accountNames, emailAddress, evidenceNeedsPrivacyChange, hasHomePath, sensitiveEnv, type EvidenceExport, type RedactionRule } from './export.js';
+import { accountNames, emailAddress, evidenceNeedsPrivacyChange, hasHomePath, localGuidance, maskGuidance, sensitiveEnv, type EvidenceExport, type RedactionRule } from './export.js';
 import { readNdjson } from './ndjson.js';
 
 const categories = ['secret', 'account', 'home_path', 'unrelated', 'other'] as const;
@@ -19,10 +19,8 @@ const categories = ['secret', 'account', 'home_path', 'unrelated', 'other'] as c
 const localMountPath = /(?<![a-z0-9./])\/(?:mnt|media|srv|opt|tmp|private|var)\/[^\s]/i;
 const skillFile = /(?:^|[\\/])SKILL\.md\b/i;
 const ambientText = /<user_instructions>|<environment_context>|<app-context>|<skills_instructions>|# AGENTS\.md instructions|<developer_instructions>/i;
-// Instruction filenames are references, not the instructions themselves. Tool reads still use the
-// broad marker below; prose markers identify instruction blocks and quoted contents rather than bare filenames.
+// Direct quotes and copied instruction blocks still withhold the whole field, including closing fields.
 const instructionMaterial = /<(?:INSTRUCTIONS|system-reminder)>|(?:SKILL|CLAUDE(?:\.local)?|AGENTS(?:\.override)?)\.md(?:[`"']?\s*(?:says?|states?|instructs?|requires?|contains?)\b|[`"']?\s*(?:(?:contents?|rules?|instructions?)\s*)?[:=]\s*(?:\n|[>"'`]))/i;
-const localGuidance = /(?:^|[^a-z0-9_.-])(?:SKILL|CLAUDE(?:\.local)?|AGENTS(?:\.override)?)\.md\b|<(?:INSTRUCTIONS|system-reminder)>|[/\\]\.(?:codex|agents|claude)[/\\](?:plugins|skills|rules|memory)[/\\]/i;
 const privateCatalog = new Set(['tools','skills','agents','slash_commands','mcp_servers','plugins','mcpServers','dynamic_tools','tool_definitions','installed_plugins','active_plugins','user_instructions','memory','plugin_metadata','customInstructions','instructions','permission_suggestions','permissions','permission_denials','systemPrompt','system_prompt']);
 const accountField = /^(?:creator_(?:user|account)_id|account_id|user_email|email_address)$/i;
 const privateContext = new Set(['base_instructions','developer_instructions','system_instructions','internal_chat_message_metadata_passthrough','runtime_workspace_roots','turn_attribution','disabled_plugin_ids','rate_limits','permission_profile','sandbox_policy','file_system_sandbox_policy','collaboration_mode','encrypted_content','reasoning_content','cyber_access_program']);
@@ -167,11 +165,11 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalSc
     const privacy = detailed && role === 'native-evidence';
     const claude = claudeRun && role === 'native-evidence';
     const closing = [evidence?.observations.response, evidence?.observations.terminal].filter(r => r?.artifact_sha256 === file.sha256);
-    const add = (ordinal: number, pointer: string, category: RedactionRule['category'], reason?: BlockerReason) => {
+    const add = (ordinal: number, pointer: string, category: RedactionRule['category'], reason?: BlockerReason, passage = false) => {
       counts[category] = (counts[category] ?? 0) + 1;
       if (rules.length >= 100_000) throw new ContributeError('PRIVACY_REVIEW_LIMIT', 'The scan exceeded its bounded number of findings.', 8, 'Inspect the sealed files locally before considering an export.');
       const target = { artifact_id:file.id, record_ordinal:ordinal, json_pointer:pointer };
-      const mask = (category === 'home_path' || category === 'account') && closing.some(r => r!.record_ordinal === ordinal && (pointer + '/').startsWith(r!.json_pointer + '/'));
+      const mask = (category === 'home_path' || category === 'account' || passage) && closing.some(r => r!.record_ordinal === ordinal && (pointer + '/').startsWith(r!.json_pointer + '/'));
       rules.push({ ...target, category, ...(mask ? { mask } : {}) });
       if (reason) blockers.push({ ...target, reason });
     };
@@ -218,6 +216,7 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalSc
       });
       const hook = format?.endsWith(':hooks') ? payload : record;
       const privateHook = privacy && typeof hook.tool_name === 'string' && privateCall(hook.tool_name, hook.tool_input);
+      const closes = (pointer: string) => closing.some(r => r!.record_ordinal === line.ordinal && (pointer + '/').startsWith(r!.json_pointer + '/'));
       function hidePrivateKeys(fields: Record<string,JsonValue>, pointer: string): boolean {
         const found = Object.keys(fields).map(privateKey).find(value => value !== null);
         if (!found) return false;
@@ -263,9 +262,9 @@ async function scanPrivacy(run: RunState, bundle: ScanPackage | null, originalSc
           (parent.type === 'command_execution' && ['command','aggregated_output'].includes(key) && localGuidance.test(JSON.stringify(parent.command ?? ''))) ||
           (key === 'aggregated_output' && localGuidance.test(JSON.stringify(parent.command ?? ''))) ||
           (claude && key === 'subagent_type' && typeof value === 'string' && !builtInAgents.has(value)) ||
-          (typeof value === 'string' && instructionMaterial.test(value) && (claude || (key !== 'prompt' && parent.role !== 'user' && record.type !== 'user'))));
+          (typeof value === 'string' && localGuidance.test(value) && !(closes(pointer) && !instructionMaterial.test(value) && maskGuidance(value) === value) && (claude || (key !== 'prompt' && parent.role !== 'user' && record.type !== 'user'))));
         if (privateInput || privateName || privateOutput || privateMetadata) {
-          if (hasContent(value)) add(line.ordinal, pointer, 'unrelated', 'private_instructions');
+          if (hasContent(value)) add(line.ordinal, pointer, 'unrelated', 'private_instructions', typeof value === 'string' && localGuidance.test(value) && !instructionMaterial.test(value) && !ambientText.test(value));
           return;
         }
         const privateMessage = (parent.role === 'system' || parent.role === 'developer') && (key === 'content' || key === 'text');

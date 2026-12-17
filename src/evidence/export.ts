@@ -14,7 +14,7 @@ import type { RunState, SealedFile } from '../core/types.js';
 import { readNdjson } from './ndjson.js';
 
 export interface RedactionRule { artifact_id: string; record_ordinal: number; json_pointer: string; category: 'secret' | 'account' | 'home_path' | 'unrelated' | 'other'; required?: boolean;
-  /** In the closing message, hide only paths and the account name. Without it the whole field is removed. */
+  /** In the closing message, mask private paths, account names and guidance passages. Otherwise remove the whole field. */
   mask?: boolean }
 export interface RedactionChange { record_ordinal: number; json_pointer: string; category: RedactionRule['category']; affects_required_evidence: boolean }
 export interface EvidenceExport {
@@ -96,12 +96,75 @@ function maskOtherPaths(line: string): string {
     line = before + marker + (ends.length ? line.slice(Math.min(...ends)) : ''); from = start + marker.length;
   }
 }
-/** A closing message usually names its files by full path. Hide the paths and the account name and keep the words.
+/** The name of a file that holds a person's own instructions, or a block copied from one. */
+export const localGuidance = /(?:^|[^a-z0-9_.-])(?:SKILL|CLAUDE(?:\.local)?|AGENTS(?:\.override)?)\.md\b|<(?:INSTRUCTIONS|system-reminder)>|[/\\]\.(?:codex|agents|claude)[/\\](?:plugins|skills|rules|memory)[/\\]/i;
+// Only explicit acknowledgments are harmless. Stripping arbitrary filenames or accepting a
+// vocabulary of common words would let directives such as "follow private-client.md" escape.
+const guidanceFile = /`?(?:SKILL|CLAUDE(?:\.local)?|AGENTS(?:\.override)?)\.md`?/gi;
+const guidanceSubject = '(?:(?:my|your|our|the|global|local|project) )*FILE';
+const guidanceList = `${guidanceSubject}(?:(?:, | and )${guidanceSubject})*`;
+const harmlessGuidance = [
+  new RegExp(`^(?:I|we) (?:(?:have|already) )*(?:read|checked|consulted|loaded|applied|followed) ${guidanceList}[.!?;]?$`, 'i'),
+  new RegExp(`^${guidanceList}(?: (?:instructions|rules|guidelines))? (?:(?:was|were|is|are|already|also) )*(?:read|checked|consulted|loaded|applied|followed)[.!?;]?$`, 'i'),
+  new RegExp(`^see ${guidanceSubject} for (?:general|project|local) (?:guidance|setup)(?: and ${guidanceSubject} for (?:general|project|local) (?:guidance|setup))*[.!?;]?$`, 'i'),
+];
+function plainGuidanceReference(sentence: string): boolean {
+  const named = sentence.trim().replace(guidanceFile, 'FILE');
+  return harmlessGuidance.some(pattern => pattern.test(named));
+}
+const guidanceContinuation = /^(?:(?:it|they|these|those|the file|the rules|the instructions|the guidance)\b|(?:always|never|must|do not|don't|use|keep|prefer|avoid|follow|include|exclude|lead)\b)/i;
+const guidanceIntroduction = /(?:rules|instructions|guidelines|checklist|following)\s*:\s*$/i;
+/** Mask named disclosures and their attached blocks without dropping unrelated closing prose.
+ * Fence state crosses blank lines, so the second paragraph of a private code block stays private. */
+export function maskGuidance(text: string): string {
+  const marker = '[REDACTED:unrelated]';
+  let after = false, pendingBody = false, fence: { character: string; length: number } | null = null;
+  return text.split(/(\r?\n[ \t]*\r?\n[ \t]*)/).map((part, index) => {
+    if (index % 2) return part;
+    const named = localGuidance.test(part);
+    const attached = after && /^\s*(?:[-*+>\u2022]|\d+[.)]|["\u201c'|])/.test(part);
+    const hideBlock = pendingBody || attached;
+    pendingBody = false;
+    let consumedBody = false;
+    const masked = part.split('\n').map(line => {
+      const delimiter = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+      if (fence) {
+        if (delimiter && delimiter[1]![0] === fence.character && delimiter[1]!.length >= fence.length && !delimiter[2]!.trim()) fence = null;
+        return line.trim() ? marker : line;
+      }
+      if (delimiter && (after || named || hideBlock)) {
+        fence = { character: delimiter[1]![0]!, length: delimiter[1]!.length }; after = true;
+        return marker;
+      }
+      if (hideBlock || pendingBody) {
+        consumedBody ||= Boolean(line.trim()); after = true;
+        return line.trim() ? marker : line;
+      }
+      return line.split(/(?<=[.!?;])([ \t]+)/).map((sentence, at) => {
+        if (at % 2 || !sentence.trim() || sentence.trim() === marker) return sentence;
+        const reference = localGuidance.test(sentence), continuation = after && guidanceContinuation.test(sentence.trim());
+        if (reference || continuation) {
+          after = true;
+          if (reference && plainGuidanceReference(sentence)) return sentence;
+          pendingBody ||= guidanceIntroduction.test(sentence);
+          return marker;
+        }
+        after = false;
+        return sentence;
+      }).join('');
+    }).join('\n');
+    if (consumedBody) pendingBody = false;
+    return masked;
+  }).join('');
+}
+/** A closing message usually names its files by full path. Hide private paths, names and guidance while keeping the response.
  * Returns null when nothing changed, or when an email address or a credential is left, so the caller removes the whole field. */
 export function maskClosingText(value: string, folders: string[], secrets: string[] = []): string | null {
   let next = value;
   for (const folder of [...folders].sort((a, b) => b.length - a.length)) next = next.replace(new RegExp(`${literal(folder)}(?![\\w-]|\\.\\w)`, 'g'), '[REDACTED:home_path]');
   next = next.split('\n').map(maskOtherPaths).join('\n').replace(accountNames(), '[REDACTED:account]');
+  next = maskGuidance(next);
+  if (!next.replace(/\[REDACTED:[a-z_]+\]/g, '').match(/[\p{L}\p{N}]/u)) return null;
   return next === value || hasHomePath(next) || emailAddress.test(next) || sensitiveEnv.test(next) || evidenceNeedsPrivacyChange(next, secrets) ? null : next;
 }
 function redact(value: JsonValue, pointer: string, ordinal: number, rules: RedactionRule[], secrets: string[], required: (pointer: string) => boolean, changes: RedactionChange[], matched: Set<RedactionRule>, key = '', desktop?: Pick<RunState, 'workspace' | 'run_id' | 'task'>, maskText?: MaskText, masked?: Set<RedactionChange>): JsonValue {
