@@ -56,6 +56,7 @@ export class FixtureClient extends GitHubClient {
   throw new Error(`Unexpected raw route ${method} ${path}`);
  }
  override async gitCommit(_repo:string,commit:string){const c=this.commits.get(commit);if(!c)throw new GitHubError(404);return clone(c);}
+ override async listReleases(){return clone([...this.releases.values()]);}
  override async releaseByTag(_repo:string,tag:string){return clone([...this.releases.values()].find(r=>r.tag_name===tag)??null);}
  override async createRelease(_repo:string,tag:string,body:string){const id=this.nextId++;const r:Release={id,tag_name:tag,body,draft:true,immutable:false,published_at:null,assets:[]};this.releases.set(id,r);if(this.loseCreateResponse){this.loseCreateResponse=false;throw new GitHubError(503);}return clone(r);}
  override async release(_repo:string,id:number,anonymous=false){if(anonymous&&this.anonymousMetadataDenied)throw new GitHubError(403,'GITHUB_RATE_LIMIT');if(anonymous&&this.anonymousDenied)throw new GitHubError(404);const r=this.releases.get(id);if(!r)throw new GitHubError(404);return clone(r);}

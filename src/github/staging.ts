@@ -65,19 +65,33 @@ export async function stageArtifacts(client:GitHubClient,options:{canonical:Repo
  assertArtifactBudget(options.artifacts,options.max_total_bytes);
  const ids=new Set<string>();for(const artifact of options.artifacts){if(artifact.id.length>128||!/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(artifact.id)||ids.has(artifact.id))reject('ARTIFACT_IDENTITY','Artifact IDs must be unique safe slugs.');ids.add(artifact.id);await verifyParts(artifact.parts,{expectedSha256:artifact.sha256,expectedSizeBytes:artifact.size_bytes,...(options.max_total_bytes?{maxBytes:options.max_total_bytes}:{})});}
  const packageSha=packageIdentity(runId,options.artifacts);const tag=`contribute-${runId}-${packageSha.slice(0,16)}`;const marker=`contribute-stage-v1:${runId}:${packageSha}`;
- let release=await client.releaseByTag(fork.full_name,tag);
- if(!release){try{release=await client.createRelease(fork.full_name,tag,marker);}catch(error){release=await client.releaseByTag(fork.full_name,tag);if(!release)throw error;}}
- if(release.tag_name!==tag||release.body!==marker)reject('RELEASE_COLLISION','The run release tag already belongs to different content.');
- let cleanupEvents:StarterCleanup[]=[];
+ let cleanupEvents:StarterCleanup[]=[];let journalReleaseId:number|undefined;
+ // Bind the saved package before looking up or creating any release. A known ID
+ // remains authoritative even if an earlier buggy retry created another draft.
  if(options.journal_path){
-  try{const previous=object(parseJsonStrict(await readBounded(options.journal_path,1024*1024)));if(previous.schema_version!==1||previous.run_id!==runId||previous.package_sha256!==packageSha||previous.repository_id!==fork.id||previous.release_id!==release.id)reject('JOURNAL_IDENTITY','The provider journal belongs to another run or package.');cleanupEvents=cleanupHistory(previous.cleanup_events);}
-  catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
+  try{
+   const previous=object(parseJsonStrict(await readBounded(options.journal_path,1024*1024)));
+   if(previous.schema_version!==1||previous.run_id!==runId||previous.package_sha256!==packageSha||previous.repository_id!==fork.id||!Number.isSafeInteger(previous.release_id)||(previous.release_id as number)<1)reject('JOURNAL_IDENTITY','The provider journal belongs to another run or package.');
+   journalReleaseId=previous.release_id as number;cleanupEvents=cleanupHistory(previous.cleanup_events);
+  }catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
  }
+ const findRelease=async()=>{
+  const published=await client.releaseByTag(fork.full_name,tag);if(published)return published;
+  const matches=(await client.listReleases(fork.full_name)).filter(candidate=>candidate.tag_name===tag);
+  if(matches.length>1)reject('RELEASE_COLLISION','Multiple staging releases have this tag; an exact provider journal is required.');
+  return matches[0]??null;
+ };
+ let release=journalReleaseId===undefined?await findRelease():await client.release(fork.full_name,journalReleaseId);
+ if(!release){try{release=await client.createRelease(fork.full_name,tag,marker);}catch(error){release=await findRelease();if(!release)throw error;}}
+ if(journalReleaseId!==undefined&&release.id!==journalReleaseId)reject('JOURNAL_IDENTITY','GitHub returned a different release from the provider journal.');
+ if(release.tag_name!==tag||release.body!==marker)reject('RELEASE_COLLISION','The run release tag already belongs to different content.');
  const journal=async(extra:Record<string,JsonValue>)=>{if(options.journal_path)await saveProviderJournal(options.journal_path,{schema_version:1,run_id:runId,package_sha256:packageSha,repository_id:fork.id,release_id:release!.id,...extra,cleanup_events:cleanupEvents as unknown as JsonValue});};
+ // A failure before the first journal checkpoint is recovered by exact tag and
+ // marker. Completed-parts claims never replace verification of remote bytes.
  const temp=await mkdtemp(join(tmpdir(),'contribute-stage-'));const result:ArtifactV1[]=[];
  try{
   const assets=await client.listAssets(fork.full_name,release.id);const byName=new Map<string,ReleaseAsset>();for(const asset of assets){if(byName.has(asset.name))reject('ASSET_COLLISION','The release has duplicate asset names.');byName.set(asset.name,asset);}
-  const expectedNames=new Set(['artifact-index.json']);for(const a of options.artifacts)for(const p of a.parts)expectedNames.add(remotePartName(a.id,p.index,p.sha256));
+  const expectedNames=new Set(['artifact-index.json']);for(const a of options.artifacts)for(const p of a.size_bytes===0?[]:a.parts)expectedNames.add(remotePartName(a.id,p.index,p.sha256));
   for(const asset of assets)if(!expectedNames.has(asset.name))reject('ASSET_COLLISION','The staging release contains an unrelated asset.');
   const removeStarter=async(asset:ReleaseAsset|undefined,name:string,expected:Pick<FileDigest,'size_bytes'|'sha256'>,completed:ArtifactV1['parts']):Promise<ReleaseAsset|undefined>=>{
    if(!asset||asset.state!=='starter'||asset.digest!==null||(asset.size!==0&&asset.size!==expected.size_bytes)||!release!.draft||release!.immutable||release!.published_at!==null)return asset;
@@ -98,7 +112,8 @@ export async function stageArtifacts(client:GitHubClient,options:{canonical:Repo
    byName.delete(name);return undefined;
   };
   for(const local of options.artifacts){const artifact:ArtifactV1={schema_version:1,id:local.id,role:local.role,name:local.name,media_type:local.media_type,size_bytes:local.size_bytes,sha256:local.sha256,parts:[]};
-   for(const part of local.parts){const name=remotePartName(local.id,part.index,part.sha256);let asset=byName.get(name);
+   // Keep local dev.11 chunk/package identities, but never upload zero bytes.
+   for(const part of local.size_bytes===0?[]:local.parts){const name=remotePartName(local.id,part.index,part.sha256);let asset=byName.get(name);
     // Interrupted GitHub uploads can report either zero or the declared full size.
     asset=await removeStarter(asset,name,part,[...result.flatMap(a=>a.parts),...artifact.parts]);
     if(!asset){if(!release.draft)reject('PUBLISHED_PACKAGE_INCOMPLETE','A published package is missing a part; create a new export revision.',7);

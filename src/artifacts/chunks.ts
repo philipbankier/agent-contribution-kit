@@ -171,11 +171,13 @@ export async function chunkFile(source: string, directory: string, options: Chun
 export function validateParts(parts: readonly LocalPart[], expected?: {size_bytes:number;sha256:string}, maxParts=ARTIFACT_LIMITS.maxParts):number {
   integer(maxParts,'maxParts',1);
   if(maxParts>ARTIFACT_LIMITS.maxParts)fail('PART_LIMIT','The transport supports at most 900 parts per run.');
-  if(!Array.isArray(parts)||parts.length<1||parts.length>maxParts)fail('PART_LIMIT','The artifact has an invalid number of parts.');
+  if(!Array.isArray(parts)||parts.length>maxParts)fail('PART_LIMIT','The artifact has an invalid number of parts.');
+  if(parts.length===0&&(!expected||expected.size_bytes!==0||expected.sha256!==createHash('sha256').digest('hex')))fail('INTEGRITY_MISMATCH','A partless artifact must declare zero bytes and the empty-file SHA-256.');
   let total=0;const paths=new Set<string>();
   for(const [index,part] of parts.entries()) {
     if(part.index!==index)fail('PART_ORDER','Artifact parts must have contiguous, ordered indices.');
     integer(part.size_bytes,'part size');digest(part.sha256);
+    if(parts.length>1&&part.size_bytes===0)fail('EMPTY_PART','Multi-part artifacts cannot contain empty parts.');
     if(part.size_bytes>ARTIFACT_LIMITS.partSizeBytes)fail('PART_LIMIT','A part exceeds the 256 MiB transport ceiling.');
     if(typeof part.path!=='string'||!part.path)fail('UNSAFE_PATH','A part is missing its local path.');
     const key=resolve(part.path);if(paths.has(key))fail('PART_ORDER','The same local part is referenced twice.');paths.add(key);
@@ -185,7 +187,7 @@ export function validateParts(parts: readonly LocalPart[], expected?: {size_byte
   return total;
 }
 export async function verifyParts(parts: readonly LocalPart[], options: FileOptions = {}):Promise<void> {
-  const max=bounds(options);const size=validateParts(parts);if(size>max)fail('SIZE_LIMIT','The artifact exceeds its byte ceiling.');
+  const max=bounds(options);const expected=options.expectedSizeBytes!==undefined&&options.expectedSha256!==undefined?{size_bytes:options.expectedSizeBytes,sha256:options.expectedSha256}:undefined;const size=validateParts(parts,expected);if(size>max)fail('SIZE_LIMIT','The artifact exceeds its byte ceiling.');
   const whole=createHash('sha256');
   for(const part of parts) {
     checkAbort(options.signal);const {handle,before}=await regularFile(part.path);

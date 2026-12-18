@@ -31,3 +31,5 @@ These checks are data handling, not a sandbox for executing submitted programs. 
 During parallel implementation, `node tests/artifacts/check.mjs` builds and tests only this module; full repository integration remains a separate required check.
 
 After building, `node dist/tests/artifacts/large-transfer.js` explicitly exercises a 4,311,744,512-byte synthetic file, interrupted/corrupt chunk recovery, independent whole-file hashing, ZIP64 creation/extraction, and sampled memory bounds. It needs at least 22 GiB free temporary disk and cleans up its files. It is intentionally separate from the ordinary unit suite.
+
+Empty files keep their verified local chunk for compatibility with saved packages. Staging represents them with `size_bytes: 0`, the SHA-256 of zero bytes and `parts: []`, so neither donor staging nor creator custody uploads a zero-byte GitHub asset. Download reconstructs the empty file locally after validating that exact identity. Nonempty files without parts, wrong empty-file hashes and empty chunks inside multipart files are rejected.
