@@ -1,5 +1,7 @@
 # Release readiness
 
+December 18, 2026: [dev.12](DEV12.md) lets Claude Code Terminal runs be submitted: empty evidence files no longer stop the upload, and a retried submission resumes its own draft. It remains an uncertified development release.
+
 December 17, 2026: [dev.11](DEV11.md) addresses the Claude Code privacy and recording problems found in dev.10, with one known limit, and replaces dev.8 as the Latest release. It remains an uncertified development release.
 
 December 16, 2026: [dev.10](DEV10.md) retains the dev.9 easy contribution flow and separates signed-in metadata reads from anonymous public asset verification. Live post-publication evidence is recorded on the prerelease page; entitled Claude checks remain pending.
