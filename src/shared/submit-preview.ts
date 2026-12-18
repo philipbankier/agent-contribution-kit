@@ -21,7 +21,7 @@ export function publicationPreview(repository: Repository, donorId: number, head
   const fork = `${header.contributor}/${repository.name}`;
   const files = artifacts.map(a => ({
     id: a.id, role: a.role, name: a.name, media_type: a.media_type, size_bytes: a.size_bytes, sha256: a.sha256,
-    parts: a.parts.map(p => ({ index: p.index, size_bytes: p.size_bytes, sha256: p.sha256,
+    parts: (a.size_bytes === 0 ? [] : a.parts).map(p => ({ index: p.index, size_bytes: p.size_bytes, sha256: p.sha256,
       donor_name: remotePartName(a.id, p.index, p.sha256), creator_name: `${a.id}-${p.index}-${p.sha256}.bin` }))
   }));
   const review = {

@@ -69,6 +69,16 @@ export class GitHubClient {
   return value;
  }
  async releaseByTag(repo:string,tag:string):Promise<Release|null>{try{return parseRelease(await this.api.json('GET',`${route(repo)}/releases/tags/${encodeURIComponent(str(tag,255))}`));}catch(e){if(e instanceof GitHubError&&e.status===404)return null;throw e;}}
+ /** Authenticated listing includes drafts that the tag endpoint does not return. */
+ async listReleases(repo:string):Promise<Release[]>{
+  const result:Release[]=[];
+  for(let page=1;page<=11;page++){
+   const batch=array(await this.api.json('GET',`${route(repo)}/releases?per_page=100&page=${page}`),100).map(parseRelease);result.push(...batch);
+   if(result.length>1000)reject('RELEASE_LIMIT','The release inventory exceeds the bounded staging lookup.');
+   if(batch.length<100)return result;
+  }
+  reject('RELEASE_LIMIT','The release inventory is incomplete.');
+ }
  async listAssets(repo:string,releaseId:number,anonymous=false,metadata:Pick<ApiOptions,'publicMetadata'>={}):Promise<ReleaseAsset[]>{const result:ReleaseAsset[]=[];for(let page=1;page<=11;page++){const batch=array(await this.api.json('GET',`${route(repo)}/releases/${num(releaseId)}/assets?per_page=100&page=${page}`,undefined,{anonymous,...metadata}),100).map(parseAsset);result.push(...batch);if(result.length>1000)reject('ASSET_LIMIT','The release contains too many assets.');if(batch.length<100)return result;}reject('ASSET_LIMIT','The release asset inventory is incomplete.');}
  async publicAssets(repo:string,releaseId:number):Promise<ReleaseAsset[]>{
   const repository=await this.publicRepository(repo);

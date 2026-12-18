@@ -196,7 +196,7 @@
             "$ref": "#/$defs/artifactPart"
           },
           "maxItems": 10000,
-          "minItems": 1,
+          "minItems": 0,
           "type": "array"
         },
         "role": {
@@ -448,7 +448,7 @@
             "type": "object"
           },
           "maxItems": 10000,
-          "minItems": 1,
+          "minItems": 0,
           "type": "array"
         },
         "sha256": {
