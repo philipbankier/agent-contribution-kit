@@ -1,6 +1,6 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -13,7 +13,9 @@ import { sha256Bytes } from '../../src/contracts/index.js';
 import type { MediaSelection, PublicSiteInput } from '../../src/site/types.js';
 
 const safe = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80" fill="#234d3a"/><text x="8" y="40" font-size="18" fill="white">Example</text></svg>';
-async function temporary(t: TestContext) { const dir = await mkdtemp(join(tmpdir(), 'svg-preview-')); t.after(() => rm(dir, { recursive: true, force: true })); return dir; }
+// macOS exposes its temporary directory through /var -> /private/var. Tests must
+// supply a canonical output parent without weakening publication's symlink guard.
+async function temporary(t: TestContext) { const dir = await realpath(await mkdtemp(join(tmpdir(), 'svg-preview-'))); t.after(() => rm(dir, { recursive: true, force: true })); return dir; }
 function fixture(svg = safe) {
   const client = new AcceptedFixture({ preview: true }), bytes = Buffer.from(svg);
   const artifact = client.run.submission.artifacts.find(a => a.id === 'preview')!;
