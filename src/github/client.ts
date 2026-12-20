@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { assertSafeRelativePath, type JsonValue } from '../contracts/index.js';
 import type { FileDigest } from '../artifacts/index.js';
 import { array,bool,GitHubError,login,num,object,reject,repoName,route,sha,str } from './errors.js';
+import { noReplyIdentity } from './identity.js';
 import type { ApiOptions,ChangedFile,GitCommit,GitHubApi,GitTreeEntry,PullRequest,Release,ReleaseAsset,Repository,User,Workflow,WorkflowRun } from './types.js';
 export function parseUser(value:unknown):User{const o=object(value);return{id:num(o.id),login:login(o.login)};}
 export function parseRepository(value:unknown):Repository{const o=object(value);const owner=parseUser(o.owner);const name=str(o.name,100);const full=repoName(str(o.full_name,250));if(full.toLowerCase()!==`${owner.login}/${name}`.toLowerCase())reject('GITHUB_IDENTITY','Repository name and owner disagree.');
@@ -48,7 +49,10 @@ export class GitHubClient {
  }
  async createBlob(repo:string,bytes:Uint8Array):Promise<string>{if(bytes.length>1024*1024)reject('GIT_BLOB_LIMIT','Submission records cannot exceed one MiB.');return sha(object(await this.api.json('POST',`${route(repo)}/git/blobs`,{content:Buffer.from(bytes).toString('base64'),encoding:'base64'})).sha);}
  async createTree(repo:string,baseTree:string,files:{path:string;sha:string}[]):Promise<string>{for(const f of files){assertSafeRelativePath(f.path);sha(f.sha);}return sha(object(await this.api.json('POST',`${route(repo)}/git/trees`,{base_tree:sha(baseTree),tree:files.map(f=>({path:f.path,sha:f.sha,mode:'100644',type:'blob'}))})).sha);}
- async createCommit(repo:string,tree:string,parents:string[],message:string):Promise<string>{return sha(object(await this.api.json('POST',`${route(repo)}/git/commits`,{tree:sha(tree),parents:parents.map(sha),message:str(message,1000)})).sha);}
+ async createCommit(repo:string,tree:string,parents:string[],message:string):Promise<string>{
+  const identity=noReplyIdentity(await this.user());
+  return sha(object(await this.api.json('POST',`${route(repo)}/git/commits`,{tree:sha(tree),parents:parents.map(sha),message:str(message,1000),author:identity,committer:identity})).sha);
+ }
  async changedFiles(repo:string,number:number,expectedCount:number,max=300):Promise<ChangedFile[]>{
   if(expectedCount>max||expectedCount<1)reject('CHANGED_FILE_LIMIT','The pull request exceeds the bounded review path limit.');const result:ChangedFile[]=[];
   for(let page=1;page<=Math.ceil(max/100)+1;page++){

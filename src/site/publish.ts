@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rename, rm, lstat, writeFile, realpath, open } from 'node:fs/promises';
 import { dirname, join, resolve, posix } from 'node:path';
-import { parseRecord, parseJsonStrict, assertSafeRelativePath, type EvaluationV1, type ReferenceEntryV1 } from '../contracts/index.js';
+import { parseRecord, parseJsonStrict, assertSafeRelativePath, sha256Bytes, type EvaluationV1, type ReferenceEntryV1 } from '../contracts/index.js';
 import { GitHubClient } from '../github/index.js';
 import { GitHubError } from '../github/errors.js';
 import { ContributeError } from '../shared/errors.js';
@@ -9,6 +9,7 @@ import { inspectRun, listAcceptedRuns, downloadCanonicalArtifact } from '../crea
 import { verifyEvaluation } from '../creator/evaluate.js';
 import { renderSite } from './render.js';
 import { fail, validateToolchainPin } from './safety.js';
+import { renderSvgPreview, SVG_LIMITS } from './svg-preview.js';
 import type { MediaSelection, PublicDownload, PublicRun, PublicSiteInput, PublishedMedia, PublicTask, SiteResult, ToolchainPin } from './types.js';
 export interface PublishOptions {
     repository: string;
@@ -149,6 +150,15 @@ export async function writeRenderedSite(input: PublicSiteInput, outDirectory: st
                 fail('PUBLICATION_MEDIA', 'An explicitly published preview file is missing.');
             const { hashFile } = await import('../artifacts/index.js');
             await hashFile(path, { expectedSha256: media.sha256, maxBytes: 256 * 1024 * 1024 });
+            const headerFile = await open(path, 'r'), header = Buffer.alloc(32);
+            try { await headerFile.read(header, 0, 32, 0); } finally { await headerFile.close(); }
+            if (!media.path.endsWith(`.${mediaExtension(header, media.kind)}`))
+                fail('MEDIA_BINDING', 'Preview extension must match its file signature.');
+            if (media.derivation) {
+                const png = await readBounded(path, SVG_LIMITS.output_bytes);
+                if (png.length < 24 || mediaExtension(png, 'image') !== 'png' || png.readUInt32BE(16) !== media.derivation.width || png.readUInt32BE(20) !== media.derivation.height)
+                    fail('MEDIA_BINDING', 'Derived preview dimensions must match the PNG bytes.');
+            }
         }
     const temp = await mkdtemp(join(parent, '.contribute-site-'));
     try {
@@ -218,17 +228,35 @@ export async function publishSite(client: GitHubClient, options: PublishOptions)
     let totalMedia = 0;
     try {
         for (const selection of options.media ?? []) {
-            if (!selection || typeof selection.caption !== 'string' || selection.caption.length > 2000 || selection.approved_for_publication !== true || !['image', 'video'].includes(selection.kind) || !['result', 'before', 'after'].includes(selection.placement))
+            if (!selection || typeof selection.caption !== 'string' || selection.caption.length > 2000 || selection.approved_for_publication !== true || !['image', 'video'].includes(selection.kind) || !['result', 'before', 'after'].includes(selection.placement) || selection.render !== undefined && selection.render !== 'svg-to-png')
                 fail('PUBLICATION_MEDIA', 'Every preview must be explicitly selected for publication.');
             const acceptedRun = accepted.find(a => a.submission.run_id === selection.run_id), run = runs.find(r => r.submission.run_id === selection.run_id), artifact = run?.submission.artifacts.find(a => a.id === selection.artifact_id);
             if (!acceptedRun || !run || !artifact)
                 fail('PUBLICATION_MEDIA', 'The preview is not part of an accepted trial.');
+            if (selection.render && (selection.kind !== 'image' || artifact.media_type !== 'image/svg+xml'))
+                fail('PUBLICATION_MEDIA', 'Offline SVG rendering needs an explicitly selected accepted SVG image.');
             const max = selection.kind === 'image' ? 32 * 1024 * 1024 : 256 * 1024 * 1024;
             totalMedia += artifact.size_bytes;
             if (artifact.size_bytes > max || totalMedia > 512 * 1024 * 1024)
                 fail('PUBLICATION_MEDIA_LIMIT', 'Selected previews exceed the publication byte ceiling.');
-            const destination = join(temp, `${artifact.sha256}-${run.media.length}`);
+            if (selection.render && artifact.size_bytes > SVG_LIMITS.input_bytes)
+                fail('SVG_LIMIT', 'SVG source exceeds the preview byte limit.');
+            const destination = join(temp, `${run.submission.run_id}-${artifact.sha256}-${run.media.length}`);
             await downloadCanonicalArtifact(client, { accepted: acceptedRun, artifactId: artifact.id, destination });
+            if (selection.render === 'svg-to-png') {
+                const source = await readBounded(destination, SVG_LIMITS.input_bytes);
+                if (source.length !== artifact.size_bytes || sha256Bytes(source) !== artifact.sha256)
+                    fail('PUBLICATION_BINDING', 'The SVG source changed before rendering.');
+                const preview = await renderSvgPreview(source);
+                totalMedia += preview.png.length;
+                if (totalMedia > 512 * 1024 * 1024) fail('PUBLICATION_MEDIA_LIMIT', 'Derived previews exceed the publication byte ceiling.');
+                const digest = sha256Bytes(preview.png), path = `media/${digest}.png`, pngPath = `${destination}.png`;
+                await writeFile(pngPath, preview.png, { flag: 'wx', mode: 0o600 });
+                run.media.push({ artifact_id: artifact.id, sha256: digest, path, kind: 'image', placement: selection.placement, caption: selection.caption,
+                    derivation: { kind: 'svg-to-png', source_sha256: artifact.sha256, renderer: 'resvg-wasm-2.6.2', width: preview.width, height: preview.height } });
+                mediaFiles.set(path, pngPath);
+                continue;
+            }
             const handle = await open(destination, 'r'), header = Buffer.alloc(32);
             try {
                 await handle.read(header, 0, 32, 0);

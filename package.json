@@ -21,9 +21,11 @@
     "release:build": "node scripts/release.mjs"
   },
   "dependencies": {
+    "@resvg/resvg-wasm": "2.6.2",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "commander": "15.1.0",
+    "saxes": "6.0.0",
     "smol-toml": "1.9.1",
     "yauzl": "3.4.0",
     "yazl": "3.3.1"

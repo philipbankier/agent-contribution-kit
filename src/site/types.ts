@@ -32,6 +32,13 @@ export interface PublishedMedia {
     kind: 'image' | 'video';
     placement: 'result' | 'before' | 'after';
     caption: string;
+    derivation?: {
+        kind: 'svg-to-png';
+        source_sha256: string;
+        renderer: 'resvg-wasm-2.6.2';
+        width: number;
+        height: number;
+    };
 }
 export interface PublicRun {
     submission: Submission;
@@ -59,6 +66,8 @@ export interface MediaSelection {
     placement: 'result' | 'before' | 'after';
     caption: string;
     approved_for_publication: true;
+    /** Explicitly opt in to rendering the accepted SVG as an offline PNG. */
+    render?: 'svg-to-png';
 }
 export interface SiteResult {
     directory: string;
