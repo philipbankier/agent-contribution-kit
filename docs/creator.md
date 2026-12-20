@@ -30,7 +30,15 @@ Record evaluations against the exact artifact hash, including reviewer, rubric a
 
 Publication rechecks each evaluation, including the actual source merge and exact candidate bytes for adoption. If GitHub cannot currently supply that proof, the site keeps the record as explicitly unverified history and shows no adoption or device-success badge from it. Contradictory merge identities, hashes or scope stop publication for review.
 
-Only explicitly selected accepted media can be copied into the site. PNG, JPEG, WebP, MP4 and WebM are supported; SVG/HTML/script media are refused. Untrusted titles and descriptions are escaped. There are no external fonts, tracking requests or automatically fetched contributor URLs. A v2 `results.json` export accompanies the pages, including coverage and limitation fields plus separate limited, complete and historical eligible counts. Historical v1 receipts and reports keep their original meanings.
+Only explicitly selected accepted media can be copied into the site. PNG, JPEG, WebP, MP4 and WebM are supported. Original SVG, HTML and script media are never embedded; an accepted SVG can be explicitly rendered offline to a PNG as described below. Untrusted titles and descriptions are escaped. There are no external fonts, tracking requests or automatically fetched contributor URLs. A v2 `results.json` export accompanies the pages, including coverage and limitation fields plus separate limited, complete and historical eligible counts. Historical v1 receipts and reports keep their original meanings.
+
+Accepted trials appear as cards grouped by task. Each card retains its revision and condition, contributor, client, observed model and effort, evidence label, outcome and creator decision. Select two or more cards and choose **Compare selected trials** for a side-by-side view. On a narrow screen, the comparison scrolls within its own region. Selection remains explicit when filters hide a card; **Clear selection** removes it. Comparisons do not normalize scores or treat missing observations as the requested model.
+
+Contributor names link to local profile pages showing that contributor's accepted trials across tasks in this repository. These pages are generated only from accepted public records; no account biographies, avatars or contributor-supplied URLs are fetched. Historical trials with later evidence corrections retain their updated labels.
+
+The submission publication preview includes the exact `commit_identity.author` and `commit_identity.committer`. Kit-authored Git data commits use the signed-in account's login as the name and `ID+login@users.noreply.github.com` as the email. The identity is part of the preview's approval digest. A changed account/login requires a fresh preview; real profile names and primary email addresses are not used.
+
+GitHub creates the final merge commit through its protected PR-merge endpoint, which does not accept author/committer overrides. Its attribution remains controlled by GitHub and the merging account's email settings. This change does not rewrite existing commits or bypass repository protections to replace that merge flow.
 
 `importReference` writes a creator-authorized legacy record with explicit evidence limits. Older videos/results do not gain new-admission badges, count as evidence-checked trials or enter fresh scored sessions.
 
@@ -164,5 +172,27 @@ contribute apply --repository OWNER/PROJECT --run RUN_UUID --source ./game-sourc
 ```
 
 `publish-site` creates **local files only**. Deployment is a separate reviewed action. Omit `--media` to publish no previews. Its JSON is an array of explicit selections with `run_id`, `artifact_id`, `kind` (`image` or `video`), `placement` (`before`, `after` or `result`), `caption` and `approved_for_publication: true`. Limits are 32 MiB per image, 256 MiB per video, 512 MiB total and 512 selections. These limits bound publication; they do not change the accepted artifact.
+
+For an accepted `image/svg+xml` artifact, explicitly add `"render": "svg-to-png"` to an image selection:
+
+```json
+[
+  {
+    "run_id": "THE_ACCEPTED_RUN_UUID",
+    "artifact_id": "artwork",
+    "kind": "image",
+    "placement": "result",
+    "caption": "Selected artwork",
+    "approved_for_publication": true,
+    "render": "svg-to-png"
+  }
+]
+```
+
+The kit first verifies the original canonical bytes against the acceptance receipt, then renders them with a bundled WebAssembly renderer in a disposable worker. SVG is never loaded in a browser. The renderer has no script execution or network/file-loading interface; the host supplies only the selected bytes, bundled WASM and a bundled Noto Sans fallback font. No system fonts or remote resources are loaded. Text may differ from the original font choice, which is why every resulting image is labeled **Kit-rendered preview**.
+
+The supported static subset includes paths, basic shapes, text, groups, gradients and clipping, with simple inline presentation styles. Scripts, event handlers, images, external references, stylesheets, CSS escapes/imports, foreign HTML, DTDs, processing instructions and unsupported elements/attributes are rejected. Limits: 2 MiB source, 10,000 elements, depth 64, source dimensions/viewBox up to 4,096, output up to 1,024 pixels per dimension and 8 MiB, and a 10-second worker deadline. Unsupported or over-limit selections fail publication rather than silently disappearing. Choose another preview or omit the selection.
+
+Only the resulting PNG enters the site. Its content-addressed filename and digest identify the PNG bytes; `derivation.source_sha256` separately identifies the accepted SVG. Renderer/version and dimensions are carried in `results.json`. The original receipt and canonical download remain unchanged. An unselected SVG is never rendered or copied into the site.
 
 `player-card.json` contains `app_name`, arrays named `install_steps`, `map_steps`, `host_steps`, `join_steps`, and `reviewed_for_identity_leaks: true`. The creator reviews these anonymous instructions. Add `--reviewer-knows-identity` when appropriate; this creates an explicitly unblinded packet. `apply` prepares a separate review worktree; add `--publish` only when you intend to push the proposal and open its source PR. Neither operation means the candidate was adopted.

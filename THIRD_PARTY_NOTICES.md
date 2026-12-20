@@ -23,6 +23,13 @@ Inventory command: `npm ls --omit=dev --all --parseable`. Development-only depen
 | yauzl | 3.4.0 | Direct | MIT | `node_modules/yauzl/LICENSE` |
 | yazl | 3.3.1 | Direct | MIT | `node_modules/yazl/LICENSE` |
 
+## Offline SVG preview dependencies
+
+- `@resvg/resvg-wasm` 2.6.2 (direct): MPL-2.0. Unmodified WebAssembly and JavaScript distributed through npm. Corresponding source: https://github.com/thx/resvg-js/tree/v2.6.2. The original license is bundled at `profiles/site-preview/resvg-LICENSE.txt`; source files remain under their upstream licenses.
+- `saxes` 6.0.0 (direct): ISC, upstream original notice `profiles/site-preview/saxes-LICENSE.txt`.
+- `xmlchars` 2.2.0 (transitive): MIT, original notice `node_modules/xmlchars/LICENSE`.
+- Noto Sans (unmodified font): SIL Open Font License 1.1, original notice `profiles/site-preview/OFL.txt`; provenance and byte hash in `profiles/site-preview/README.md`.
+
 ## OpenPop 1.0.4 publisher materials
 
 Source: the creator-provided [OpenPop 1.0.4 developer kit](https://drive.google.com/drive/folders/1a1ZB4WCGmDlbHvXN6cK00vDU6wmJmR58), identified by the publisher’s `CHECKSUMS.sha256`. The tool snapshots come from `02-Authoring-and-tests-openpop-1.0.4.zip`, SHA-256 `bc06d09cd1983c872eeb8aa9d934d640341eba9b51a8657eaf03b7a5ee310a4b`. The map catalog source comes from `01-Unity-project-openpop-1.0.4.zip`, SHA-256 `1441f2e6a0d9771bde9fa7b54d78320ffbf42bdc2ca77979a961f3b1b0c4bcfd`.
