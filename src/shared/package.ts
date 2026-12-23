@@ -26,7 +26,7 @@ export interface LocalPackage {
   normalized: NormalizedEvidence; usage?: UsageSummary; admission: 'pending' | 'needs_evidence';
   excluded_output_ids?: string[];
 }
-function contentType(run: RunState, file: EvidenceExport['files'][number]): string {
+export function contentType(run: RunState, file: Pick<LocalEvidenceArtifact, 'role' | 'name'>): string {
   if (['normalized-evidence', 'redaction-manifest'].includes(file.role)) return 'application/json';
   if (file.role === 'shared-skill' && run.task.extensions?.participation) return 'text/markdown';
   if (file.role === 'recorder') return 'application/x-ndjson';
@@ -105,7 +105,15 @@ function observed(normalized: NormalizedEvidence, name: 'model' | 'effort'): Obs
 }
 export type SubmissionExecution = Pick<RunState, 'outcome' | 'first_process_started_at' | 'segments' | 'run_id' | 'task' | 'task_sha256' | 'seed_sha256' | 'inputs' | 'workspace_snapshot' | 'execution_declaration' | 'execution_declaration_sha256' | 'capabilities' | 'configuration'>;
 export type SubmissionHeader = Omit<SubmissionV1, 'artifacts'> | Omit<SubmissionV2, 'artifacts'>;
-export function submissionHeader(run: SubmissionExecution, bundle: Pick<LocalPackage, 'normalized' | 'metadata' | 'project' | 'usage'> & Partial<Pick<LocalPackage, 'artifacts' | 'excluded_output_ids'>>, contributor: string): SubmissionHeader {
+type HeaderInputs = Pick<LocalPackage, 'normalized' | 'metadata' | 'usage'> & Partial<Pick<LocalPackage, 'artifacts' | 'excluded_output_ids'>>;
+type ExecutionHeader = Omit<SubmissionV1, 'artifacts' | 'project_id' | 'contributor'> | Omit<SubmissionV2, 'artifacts' | 'project_id' | 'contributor'>;
+
+export function submissionHeader(run: SubmissionExecution, bundle: HeaderInputs & Pick<LocalPackage, 'project'>, contributor: string): SubmissionHeader {
+  return { ...executionHeader(run, bundle, 'redactions'), project_id: bundle.project.id, contributor };
+}
+
+/** A private seal has no publication destination, contributor or redaction manifest. */
+export function executionHeader(run: SubmissionExecution, bundle: HeaderInputs, redactions: 'redactions' | null): ExecutionHeader {
   const modern = run.task.extensions?.evidence_policy !== undefined;
   if (!run.outcome || !run.first_process_started_at || !run.segments.length || run.segments.some(segment => (!modern && !segment.native_session_id) || !segment.started_at || !segment.ended_at || (!modern && segment.recorder_seq_end === null))) throw new ContributeError('EXECUTION_INCOMPLETE', 'The run lacks a complete execution record.', 6, 'Preserve the incomplete trial and inspect recovery.');
   const evidence = bundle.normalized;
@@ -129,7 +137,7 @@ export function submissionHeader(run: SubmissionExecution, bundle: Pick<LocalPac
   if (desktop && !modern && (typeof version !== 'string' || !version || version === 'pending'))
     throw new ContributeError('DESKTOP_EVIDENCE', 'The app transcript lacks a verified client version.', 6, 'Inspect the collected native transcript.');
   const header = {
-    schema_version: modern ? 2 : 1, run_id: run.run_id, project_id: bundle.project.id, task_id: run.task.id, task_revision: run.task.revision, task_definition_sha256: run.task_sha256, condition_id: run.task.condition.id, contributor, started_at: run.first_process_started_at, seed_sha256: run.seed_sha256, inputs: run.inputs,
+    schema_version: modern ? 2 : 1, run_id: run.run_id, task_id: run.task.id, task_revision: run.task.revision, task_definition_sha256: run.task_sha256, condition_id: run.task.condition.id, started_at: run.first_process_started_at, seed_sha256: run.seed_sha256, inputs: run.inputs,
     workspace: { fresh_start_method: 'new_directory', excluded_prior_work: true, details: run.workspace_snapshot ? `Installed preparation ${run.workspace_snapshot.implementation_id} produced a new workspace; its ${run.workspace_snapshot.file_count}-file inventory was checked before first inference (${run.workspace_snapshot.sha256}). This is local consistency evidence, not proof of isolation from all host files or harness context.` : 'Pinned inputs were copied into a new task directory. This declares exclusion from prepared materials; it is not proof of isolation from all host files or harness context.' },
     execution_declaration: run.execution_declaration, execution_declaration_sha256: run.execution_declaration_sha256,
     harness: { client: run.capabilities.client, client_version: desktop && typeof version === 'string' ? version : run.capabilities.version === 'pending' ? 'unknown' : run.capabilities.version, adapter_version: run.capabilities.adapter_version, surface: desktop ? 'desktop' : 'cli', capabilities: run.capabilities.capabilities },
@@ -137,12 +145,12 @@ export function submissionHeader(run: SubmissionExecution, bundle: Pick<LocalPac
     authentication: { ...run.capabilities.authentication, source: 'declared', evidence: null },
     segments: run.segments.map(segment => ({ id: segment.id, native_session_id: segment.native_session_id, parent_session_id: null, started_at: segment.started_at!, ended_at: segment.ended_at!, launch_configuration_sha256: segment.declaration_sha256, recorder_seq_start: segment.recorder_seq_start, recorder_seq_end: segment.recorder_seq_end, termination_reason: segment.terminal_reason })),
     outcome: run.outcome,
-    evidence: { native_streams: evidence.sources.filter(source => [':stream', ':hooks', ':stderr'].some(suffix => source.format.endsWith(suffix))).map(source => source.artifact_id), transcripts: evidence.sessions.flatMap(session => evidence.sources.filter(source => session.source_ids.includes(source.id) && source.format.endsWith(':transcript')).map(source => ({ session_id: session.id, artifact_id: source.artifact_id }))), recorder: bundle.artifacts && !bundle.artifacts.some(file => file.id === 'recorder') ? null : 'recorder', normalized: 'normalized', redaction_manifest: 'redactions', interventions: null },
+    evidence: { native_streams: evidence.sources.filter(source => [':stream', ':hooks', ':stderr'].some(suffix => source.format.endsWith(suffix))).map(source => source.artifact_id), transcripts: evidence.sessions.flatMap(session => evidence.sources.filter(source => session.source_ids.includes(source.id) && source.format.endsWith(':transcript')).map(source => ({ session_id: session.id, artifact_id: source.artifact_id }))), recorder: bundle.artifacts && !bundle.artifacts.some(file => file.id === 'recorder') ? null : 'recorder', normalized: 'normalized', redaction_manifest: redactions, interventions: null },
     ...(Object.keys(extensions).length ? { extensions } : {}),
     rebuild: bundle.metadata.rebuild, ...(bundle.metadata.improvement ? { improvement: bundle.metadata.improvement } : {}),
   };
-  if (modern) return { ...header, schema_version: 2 } as Omit<SubmissionV2, 'artifacts'>;
-  return { ...header, schema_version: 1, segments: header.segments.map(segment => ({ ...segment, native_session_id: segment.native_session_id!, recorder_seq_end: segment.recorder_seq_end! })), evidence: { ...header.evidence, recorder: header.evidence.recorder! } } as Omit<SubmissionV1, 'artifacts'>;
+  if (modern) return { ...header, schema_version: 2 } as Omit<SubmissionV2, 'artifacts' | 'project_id' | 'contributor'>;
+  return { ...header, schema_version: 1, segments: header.segments.map(segment => ({ ...segment, native_session_id: segment.native_session_id!, recorder_seq_end: segment.recorder_seq_end! })), evidence: { ...header.evidence, recorder: header.evidence.recorder! } } as Omit<SubmissionV1, 'artifacts' | 'project_id' | 'contributor'>;
 }
 async function verifyExportSelection(run: RunState, exported: EvidenceExport, excludedOutputIds: string[]): Promise<void> {
   const selection = selectExportFiles(run, exported.excluded_output_ids);
@@ -221,23 +229,31 @@ export async function validateLocalPackage(bundle: LocalPackage, contributor: st
     parts: artifact.parts.map(part => ({ index: part.index, size_bytes: part.size_bytes, sha256: part.sha256,
       repository_id: 1, release_id: 1, asset_id: ++slot }))
   })) }, { task: run.task, limits: bundle.project.limits });
-  const conditions = validateConditions(header, run.task);
-  const verdict = await verifyNativeEvidence({ task: run.task, seed: await readBounded(join(run.run_directory, 'private/seed.txt'), 16 * 1024 * 1024), submission: header, artifacts });
-  verdict.checks.unshift(...conditions.checks, ...deliveryChecks({ outcome: header.outcome, artifacts: bundle.artifacts }, run.task));
+  const seed = await readBounded(join(run.run_directory, 'private/seed.txt'), 16 * 1024 * 1024);
+  return validateLocalEvidence(run, header, artifacts, seed, 'submission');
+}
+
+/** Same evidence and delivery policy for originals and reviewed package bytes. */
+export async function validateLocalEvidence(
+  run: RunState, header: ExecutionHeader, artifacts: LocalEvidenceArtifact[], seed: Buffer, scope: 'submission' | 'sealed-run',
+) {
+  const conditions = validateConditions(header, run.task, scope);
+  const verdict = await verifyNativeEvidence({ task: run.task, seed, submission: header, artifacts });
+  verdict.checks.unshift(...conditions.checks, ...deliveryChecks({ outcome: header.outcome, artifacts }, run.task));
   if (run.task.extensions?.participation) for (const item of verdict.checks)
     if (item.id.startsWith('delivery-') && item.status === 'fail') verdict.gaps.push('Delivery does not agree with the declared outcome: ' + item.id + '.');
   verdict.ineligible.push(...conditions.ineligible); verdict.gaps.push(...conditions.gaps);
-  for (const role of run.task.deliverables) if (role.required_for_success && !bundle.artifacts.some(file => file.role === role.role) && !header.outcome.missing_deliverables.some(absent => absent.role === role.role && role.allowed_absence_reasons.includes(absent.reason))) verdict.gaps.push(`Required delivery role is missing without a permitted observed-absence reason: ${role.role}.`);
+  for (const role of run.task.deliverables) if (role.required_for_success && !artifacts.some(file => file.role === role.role) && !header.outcome.missing_deliverables.some(absent => absent.role === role.role && role.allowed_absence_reasons.includes(absent.reason))) verdict.gaps.push(`Required delivery role is missing without a permitted observed-absence reason: ${role.role}.`);
   const referenced: string[] = [];
   if (header.rebuild?.mode === 'full_source') referenced.push(...header.rebuild.source_artifact_ids, header.rebuild.instructions_artifact_id);
   if (header.rebuild?.mode === 'baseline_delta') {
     referenced.push(header.rebuild.change_manifest_artifact_id, header.rebuild.instructions_artifact_id, ...header.rebuild.preparation.map(item => item.artifact_id));
-    for (const preparation of header.rebuild.preparation) if (bundle.artifacts.find(file => file.id === preparation.artifact_id)?.sha256 !== preparation.sha256) verdict.ineligible.push('Rebuild preparation digest does not match the selected artifact.');
+    for (const preparation of header.rebuild.preparation) if (artifacts.find(file => file.id === preparation.artifact_id)?.sha256 !== preparation.sha256) verdict.ineligible.push('Rebuild preparation digest does not match the selected artifact.');
     for (const baseline of header.rebuild.baseline_refs) if (run.task.inputs.find(input => input.id === baseline.input_id)?.sha256 !== baseline.artifact.sha256) verdict.ineligible.push('Rebuild baseline differs from the published task input.');
   }
   if (header.improvement) referenced.push(header.improvement.change_manifest_artifact_id, ...header.improvement.before_artifact_ids, ...header.improvement.after_artifact_ids);
-  for (const id of new Set(referenced)) if (!bundle.artifacts.some(file => file.id === id)) verdict.ineligible.push(`Delivery metadata references an absent artifact: ${id}.`);
-  const findings = [...verdict.findings, ...conditions.findings, ...deliveryFindings({ outcome: header.outcome, artifacts: bundle.artifacts }, run.task)];
+  for (const id of new Set(referenced)) if (!artifacts.some(file => file.id === id)) verdict.ineligible.push(`Delivery metadata references an absent artifact: ${id}.`);
+  const findings = [...verdict.findings, ...conditions.findings, ...deliveryFindings({ outcome: header.outcome, artifacts }, run.task)];
   for (const message of verdict.ineligible) if (!findings.some(f => f.message === message)) findings.push({ code: 'local-integrity', kind: 'integrity_violation', message });
   // Undeclared missing artifacts and contradictory delivery declarations are explicit task violations.
   for (const message of verdict.gaps) if (!findings.some(f => f.message === message) && (message.startsWith('Required delivery role') || message.startsWith('Delivery does not agree'))) findings.push({ code: 'local-delivery-condition', kind: 'condition_violation', message });

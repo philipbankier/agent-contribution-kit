@@ -3,7 +3,10 @@ import type { ArtifactV1, CheckResult, Submission, TaskV1, EvidenceFinding } fro
 import { compatibleClient } from '../clients/compatibility.js';
 import { participationPolicy, participationProblems } from '../core/participation.js';
 import { check } from './shared.js';
-export function validateConditions(submission: Omit<Submission, 'artifacts'>, task: TaskV1): { checks: CheckResult[]; ineligible: string[]; gaps: string[]; findings: EvidenceFinding[] } {
+export function validateConditions(
+  submission: Omit<Submission, 'artifacts' | 'project_id' | 'contributor'>, task: TaskV1,
+  scope: 'submission' | 'sealed-run' = 'submission',
+): { checks: CheckResult[]; ineligible: string[]; gaps: string[]; findings: EvidenceFinding[] } {
   const ineligible: string[] = [], gaps: string[] = [], findings: EvidenceFinding[] = [];
   const policy = participationPolicy(task);
   const require = (condition: boolean, message: string) => { if (!condition) { ineligible.push(message); findings.push({ code: 'task-condition', kind: 'condition_violation', message }); } };
@@ -69,9 +72,13 @@ export function validateConditions(submission: Omit<Submission, 'artifacts'>, ta
     ineligible.push(message); findings.push({ code: 'reported-task-violation', kind: 'condition_violation', message });
   }
   if (submission.outcome.status !== 'produced') findings.push({ code: 'task-outcome', kind: 'task_outcome', message: `The attempt outcome is ${submission.outcome.status}.` });
-  if (task.kind === 'improvement') require(submission.improvement?.target_id === task.improvement!.target_id && submission.improvement.baseline_sha256 === task.improvement!.baseline_sha256, 'The improvement targets a different baseline or target.');
-  else require(submission.improvement === undefined, 'A benchmark cannot carry an improvement target.');
+  // An improvement proposal is supplied during packaging, after the original run is sealed.
+  if (task.kind === 'improvement') {
+    if (scope === 'submission') require(submission.improvement?.target_id === task.improvement!.target_id && submission.improvement.baseline_sha256 === task.improvement!.baseline_sha256, 'The improvement targets a different baseline or target.');
+  } else require(submission.improvement === undefined, 'A benchmark cannot carry an improvement target.');
   const checks = [check('initial-conditions', ineligible.length ? 'fail' : 'pass', ineligible.join(' ') || 'Published task, input identities, configuration and declarations match.')];
+  if (scope === 'sealed-run' && task.kind === 'improvement')
+    checks.push(check('improvement-target', 'not_run', 'The improvement proposal requires separate package checks.'));
   for (const message of gaps) if (!findings.some(f => f.message === message)) findings.push({ code: 'condition-evidence-unavailable', kind: 'missing_evidence', message });
   return { checks, ineligible, gaps, findings };
 }

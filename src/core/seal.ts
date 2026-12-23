@@ -132,8 +132,8 @@ export async function sealRun(options: SealRunOptions): Promise<RunState> {
 }
 export async function verifyRunSeal(run: RunState): Promise<void> {
   if (!run.sealed_at || !run.seal_sha256) throw new ContributeError('RUN_NOT_SEALED', 'The run has not been sealed.', 7, 'Seal it before packaging.');
-  const seal = parseJsonStrict(await readBounded(join(run.run_directory, 'sealed', 'seal.json'), 16 * 1024 * 1024), { maxBytes: 16 * 1024 * 1024 });
-  if (recordDigest(seal) !== run.seal_sha256 || !seal || typeof seal !== 'object' || Array.isArray(seal) || seal.run_id !== run.run_id || recordDigest(seal.files) !== recordDigest(run.sealed_files) || seal.outcome_sha256 !== recordDigest(run.outcome) || seal.declaration_sha256 !== run.execution_declaration_sha256) throw new ContributeError('SEAL_CHANGED', 'The sealed artifact index changed.', 7, 'Preserve the original sealed files; do not repair model outputs during packaging.');
+  const seal = parseJsonStrict(await readBounded(await resolveWithin(run.run_directory, 'sealed/seal.json'), 16 * 1024 * 1024), { maxBytes: 16 * 1024 * 1024 });
+  if (recordDigest(seal) !== run.seal_sha256 || !seal || typeof seal !== 'object' || Array.isArray(seal) || seal.schema_version !== 1 || seal.sealed_at !== run.sealed_at || seal.run_id !== run.run_id || recordDigest(seal.files) !== recordDigest(run.sealed_files) || seal.outcome_sha256 !== recordDigest(run.outcome) || seal.declaration_sha256 !== run.execution_declaration_sha256) throw new ContributeError('SEAL_CHANGED', 'The sealed artifact index changed.', 7, 'Preserve the original sealed files; do not repair model outputs during packaging.');
   for (const file of run.sealed_files) {
     const actual = await hashFile(await resolveWithin(run.run_directory, file.path), file.size_bytes);
     if (actual.sha256 !== file.sha256 || actual.size_bytes !== file.size_bytes) throw new ContributeError('SEALED_FILE_CHANGED', 'A sealed file changed after the trial ended.', 7, 'Restore the exact snapshot or start a new trial.');
