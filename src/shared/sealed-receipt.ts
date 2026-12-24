@@ -1,4 +1,4 @@
-import { assertDeliveryComponent, assertUniquePaths, DEFAULT_LIMITS, parseRecord, recordDigest, sha256Bytes } from '../contracts/index.js';
+import { assertDeliveryComponent, assertUniquePaths, DEFAULT_LIMITS, parseRecord, recordDigest, sha256Bytes, validSealedTimeline } from '../contracts/index.js';
 import { assertEvidenceSlug } from '../core/inventory.js';
 import { verifyRunSeal } from '../core/seal.js';
 import { getRun, verifySealedDefinitions } from '../core/state.js';
@@ -64,10 +64,7 @@ async function inspectReceipt(directory: string, expected?: string) {
       normalized.run_id !== run.run_id || header.started_at !== segments[0]?.started_at ||
       new Set(segments.map(s => s.id)).size !== segments.length ||
       new Set(header.inputs.map(i => i.id)).size !== header.inputs.length ||
-      segments.some((s, i) => s.launch_configuration_sha256 !== run.execution_declaration_sha256 ||
-        !(Date.parse(s.ended_at) >= Date.parse(s.started_at)) ||
-        !(Date.parse(s.started_at) >= Date.parse(i ? segments[i - 1]!.ended_at : run.execution_declaration.sealed_at))) ||
-      header.outcome.terminal_reason !== header.segments.at(-1)?.termination_reason)
+      !validSealedTimeline(header))
     throw new ReceiptError('SEAL_CHANGED', 'Recorded execution and sealed evidence disagree.', 7);
   const artifacts = await Promise.all(run.sealed_files.map(async file => ({
     ...file, path: await resolveWithin(run.run_directory, file.path), media_type: contentType(run, file),

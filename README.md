@@ -39,7 +39,7 @@ The authored kit code is available under the [MIT License](LICENSE). Bundled dep
 
 ## Check an existing private run
 
-Use [`check-package --sealed-run`](docs/donor.md#check-a-private-seal-without-exporting) to verify a local seal and assess evidence coverage without creating a package or export. To run the read-only regression test after building, set `ACK_TEST_SEALED_RUN` to an authorized original run directory and run `node --test dist/tests/scaffold/sealed-receipt.test.js`. Without that variable the tests use only the public verification records and CLI input checks.
+Use [`check-package --sealed-run`](docs/donor.md#check-a-private-seal-without-exporting) to verify a local seal and assess evidence coverage without creating a package or export. To run the read-only regression test after building, set `ACK_TEST_SEALED_RUN` to an authorized original run directory and run `node --test dist/tests/scaffold/sealed-receipt.test.js`. Set `ACK_TEST_SEAL_SHA256` to the digest from a separate receipt for an independent comparison. Without a run directory the tests use only the public verification records and CLI input checks.
 
 ## Recheck an existing privacy incident
 

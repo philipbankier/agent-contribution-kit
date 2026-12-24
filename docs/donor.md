@@ -37,7 +37,7 @@ node dist/src/cli.js --json check-package --sealed-run "$RUN_DIRECTORY" \
 
 Use the lowercase `seal_sha256` from an independently retained receipt. Omit the digest option to check local consistency alone. The command reads the original definitions, seed, seal and indexed files, rechecks native evidence and delivery conditions, and prints a summary. It creates no files, reads no export and makes no upload. Keep the identifiers and hashes private.
 
-The result includes the recorded outcome, `admission`, `evidence_policy` and `evidence_coverage`. Exit 0 means eligible under the task policy, which can include limited evidence on reviewed tasks. Exit 6 indicates blocking findings or insufficient evidence. A digest mismatch exits 7. A missing or damaged seal cannot produce a successful receipt.
+The result includes the recorded outcome, `admission`, `evidence_policy` and `evidence_coverage`. Exit 0 means eligible under the task policy, which can include limited evidence on reviewed tasks. Exit 6 indicates blocking findings or insufficient evidence. A digest mismatch exits 7. A missing or damaged seal cannot produce a successful receipt. Recorder ranges must have both endpoints, run in order and avoid overlap across segments. V2 allows both endpoints to be absent. An incomplete pair is a structural error even under reviewed evidence policy.
 
 Task quality and publication remain separate. The result reports `package_checked: false`. It cannot verify redactions, packaged bytes, an improvement proposal or creator acceptance. Use `check-package --package` separately for a saved package. The two inputs are mutually exclusive.
 

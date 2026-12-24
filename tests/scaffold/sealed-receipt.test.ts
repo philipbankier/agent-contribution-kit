@@ -4,6 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { recordDigest } from '../../src/contracts/index.js';
+import { recorderRangeChecks } from '../../src/contracts/invariants.js';
+import { getRun } from '../../src/core/state.js';
 import { checkSealPin } from '../../src/shared/sealed-receipt.js';
 
 const cases: { seal_sha256: string }[] = JSON.parse(readFileSync('fixtures/clients/live-verification.json', 'utf8')).cases;
@@ -48,9 +50,27 @@ test('a source checkout cannot stand in for a sealed run and its location stays 
 });
 
 // Opt in with an existing private run. Never discover runs or create test captures.
+test('recorder bounds stay paired, ordered and disjoint', { skip: !directory }, async () => {
+  const { segments } = await getRun(directory!);
+  assert.ok(segments.length > 0);
+  for (const [i, segment] of segments.entries()) {
+    const { recorder_seq_start: start, recorder_seq_end: end } = segment;
+    const previous = segments[i - 1]?.recorder_seq_end ?? null;
+    assert.ok(!Object.values(recorderRangeChecks(start, end, previous)).some(Boolean));
+    if (start === null || end === null) continue;
+    // Use only the recorded endpoints. Do not modify or reseal the run.
+    assert.ok(recorderRangeChecks(start, null, previous).incomplete);
+    assert.ok(recorderRangeChecks(null, end, previous).incomplete);
+    if (start < end) assert.ok(recorderRangeChecks(end, start, previous).reversed);
+    assert.ok(recorderRangeChecks(start, end, start).overlaps);
+  }
+});
+
 test('a retained seal gives repeatable local verdicts with filesystem writes denied', { skip: !directory }, () => {
   const seal = JSON.parse(readFileSync(join(directory!, 'sealed', 'seal.json'), 'utf8'));
-  const digest = recordDigest(seal);
+  // If supplied, the pin comes from a separate receipt, outside the original run.
+  const digest = process.env.ACK_TEST_SEAL_SHA256 ?? recordDigest(seal);
+  assert.ok(recordDigest(seal) === digest, 'The original seal must match the retained digest.');
   const first = check('--sealed-run', directory!);
   const pinned = check(`--sealed-run=${directory}`, '--expect-seal-sha256', digest);
   assert.equal(first.data?.mode, 'sealed-run');
