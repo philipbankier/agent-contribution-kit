@@ -22,6 +22,8 @@ export function recorderRangeChecks(start: number | null, end: number | null, pr
     incomplete: (start === null) !== (end === null),
     reversed: start !== null && end !== null && end < start,
     overlaps: start !== null && previousEnd !== null && start <= previousEnd,
+    // An unavailable V2 range does not reset the recorder sequence.
+    lastKnownEnd: end ?? previousEnd,
   };
 }
 
@@ -30,9 +32,11 @@ export function checkExecutionTimeline(s: ExecutionTimeline, add: (code: string,
   const declaration = s.execution_declaration;
   if (Date.parse(declaration.sealed_at) > Date.parse(s.segments[0]!.started_at)) add('RETROACTIVE_DECLARATION', '/execution_declaration/sealed_at', 'The declaration must be sealed before execution starts.');
   if (Date.parse(s.started_at) > Date.parse(s.segments[0]!.started_at)) add('RUN_TIME_MISMATCH', '/started_at', 'The run start cannot occur after its first execution segment.');
+  let lastKnownEnd: number | null = null;
   s.segments.forEach((segment, i) => {
     const previous = s.segments[i - 1];
-    const range = recorderRangeChecks(segment.recorder_seq_start, segment.recorder_seq_end, previous?.recorder_seq_end ?? null);
+    const range = recorderRangeChecks(segment.recorder_seq_start, segment.recorder_seq_end, lastKnownEnd);
+    lastKnownEnd = range.lastKnownEnd;
     if (range.incomplete) add('RECORDER_RANGE_INCOMPLETE', `/segments/${i}`, 'Recorder ranges are either both known or both absent.');
     if (segment.native_session_id === null && segment.parent_session_id !== null) add('SESSION_IDENTITY_CONTRADICTION', `/segments/${i}`, 'An absent native session cannot claim a native parent.');
     if (Date.parse(segment.ended_at) < Date.parse(segment.started_at) || range.reversed) add('SEGMENT_ORDER', `/segments/${i}`, 'Segment timestamps and recorder ranges must be ordered.');

@@ -53,16 +53,19 @@ test('a source checkout cannot stand in for a sealed run and its location stays 
 test('recorder bounds stay paired, ordered and disjoint', { skip: !directory }, async () => {
   const { segments } = await getRun(directory!);
   assert.ok(segments.length > 0);
-  for (const [i, segment] of segments.entries()) {
-    const { recorder_seq_start: start, recorder_seq_end: end } = segment;
-    const previous = segments[i - 1]?.recorder_seq_end ?? null;
-    assert.ok(!Object.values(recorderRangeChecks(start, end, previous)).some(Boolean));
+  let previous: number | null = null;
+  for (const { recorder_seq_start: start, recorder_seq_end: end } of segments) {
+    const bounds = recorderRangeChecks(start, end, previous);
+    assert.ok(!bounds.incomplete && !bounds.reversed && !bounds.overlaps);
+    previous = bounds.lastKnownEnd;
     if (start === null || end === null) continue;
     // Use only the recorded endpoints. Do not modify or reseal the run.
-    assert.ok(recorderRangeChecks(start, null, previous).incomplete);
-    assert.ok(recorderRangeChecks(null, end, previous).incomplete);
-    if (start < end) assert.ok(recorderRangeChecks(end, start, previous).reversed);
-    assert.ok(recorderRangeChecks(start, end, start).overlaps);
+    assert.ok(recorderRangeChecks(start, null, null).incomplete);
+    assert.ok(recorderRangeChecks(null, end, null).incomplete);
+    if (start < end) assert.ok(recorderRangeChecks(end, start, null).reversed);
+    const gap = recorderRangeChecks(null, null, end);
+    assert.ok(!gap.incomplete && !gap.reversed && !gap.overlaps);
+    assert.ok(recorderRangeChecks(start, end, gap.lastKnownEnd).overlaps);
   }
 });
 
