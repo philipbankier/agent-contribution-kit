@@ -26,6 +26,21 @@ For Claude's Code tab the helper prepares a workspace, supplies the exact seed i
 
 Reviewed Codex tasks use existing authorized permissions and do not require optional recorder hooks. `check-context` can disclose local guidance and skills without disabling your setup. For strict tasks, follow the frozen requirements. If they require native hook review, inspect the exact command in the reported workspace and use `review-hooks --reviewed` only after a real review. Never copy another workspace's trust settings.
 
+## Check a private seal without exporting
+
+After sealing, point the command at the original run directory containing `run.json`. A dev.12 run can be checked with a build that includes this option. The original dev.12 CLI only accepts a package.
+
+```sh
+node dist/src/cli.js --json check-package --sealed-run "$RUN_DIRECTORY" \
+  --expect-seal-sha256 "$RECORDED_SEAL_SHA256"
+```
+
+Use the lowercase `seal_sha256` from an independently retained receipt. Omit the digest option to check local consistency alone. The command reads the original definitions, seed, seal and indexed files, rechecks native evidence and delivery conditions, and prints a summary. It creates no files, reads no export and makes no upload. Keep the identifiers and hashes private.
+
+The result includes the recorded outcome, `admission`, `evidence_policy` and `evidence_coverage`. Exit 0 means eligible under the task policy, which can include limited evidence on reviewed tasks. Exit 6 indicates blocking findings or insufficient evidence. A digest mismatch exits 7. A missing or damaged seal cannot produce a successful receipt. Recorder ranges must have both endpoints, run in order and avoid overlap across segments. V2 allows both endpoints to be absent. An incomplete pair is a structural error even under reviewed evidence policy.
+
+Task quality and publication remain separate. The result reports `package_checked: false`. It cannot verify redactions, packaged bytes, an improvement proposal or creator acceptance. Use `check-package --package` separately for a saved package. The two inputs are mutually exclusive.
+
 ## One publication preview
 
 For a reviewed task, `package --run RUN_DIRECTORY --out NEW_PACKAGE_DIRECTORY` automatically selects privacy redactions and packages sealed original outputs. This is local preparation, not approval to publish. Original private evidence remains intact. Historical or strict tasks may require explicit `--reviewed` and a private redaction selection.

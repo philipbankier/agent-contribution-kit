@@ -106,9 +106,14 @@ class PipeFixture {
         catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
         try {
           const current = JSON.parse(await readFile(state, 'utf8')) as PipeFacts;
-          try { process.kill(current.child_pid, 0); }
-          catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') return; throw error; }
-          if (process.platform === 'linux' && /\) Z /.test(await readFile(`/proc/${current.child_pid}/stat`, 'utf8'))) return;
+          try {
+            process.kill(current.child_pid, 0);
+            // The child may exit after the existence check, even mid-read of /proc.
+            if (process.platform === 'linux' && /\) Z /.test(await readFile(`/proc/${current.child_pid}/stat`, 'utf8'))) return;
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'ESRCH') return;
+            throw error;
+          }
         } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; throw error; }
         await new Promise(resolve => setTimeout(resolve, 50));
       }

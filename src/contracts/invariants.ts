@@ -13,6 +13,46 @@ export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
 export interface ValidationIssue { code: string; path: string; message: string }
 export interface ValidationOptions { limits?: Limits; task?: TaskV1; expectedContributor?: string }
 
+export type ExecutionTimeline = Pick<Submission,
+  'started_at' | 'segments' | 'execution_declaration' | 'execution_declaration_sha256' | 'outcome'>;
+
+/** Sequence zero is a real boundary. V2 also permits a completely unavailable range. */
+export function recorderRangeChecks(start: number | null, end: number | null, previousEnd: number | null) {
+  return {
+    incomplete: (start === null) !== (end === null),
+    reversed: start !== null && end !== null && end < start,
+    overlaps: start !== null && previousEnd !== null && start <= previousEnd,
+    // An unavailable V2 range does not reset the recorder sequence.
+    lastKnownEnd: end ?? previousEnd,
+  };
+}
+
+/** Both local seals and submissions must satisfy these rules before evidence coverage is assessed. */
+export function checkExecutionTimeline(s: ExecutionTimeline, add: (code: string, path: string, message: string) => void): void {
+  const declaration = s.execution_declaration;
+  if (Date.parse(declaration.sealed_at) > Date.parse(s.segments[0]!.started_at)) add('RETROACTIVE_DECLARATION', '/execution_declaration/sealed_at', 'The declaration must be sealed before execution starts.');
+  if (Date.parse(s.started_at) > Date.parse(s.segments[0]!.started_at)) add('RUN_TIME_MISMATCH', '/started_at', 'The run start cannot occur after its first execution segment.');
+  let lastKnownEnd: number | null = null;
+  s.segments.forEach((segment, i) => {
+    const previous = s.segments[i - 1];
+    const range = recorderRangeChecks(segment.recorder_seq_start, segment.recorder_seq_end, lastKnownEnd);
+    lastKnownEnd = range.lastKnownEnd;
+    if (range.incomplete) add('RECORDER_RANGE_INCOMPLETE', `/segments/${i}`, 'Recorder ranges are either both known or both absent.');
+    if (segment.native_session_id === null && segment.parent_session_id !== null) add('SESSION_IDENTITY_CONTRADICTION', `/segments/${i}`, 'An absent native session cannot claim a native parent.');
+    if (Date.parse(segment.ended_at) < Date.parse(segment.started_at) || range.reversed) add('SEGMENT_ORDER', `/segments/${i}`, 'Segment timestamps and recorder ranges must be ordered.');
+    if (previous && (Date.parse(segment.started_at) < Date.parse(previous.ended_at) || range.overlaps)) add('SEGMENT_OVERLAP', `/segments/${i}`, 'Continuation segments must not overlap in time or recorder sequence.');
+    if (segment.launch_configuration_sha256 !== s.execution_declaration_sha256) add('LAUNCH_DECLARATION_MISMATCH', `/segments/${i}`, 'Every segment launch must bind the sealed execution declaration.');
+    if (declaration.continuation_policy === 'same_session' && segment.native_session_id !== s.segments[0]!.native_session_id) add('RESUME_SESSION_MISMATCH', `/segments/${i}`, 'A same-session continuation must retain the exact native root ID.');
+  });
+  if (s.segments.length > 1 && declaration.continuation_policy === 'forbidden') add('CONTINUATION_FORBIDDEN', '/segments', 'The sealed declaration does not permit continuation.');
+  if (s.outcome.terminal_reason !== s.segments.at(-1)!.termination_reason) add('TERMINAL_MISMATCH', '/outcome', 'The reported terminal reason must match the final segment.');
+  if (s.outcome.status === 'limit_reached') {
+    if (declaration.limit.kind !== 'elapsed_wall_time' || s.outcome.terminal_reason !== 'wall_time_limit') add('UNPROVED_LIMIT', '/outcome', 'A limit outcome requires the predeclared wall-time limit and corresponding ending.');
+    else if ((Date.parse(s.segments.at(-1)!.ended_at) - Date.parse(s.segments[0]!.started_at)) / 1000 < declaration.limit.seconds) add('EARLY_LIMIT', '/outcome', 'The declared wall-time limit has not elapsed, including downtime.');
+  }
+  if (s.outcome.terminal_reason === 'quota_exhausted' && s.outcome.status !== 'interrupted') add('QUOTA_OUTCOME', '/outcome', 'An unexpected quota stop is an interruption, not a completed limit trial.');
+}
+
 export function invariantIssues<K extends RecordKind>(kind: K, record: RecordMap[K], options: ValidationOptions = {}): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const add = (code: string, path: string, message: string) => { if (issues.length < 64) issues.push({ code, path, message }); };
@@ -109,24 +149,7 @@ export function invariantIssues<K extends RecordKind>(kind: K, record: RecordMap
     if (recordDigest(declaration) !== s.execution_declaration_sha256) add('DECLARATION_DIGEST_MISMATCH', '/execution_declaration_sha256', 'The sealed declaration digest does not match its contents.');
     if (declaration.task_definition_sha256 !== s.task_definition_sha256) add('TASK_DIGEST_MISMATCH', '/execution_declaration', 'The sealed declaration must bind the same task definition.');
     if (canonicalJson(declaration.selected_configuration) !== canonicalJson(s.configuration.requested)) add('CONFIGURATION_MISMATCH', '/configuration/requested', 'Requested configuration must match the sealed declaration.');
-    if (Date.parse(declaration.sealed_at) > Date.parse(s.segments[0]!.started_at)) add('RETROACTIVE_DECLARATION', '/execution_declaration/sealed_at', 'The declaration must be sealed before execution starts.');
-    if (Date.parse(s.started_at) > Date.parse(s.segments[0]!.started_at)) add('RUN_TIME_MISMATCH', '/started_at', 'The run start cannot occur after its first execution segment.');
-    s.segments.forEach((segment, i) => {
-      if ((segment.recorder_seq_start === null) !== (segment.recorder_seq_end === null)) add('RECORDER_RANGE_INCOMPLETE', `/segments/${i}`, 'Recorder ranges are either both known or both absent.');
-      if (segment.native_session_id === null && segment.parent_session_id !== null) add('SESSION_IDENTITY_CONTRADICTION', `/segments/${i}`, 'An absent native session cannot claim a native parent.');
-      if (Date.parse(segment.ended_at) < Date.parse(segment.started_at) || (segment.recorder_seq_end !== null && segment.recorder_seq_start !== null && segment.recorder_seq_end < segment.recorder_seq_start)) add('SEGMENT_ORDER', `/segments/${i}`, 'Segment timestamps and recorder ranges must be ordered.');
-      const previous = s.segments[i - 1];
-      if (previous && (Date.parse(segment.started_at) < Date.parse(previous.ended_at) || (segment.recorder_seq_start !== null && previous.recorder_seq_end !== null && segment.recorder_seq_start <= previous.recorder_seq_end))) add('SEGMENT_OVERLAP', `/segments/${i}`, 'Continuation segments must not overlap in time or recorder sequence.');
-      if (segment.launch_configuration_sha256 !== s.execution_declaration_sha256) add('LAUNCH_DECLARATION_MISMATCH', `/segments/${i}`, 'Every segment launch must bind the sealed execution declaration.');
-      if (declaration.continuation_policy === 'same_session' && segment.native_session_id !== s.segments[0]!.native_session_id) add('RESUME_SESSION_MISMATCH', `/segments/${i}`, 'A same-session continuation must retain the exact native root ID.');
-    });
-    if (s.segments.length > 1 && declaration.continuation_policy === 'forbidden') add('CONTINUATION_FORBIDDEN', '/segments', 'The sealed declaration does not permit continuation.');
-    if (s.outcome.terminal_reason !== s.segments.at(-1)!.termination_reason) add('TERMINAL_MISMATCH', '/outcome', 'The reported terminal reason must match the final segment.');
-    if (s.outcome.status === 'limit_reached') {
-      if (declaration.limit.kind !== 'elapsed_wall_time' || s.outcome.terminal_reason !== 'wall_time_limit') add('UNPROVED_LIMIT', '/outcome', 'A limit outcome requires the predeclared wall-time limit and corresponding ending.');
-      else if ((Date.parse(s.segments.at(-1)!.ended_at) - Date.parse(s.segments[0]!.started_at)) / 1000 < declaration.limit.seconds) add('EARLY_LIMIT', '/outcome', 'The declared wall-time limit has not elapsed, including downtime.');
-    }
-    if (s.outcome.terminal_reason === 'quota_exhausted' && s.outcome.status !== 'interrupted') add('QUOTA_OUTCOME', '/outcome', 'An unexpected quota stop is an interruption, not a completed limit trial.');
+    checkExecutionTimeline(s, add);
     config(s.configuration, '/configuration');
     if (s.schema_version === 2) for (const name of ['model', 'effort'] as const) if (!['native', 'unavailable'].includes(s.configuration.observed[name].source)) add('OBSERVATION_NOT_NATIVE', `/configuration/observed/${name}`, 'V2 observed configuration is native evidence or explicitly unavailable; requested values belong in requested configuration.');
     if (s.authentication.client !== s.harness.client) add('AUTH_CLIENT_MISMATCH', '/authentication/client', 'Authentication and harness must identify the same client.');

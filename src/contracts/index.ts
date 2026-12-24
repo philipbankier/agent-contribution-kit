@@ -5,7 +5,7 @@ import { ContributeError } from '../shared/errors.js';
 import { recordSchemas, recordSchemasV2, type V2RecordKind } from './schema.js';
 import { canonicalJson, parseJsonStrict } from './json.js';
 import { isSafeRelativePath, isSafeRelativePattern } from './paths.js';
-import { DEFAULT_LIMITS, invariantIssues } from './invariants.js';
+import { checkExecutionTimeline, DEFAULT_LIMITS, invariantIssues, type ExecutionTimeline } from './invariants.js';
 import type { ValidationIssue, ValidationOptions } from './invariants.js';
 import type { RecordKind, RecordMap } from './types.js';
 
@@ -55,6 +55,17 @@ export function assertRecord<K extends RecordKind>(kind: K, value: unknown, opti
   const result = validateRecord(kind, value, options);
   if (!result.valid) throw new ContributeError(result.issues[0]!.code, 'The record does not satisfy its versioned contract.', 2, 'Correct the reported record fields and validate again.', { issues: result.issues });
 }
+/** Validate the original segments without constructing a package or assigning provider IDs. */
+export function validSealedTimeline(header: ExecutionTimeline & { schema_version: 1 | 2 }): boolean {
+  const schemas = header.schema_version === 2 ? recordSchemasV2 : recordSchemas;
+  getValidator('submission', header.schema_version);
+  const validate = ajv.getSchema(`${schemas.submission.$id as string}#/properties/segments`);
+  if (!validate?.(header.segments)) return false;
+  let valid = true;
+  checkExecutionTimeline(header, () => { valid = false; });
+  return valid;
+}
+
 /** Structural check for delivery components before provider IDs exist. Admission still validates the complete record. */
 export function assertDeliveryComponent(kind: 'rebuild' | 'improvementResult' | 'reportedOutcome', value: unknown): void {
   if (!['rebuild', 'improvementResult', 'reportedOutcome'].includes(kind)) throw new ContributeError('UNKNOWN_RECORD_COMPONENT', 'The delivery component is unsupported.', 2, 'Use a documented delivery component.');

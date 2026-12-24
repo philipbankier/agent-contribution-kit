@@ -37,6 +37,10 @@ Portable tests make no model requests or public writes. Real Linux worker canari
 
 The authored kit code is available under the [MIT License](LICENSE). Bundled dependencies and publisher-supplied benchmark material retain their own terms; see [third-party notices](THIRD_PARTY_NOTICES.md).
 
+## Check an existing private run
+
+Use [`check-package --sealed-run`](docs/donor.md#check-a-private-seal-without-exporting) to verify a local seal and assess evidence coverage without creating a package or export. To run the read-only regression test after building, set `ACK_TEST_SEALED_RUN` to an authorized original run directory and run `node --test dist/tests/scaffold/sealed-receipt.test.js`. Set `ACK_TEST_SEAL_SHA256` to the digest from a separate receipt for an independent comparison. Without a run directory the tests use only the public verification records and CLI input checks.
+
 ## Recheck an existing privacy incident
 
 After building the source, a maintainer with a real sealed Codex run, its rejected local export and its approved package can run a private regression check. Use original package directories on the donor machine. The check requires the specific pattern of a retained workstation snapshot and a recorded plugin skill read. It fails if the evidence is missing or the automatic selection does not reproduce the approved bytes. It makes no model requests or uploads.

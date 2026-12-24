@@ -3,6 +3,7 @@ import { participationPolicy, runProbe } from './core/participation.js';
 import type { NativeParticipation, ProbeOptions } from './core/client.js';
 import { createDedicatedProfile, dedicatedEnvironment, dedicatedLogin, removeDedicatedProfile } from './clients/dedicated.js';
 import { prepareDesktop, collectDesktop } from './desktop/index.js';
+import { validateSealedReceipt } from './shared/sealed-receipt.js';
 import { previewSubmission } from './shared/package.js';
 import { readContributorNote } from './shared/submit-preview.js';
 import { Command, Option } from 'commander';
@@ -274,13 +275,25 @@ runCommand('package', 'Create resumable chunks from the reviewed sealed trial').
   const bundle = await packageRun({ ...(options.shareSkills ? { shareSkillsPath: resolve(options.shareSkills) } : {}), ...(options.excludeOutput ? { excludeOutputIds: options.excludeOutput } : {}), runDirectory: await runPath(options.run, options.project), outputDirectory: resolve(options.out), reviewed: options.reviewed === true, rules: await readRedactionRules(options.redactions), ...(metadata ? { metadata } : {}) });
   output({ run_id: bundle.run_id, repository: bundle.project.repository, package_directory: resolve(options.out), artifacts: bundle.artifacts.map(({ parts, ...artifact }) => ({ ...artifact, parts: parts.length })), ...(bundle.excluded_output_ids?.length ? { withheld_optional_outputs: bundle.excluded_output_ids } : {}), evidence_status: bundle.admission }, 'Local package created; nothing has been uploaded.', 'Review the destination and run check-package before submitting.');
 });
-program.command('check-package').description('Recheck local package bytes and native evidence without uploading').requiredOption('--package <path>', 'Local package directory').action(async options => {
-  const bundle = await readLocalPackage(options.package);
-  await assertPublicationPrivacy(await getRun(bundle.run_directory), bundle);
-  const verdict = await validateLocalPackage(bundle, 'local-review');
-  output(verdict, verdict.admission === 'eligible' ? `Local checks passed (${verdict.evidence_coverage} evidence).` : 'The package has blocking findings.');
-  if (verdict.admission !== 'eligible') process.exitCode = 6;
-});
+const checkPackage = program.command('check-package').description('Check a reviewed package or a private sealed run without uploading')
+  .addOption(new Option('--package <path>', 'Existing local package directory').conflicts(['sealedRun', 'expectSealSha256']))
+  .option('--sealed-run <path>', 'Read the original private run directory in place without packaging or exporting')
+  .option('--expect-seal-sha256 <sha256>', 'Require this recorded seal digest with --sealed-run')
+  .action(async options => {
+    if (options.sealedRun !== undefined) {
+      if (!options.sealedRun) throw new ContributeError('INVALID_ARGUMENT', 'A private run path is required.', 2, 'Supply --sealed-run <path>.');
+      const receipt = await validateSealedReceipt(options.sealedRun, options.expectSealSha256);
+      output(receipt, `Private seal verified. Evidence is ${receipt.admission} (${receipt.evidence_coverage}). No package or publication checks performed.`);
+      if (receipt.admission !== 'eligible') process.exitCode = 6;
+      return;
+    }
+    if (!options.package || options.expectSealSha256 !== undefined) throw new ContributeError('INVALID_ARGUMENT', 'Choose one input.', 2, 'Supply --package <path> or --sealed-run <path>.');
+    const bundle = await readLocalPackage(options.package);
+    await assertPublicationPrivacy(await getRun(bundle.run_directory), bundle);
+    const verdict = await validateLocalPackage(bundle, 'local-review');
+    output(verdict, verdict.admission === 'eligible' ? `Local checks passed (${verdict.evidence_coverage} evidence).` : 'The package has blocking findings.');
+    if (verdict.admission !== 'eligible') process.exitCode = 6;
+  });
 program.command('review-package').description('Review saved public files and evidence labels locally; GitHub is not required').requiredOption('--package <path>', 'Local package directory').action(async options => output(await reviewLocalPackage(resolve(options.package)), 'Local publication preview; nothing has been uploaded.'));
 program.command('preview-submit').description('Show exact public payloads, donor, destination and disclosure without uploading')
   .requiredOption('--package <path>', 'Reviewed local package directory').option('--note <path>', 'Optional plain-text contributor note')
@@ -307,7 +320,8 @@ try {
     const codes: Record<string, string> = { doctor:'READINESS_FAILED', start:'READINESS_FAILED', 'check-package':'PACKAGE_INELIGIBLE', 'check-derived-package':'PACKAGE_INELIGIBLE' };
     if (exit) {
       structuredOutput.ok = false;
-      structuredOutput.code = codes[program.args[0] ?? ''] ?? 'CHECK_FAILED';
+      structuredOutput.code = checkPackage.opts().sealedRun !== undefined
+        ? 'SEALED_EVIDENCE_INELIGIBLE' : codes[program.args[0] ?? ''] ?? 'CHECK_FAILED';
     }
     process.stdout.write(`${JSON.stringify(structuredOutput)}\n`);
   }
